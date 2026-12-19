@@ -1,0 +1,5 @@
+-keep class rikka.shizuku.** { *; }
+-keep class com.pedro.** { *; }
+-dontwarn org.conscrypt.**
+-dontwarn org.bouncycastle.**
+-dontwarn org.openjsse.**

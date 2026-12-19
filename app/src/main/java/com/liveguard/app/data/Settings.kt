@@ -1,0 +1,110 @@
+package com.liveguard.app.data
+
+import kotlinx.serialization.Serializable
+
+/** What the app sends the picture to. */
+@Serializable
+enum class StreamMode {
+    /** Save an MP4 file on the phone (screen recording). */
+    SCREEN_RECORD,
+
+    /** Push to your own RTMP server. */
+    CUSTOM_RTMP,
+
+    /** Push to a YouTube live broadcast made by the app. */
+    YOUTUBE
+}
+
+/** How the app knows the TikTok live has ended. */
+@Serializable
+enum class EndDetectMode {
+    /** Ask TikTok again and again. */
+    OFFLINE_POLL,
+
+    /** Read the screen with text recognition. */
+    SCREEN_TEXT
+}
+
+/** How the app restarts the phone. */
+@Serializable
+enum class RebootMethod {
+    ROOT,
+    SHIZUKU,
+    DEVICE_OWNER,
+    NONE
+}
+
+@Serializable
+enum class AudioSource {
+    NONE,
+    MIC,
+    INTERNAL
+}
+
+@Serializable
+data class Settings(
+    // ---- source ----
+    val tiktokUser: String = "",
+    val pollSeconds: Int = 30,
+    val openInTikTokApp: Boolean = true,
+
+    // ---- output ----
+    val streamMode: StreamMode = StreamMode.SCREEN_RECORD,
+    val saveRecording: Boolean = true,
+
+    // custom RTMP
+    val rtmpUrl: String = "",
+    val rtmpKey: String = "",
+
+    // encoder (shared by RTMP and YouTube)
+    val videoWidth: Int = 720,
+    val videoHeight: Int = 1280,
+    val fps: Int = 30,
+    val bitrateKbps: Int = 2500,
+    val keyframeSeconds: Int = 2,
+    val audioSource: AudioSource = AudioSource.INTERNAL,
+
+    // adaptive bitrate
+    val adaptiveBitrate: Boolean = true,
+    val minBitrateKbps: Int = 600,
+    val maxBitrateKbps: Int = 6000,
+
+    // ---- YouTube ----
+    val ytClientId: String = "",
+    val ytClientSecret: String = "",
+    val ytRefreshToken: String = "",
+    val ytTitle: String = "TikTok live",
+    val ytDescription: String = "",
+    val ytStreamName: String = "liveguard",
+    val ytPrivacy: String = "unlisted",
+    val ytResolution: String = "720p",
+    val ytAutoStart: Boolean = true,
+    val ytAutoStop: Boolean = true,
+    val ytFrameRate: String = "30fps",
+
+    // ---- end detection ----
+    val endMode: EndDetectMode = EndDetectMode.OFFLINE_POLL,
+    val endChecks: Int = 5,
+    val endMarkers: String = "live has ended\nđã kết thúc\nstream ended",
+    val endCheckIntervalSeconds: Int = 5,
+
+    // ---- after the end ----
+    val rebootAfterEnd: Boolean = false,
+    val rebootMethod: RebootMethod = RebootMethod.NONE,
+    val rebootDelaySeconds: Int = 10
+) {
+    val markers: List<String>
+        get() = endMarkers.split("\n").map { it.trim() }.filter { it.isNotEmpty() }
+
+    /** The screen is always needed: for the MP4 file, for RTMP and for YouTube. */
+    val needCapture: Boolean
+        get() = true
+
+    val rtmpEndpoint: String
+        get() {
+            val base = rtmpUrl.trim().trimEnd('/')
+            val key = rtmpKey.trim()
+            if (base.isEmpty()) return ""
+            return if (key.isEmpty()) base else "$base/$key"
+        }
+}
