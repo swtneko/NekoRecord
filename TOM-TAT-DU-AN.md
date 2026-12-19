@@ -190,9 +190,9 @@ bật trong Cài đặt.
 
 ## 10. Việc còn lại
 
-- [ ] Chạy `gradle assembleDebug` đến khi BUILD SUCCESSFUL và cài thử trên máy
-      thật. Bản hiện tại đã sửa lỗi Gradle `jvmTarget` nhưng **chưa có lần build
-      thành công nào được xác nhận**.
+- [x] `gradle assembleDebug` → BUILD SUCCESSFUL (Gradle 8.13, JDK 17,
+      Android SDK 35). GitHub Actions cũng build và upload APK thành công.
+- [ ] Cài APK lên máy thật và thử luồng đầy đủ.
 - [ ] Thử thật luồng: consent → chờ live → mở TikTok → ghi MP4/RTMP → kết thúc.
 - [ ] Kiểm tra `GlInterface.takePhoto` trả ảnh đúng trên máy thật (dùng cho đọc chữ).
 - [ ] Kiểm tra `prepareVideo` với profile `AVCProfileHigh` / level `AVCLevel41` trên
