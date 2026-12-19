@@ -1,7 +1,9 @@
 package com.liveguard.app.power
 
 import android.app.admin.DevicePolicyManager
+import android.content.ComponentName
 import android.content.Context
+import com.liveguard.app.admin.LiveGuardAdmin
 import com.liveguard.app.data.RebootMethod
 
 /**
@@ -58,7 +60,7 @@ object RebootController {
         }
         log("Reboot with Device Owner")
         return runCatching {
-            dpm.reboot(null)
+            dpm.reboot(ComponentName(context, LiveGuardAdmin::class.java))
             true
         }.getOrElse {
             log("Device Owner reboot failed: ${it.message}")

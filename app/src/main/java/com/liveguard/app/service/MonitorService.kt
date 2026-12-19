@@ -36,6 +36,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -143,7 +144,7 @@ class MonitorService : Service() {
         loopJob = scope.launch { runLoop() }
     }
 
-    private suspend fun runLoop() {
+    private suspend fun runLoop() = coroutineScope {
         var liveRun = false
         var offlineCount = 0
         var markerCount = 0
