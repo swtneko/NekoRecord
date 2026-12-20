@@ -1,15 +1,24 @@
 package com.liveguard.app.service
 
 import android.app.Notification
+import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
+import android.graphics.PixelFormat
+import android.hardware.display.DisplayManager
+import android.hardware.display.VirtualDisplay
+import android.media.ImageReader
+import android.media.projection.MediaProjection
+import android.media.projection.MediaProjectionManager
 import android.net.ConnectivityManager
 import android.os.Build
+import android.os.Handler
 import android.os.IBinder
+import android.os.Looper
 import android.os.PowerManager
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
@@ -104,6 +113,19 @@ class MonitorService : Service() {
             ACTION_STOP -> {
                 log("Stop requested")
                 shutdown()
+                return START_NOT_STICKY
+            }
+
+            ACTION_TEST -> {
+                startAsForeground("Đang kiểm tra quay màn hình")
+                val resultCode = intent.getIntExtra(EXTRA_RESULT_CODE, 0)
+                val data = IntentCompat.getParcelableExtra(intent, EXTRA_RESULT_DATA, Intent::class.java)
+                if (resultCode == 0 || data == null) {
+                    log("Screen capture test: no consent result")
+                    shutdown()
+                } else {
+                    runCaptureTest(resultCode, data)
+                }
                 return START_NOT_STICKY
             }
 
@@ -355,6 +377,56 @@ class MonitorService : Service() {
         log("Cần cấp lại quyền quay màn hình cho live tiếp theo (mở app, bấm Bắt đầu)")
     }
 
+    // ------------------------------------------------------------ self test
+
+    /**
+     * Opens the screen projection for 4 seconds and closes it. The system shows its
+     * screen-sharing notice during that time, so the user can see that the consent works.
+     */
+    private fun runCaptureTest(resultCode: Int, data: Intent) {
+        scope.launch {
+            val result = runCatching {
+                val manager = getSystemService(MediaProjectionManager::class.java)
+                    ?: error("no MediaProjectionManager")
+                val projection = manager.getMediaProjection(resultCode, data)
+                    ?: error("getMediaProjection returned null")
+                val callback = object : MediaProjection.Callback() {
+                    override fun onStop() {
+                        log("Screen projection stopped by the system")
+                    }
+                }
+                projection.registerCallback(callback, Handler(Looper.getMainLooper()))
+                val size = 64
+                val reader = ImageReader.newInstance(size, size, PixelFormat.RGBA_8888, 2)
+                val display: VirtualDisplay = projection.createVirtualDisplay(
+                    "LiveGuardTest",
+                    size,
+                    size,
+                    resources.displayMetrics.densityDpi,
+                    DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,
+                    reader.surface,
+                    null,
+                    null
+                )
+                delay(4000)
+                runCatching { display.release() }
+                runCatching { reader.close() }
+                runCatching { projection.unregisterCallback(callback) }
+                runCatching { projection.stop() }
+                true
+            }
+            if (result.isSuccess) {
+                log("Screen capture test OK: the projection opened and closed")
+                MonitorBus.setPhase(Phase.IDLE, "Quyền quay màn hình hoạt động")
+            } else {
+                val reason = result.exceptionOrNull()?.message ?: "unknown"
+                log("Screen capture test FAILED: $reason")
+                MonitorBus.setPhase(Phase.IDLE, "Quyền quay màn hình lỗi: $reason")
+            }
+            shutdown()
+        }
+    }
+
     // ------------------------------------------------------------- plumbing
 
     private fun startAsForeground(text: String) {
@@ -367,8 +439,13 @@ class MonitorService : Service() {
                 type = type or ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
             }
         }
+        val nm = getSystemService(NotificationManager::class.java)
+        if (nm != null && !nm.areNotificationsEnabled()) {
+            log("Notifications are OFF for LiveGuard: the system hides the running notice")
+        }
         val notification = buildNotification(text)
         runCatching { ServiceCompat.startForeground(this, NOTIF_ID, notification, type) }
+            .onSuccess { log("Foreground service is running (type=$type)") }
             .onFailure { error ->
                 log("Foreground start failed: ${error.message}")
                 // Try again with the screen capture type only.
@@ -378,6 +455,8 @@ class MonitorService : Service() {
                     0
                 }
                 runCatching { ServiceCompat.startForeground(this, NOTIF_ID, notification, captureOnly) }
+                    .onSuccess { log("Foreground service is running (media projection only)") }
+                    .onFailure { second -> log("Foreground start failed again: ${second.message}") }
             }
     }
 
@@ -395,7 +474,8 @@ class MonitorService : Service() {
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )
         return NotificationCompat.Builder(this, App.CHANNEL_MONITOR)
-            .setSmallIcon(R.drawable.ic_launcher)
+            .setSmallIcon(R.drawable.ic_stat_guard)
+            .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
             .setContentTitle("LiveGuard")
             .setContentText(text)
             .setOngoing(true)
@@ -479,6 +559,7 @@ class MonitorService : Service() {
     companion object {
         const val ACTION_START = "com.liveguard.app.action.START"
         const val ACTION_STOP = "com.liveguard.app.action.STOP"
+        const val ACTION_TEST = "com.liveguard.app.action.TEST"
         const val EXTRA_RESULT_CODE = "result_code"
         const val EXTRA_RESULT_DATA = "result_data"
         private const val NOTIF_ID = 42
@@ -491,5 +572,11 @@ class MonitorService : Service() {
 
         fun stopIntent(context: Context): Intent =
             Intent(context, MonitorService::class.java).setAction(ACTION_STOP)
+
+        fun testIntent(context: Context, resultCode: Int, data: Intent?): Intent =
+            Intent(context, MonitorService::class.java)
+                .setAction(ACTION_TEST)
+                .putExtra(EXTRA_RESULT_CODE, resultCode)
+                .putExtra(EXTRA_RESULT_DATA, data)
     }
 }

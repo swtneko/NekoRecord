@@ -50,11 +50,32 @@ class MainActivity : ComponentActivity() {
             }
         }
 
+    private val testLauncher =
+        registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+            if (result.resultCode == Activity.RESULT_OK && result.data != null) {
+                ContextCompat.startForegroundService(
+                    this,
+                    MonitorService.testIntent(this, result.resultCode, result.data)
+                )
+                toast("Đang thử quay màn hình 4 giây…")
+            } else {
+                toast("Không có quyền quay màn hình")
+                MonitorBus.log("Screen capture test consent denied")
+            }
+        }
+
     private val permissionLauncher =
         registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
             // Start right after the system dialog closes.
             if (pendingStart) {
                 pendingStart = false
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                    ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) !=
+                    PackageManager.PERMISSION_GRANTED
+                ) {
+                    toast("Thông báo đang tắt: app sẽ không hiện thông báo chạy nền")
+                    MonitorBus.log("POST_NOTIFICATIONS denied: the running notice will be hidden")
+                }
                 askCaptureAndStart()
             }
         }
@@ -91,7 +112,9 @@ class MainActivity : ComponentActivity() {
                         onOverlayPermission = { openOverlaySettings() },
                         onBatteryPermission = { openBatterySettings() },
                         onShizukuPermission = { requestShizuku() },
-                        onGrantCapture = { askCaptureOnly() }
+                        onGrantCapture = { askCaptureOnly() },
+                        onTestCapture = { askCaptureTest() },
+                        onNotificationSettings = { openNotificationSettings() }
                     )
                 }
             }
@@ -158,6 +181,34 @@ class MainActivity : ComponentActivity() {
         }
         val manager = getSystemService(MediaProjectionManager::class.java) ?: return
         captureLauncher.launch(manager.createScreenCaptureIntent())
+    }
+
+    private fun askCaptureTest() {
+        if (MonitorBus.state.value.running) {
+            toast("Đang chạy. Bấm DỪNG trước khi kiểm tra.")
+            return
+        }
+        val manager = getSystemService(MediaProjectionManager::class.java)
+        if (manager == null) {
+            toast("Thiết bị không hỗ trợ quay màn hình")
+            return
+        }
+        testLauncher.launch(manager.createScreenCaptureIntent())
+    }
+
+    private fun openNotificationSettings() {
+        val intent = Intent(SystemSettings.ACTION_APP_NOTIFICATION_SETTINGS)
+            .putExtra(SystemSettings.EXTRA_APP_PACKAGE, packageName)
+        runCatching { startActivity(intent) }.onFailure {
+            runCatching {
+                startActivity(
+                    Intent(
+                        SystemSettings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                        Uri.parse("package:$packageName")
+                    )
+                )
+            }
+        }
     }
 
     private fun startMonitor(resultCode: Int, data: Intent?) {

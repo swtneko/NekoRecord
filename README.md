@@ -29,6 +29,17 @@ Android chỉ cho **một phiên quay màn hình cho mỗi lần cấp quyền**
 live kết thúc, mở app và bấm **Bắt đầu** lại để cấp quyền cho live sau.
 Đây là giới hạn của Android 14+, app không vượt được.
 
+**Thấy app đang quay ở đâu?** Khi đang chạy, app có thông báo thường trực
+"LiveGuard" trong thanh thông báo. Máy cũng hiện biểu tượng đang chia sẻ màn hình
+ở thanh trạng thái, nhưng chỉ trong lúc quay thật (khi live bắt đầu).
+
+Muốn kiểm tra quyền quay trước khi chờ live: bấm **Kiểm tra quay màn hình (4 giây)**.
+App mở phiên quay 4 giây rồi đóng, trong 4 giây đó máy hiện thông báo đang chia sẻ
+màn hình. Tab **Log** ghi `Screen capture test OK` nếu thành công.
+
+Nếu không thấy thông báo nào: bấm **Bật thông báo cho LiveGuard** và bật lại
+thông báo. Khi quyền thông báo bị tắt, Android ẩn thông báo chạy nền của app.
+
 ## 3. Cách hoạt động
 
 **Nhận biết live:** app gọi API công khai của TikTok

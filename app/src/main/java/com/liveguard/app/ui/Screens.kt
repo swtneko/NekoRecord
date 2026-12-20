@@ -74,7 +74,9 @@ fun LiveGuardApp(
     onOverlayPermission: () -> Unit,
     onBatteryPermission: () -> Unit,
     onShizukuPermission: () -> Unit,
-    onGrantCapture: () -> Unit
+    onGrantCapture: () -> Unit,
+    onTestCapture: () -> Unit,
+    onNotificationSettings: () -> Unit
 ) {
     val state by MonitorBus.state.collectAsStateWithLifecycle()
     var tab by rememberSaveable { mutableIntStateOf(0) }
@@ -118,7 +120,8 @@ fun LiveGuardApp(
             }
             when (tab) {
                 0 -> MonitorTab(settings, onUpdate, onStart, onStop, permissions,
-                    onOverlayPermission, onBatteryPermission, onShizukuPermission, onGrantCapture)
+                    onOverlayPermission, onBatteryPermission, onShizukuPermission, onGrantCapture,
+                    onTestCapture, onNotificationSettings)
                 1 -> OutputTab(settings, onUpdate)
                 2 -> YouTubeTab(settings, onUpdate, onSignInYouTube)
                 3 -> EndTab(settings, onUpdate)
@@ -181,7 +184,9 @@ private fun MonitorTab(
     onOverlayPermission: () -> Unit,
     onBatteryPermission: () -> Unit,
     onShizukuPermission: () -> Unit,
-    onGrantCapture: () -> Unit
+    onGrantCapture: () -> Unit,
+    onTestCapture: () -> Unit,
+    onNotificationSettings: () -> Unit
 ) {
     val state by MonitorBus.state.collectAsStateWithLifecycle()
 
@@ -219,6 +224,12 @@ private fun MonitorTab(
         }
         OutlinedButton(onClick = onGrantCapture, modifier = Modifier.fillMaxWidth()) {
             Text(if (state.hasProjection) "Quay màn hình: ĐÃ CẤP" else "Cấp quyền quay màn hình")
+        }
+        OutlinedButton(onClick = onTestCapture, modifier = Modifier.fillMaxWidth()) {
+            Text("Kiểm tra quay màn hình (4 giây)")
+        }
+        OutlinedButton(onClick = onNotificationSettings, modifier = Modifier.fillMaxWidth()) {
+            Text(if (permissions.notifications) "Thông báo: ĐÃ BẬT" else "Bật thông báo cho LiveGuard")
         }
         OutlinedButton(onClick = onShizukuPermission, modifier = Modifier.fillMaxWidth()) {
             Text("Cấp quyền Shizuku (để restart máy)")
