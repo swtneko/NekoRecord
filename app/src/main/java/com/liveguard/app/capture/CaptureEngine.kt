@@ -100,9 +100,10 @@ class CaptureEngine(
             try {
                 rtmp.setIntentResult(resultCode, data)
 
-                // RootEncoder expects the base (landscape) size and rotates it when
-                // rotation is 90. Passing portrait size with rotation 90 gives a
-                // 1280x720 frame with a narrow squashed strip inside.
+                // RootEncoder takes landscape width/height and swaps them when
+                // rotation is 90 (createVideoFormat(mime, height, width)).
+                // width must be the long side, height the short side, so the
+                // encoded frame comes out 720x1280 portrait with no squashing.
                 val videoOk = rtmp.prepareVideo(
                     settings.videoHeight,
                     settings.videoWidth,
