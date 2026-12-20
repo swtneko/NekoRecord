@@ -5,6 +5,10 @@ plugins {
     id("org.jetbrains.kotlin.plugin.serialization")
 }
 
+// CI sets GITHUB_RUN_NUMBER. The run number is the versionCode, so every
+// build on main is newer than the last one (needed for in-app updates).
+val buildNumber = (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toIntOrNull() ?: 1
+
 android {
     namespace = "tcuongdz.neko.record"
     compileSdk = 35
@@ -13,17 +17,26 @@ android {
         applicationId = "tcuongdz.neko.record"
         minSdk = 26
         targetSdk = 34
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = buildNumber
+        versionName = "1.0.$buildNumber"
         vectorDrawables { useSupportLibrary = true }
+    }
+
+    signingConfigs {
+        create("release") {
+            // Same key for every CI build, so an in-app update can replace the app.
+            storeFile = rootProject.file("keystore/neko-release.p12")
+            storePassword = "nekorecord"
+            keyAlias = "neko"
+            keyPassword = "nekorecord"
+            storeType = "PKCS12"
+        }
     }
 
     buildTypes {
         release {
             isMinifyEnabled = false
-            // Signed with the debug key so the CI build gives an installable APK.
-            // Make your own keystore before you publish this app.
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.getByName("release")
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
     }

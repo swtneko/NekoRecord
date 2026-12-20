@@ -32,7 +32,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -63,6 +65,9 @@ import tcuongdz.neko.record.data.Settings
 import tcuongdz.neko.record.data.StreamMode
 import tcuongdz.neko.record.service.MonitorBus
 import tcuongdz.neko.record.service.Phase
+import tcuongdz.neko.record.update.AppUpdater
+import tcuongdz.neko.record.update.UpdateInfo
+import kotlinx.coroutines.launch
 
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
@@ -214,6 +219,8 @@ private fun MonitorTab(
             Button(onClick = onStart, modifier = Modifier.fillMaxWidth()) { Text("BẮT ĐẦU THEO DÕI") }
         }
 
+        UpdateCard()
+
         Spacer(Modifier.height(4.dp))
 
         Text("Quyền cần thiết", style = MaterialTheme.typography.titleSmall)
@@ -253,6 +260,86 @@ private fun MonitorTab(
         }
         SwitchRow("Mở bằng app TikTok", "Tắt: mở bằng trình duyệt", settings.openInTikTokApp) { v ->
             onUpdate { it.copy(openInTikTokApp = v) }
+        }
+    }
+}
+
+@Composable
+private fun UpdateCard() {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val current = "Phiên bản: ${AppUpdater.currentVersionName()}"
+    var status by remember { mutableStateOf(current) }
+    var update by remember { mutableStateOf<UpdateInfo?>(null) }
+    var apkFile by remember { mutableStateOf<java.io.File?>(null) }
+    var busy by remember { mutableStateOf(false) }
+
+    Card {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Cập nhật ứng dụng", style = MaterialTheme.typography.titleSmall)
+            Text(status, fontSize = 12.sp, color = Color(0xFFB0BEC5))
+
+            val info = update
+            if (info == null) OutlinedButton(
+                    enabled = !busy,
+                    onClick = {
+                        busy = true
+                        status = "Đang kiểm tra bản mới…"
+                        scope.launch {
+                            AppUpdater.check()
+                                .onSuccess { found ->
+                                    update = found
+                                    status = if (found == null) "Bạn đang dùng bản mới nhất"
+                                    else "Có bản mới ${found.versionName}"
+                                }
+                                .onFailure { status = "Không kiểm tra được: ${it.message}" }
+                            busy = false
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text(if (busy) "Đang kiểm tra…" else "Kiểm tra cập nhật") }
+            else if (apkFile == null) Button(
+                    enabled = !busy,
+                    onClick = {
+                        busy = true
+                        status = "Đang tải bản ${info.versionName}…"
+                        scope.launch {
+                            AppUpdater.download(context, info)
+                                .onSuccess { file ->
+                                    apkFile = file
+                                    status = "Đã tải xong bản ${info.versionName}. Bấm Cài đặt."
+                                }
+                                .onFailure { status = "Tải lỗi: ${it.message}" }
+                            busy = false
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text(if (busy) "Đang tải…" else "Tải bản ${info.versionName}") }
+            else {
+                    Button(
+                        onClick = {
+                            val file = apkFile
+                            if (file == null) {
+                                status = current
+                            } else if (!AppUpdater.canInstall(context)) {
+                                status = "Bật 'Cài đặt ứng dụng không rõ nguồn gốc' cho NekoRecord, rồi bấm Cài đặt lại"
+                                AppUpdater.openInstallPermission(context)
+                            } else {
+                                runCatching { AppUpdater.install(context, file) }
+                                    .onFailure { status = "Không mở được bộ cài: ${it.message}" }
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text("Cài đặt bản ${info.versionName}") }
+                    OutlinedButton(
+                        onClick = {
+                            update = null
+                            apkFile = null
+                            status = current
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text("Để sau") }
+            }
         }
     }
 }
