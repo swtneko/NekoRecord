@@ -1,4 +1,4 @@
-# LiveGuard
+# NekoRecord
 
 Ứng dụng Android theo dõi một tài khoản TikTok. Khi tài khoản đó lên live, app tự
 mở phiên live, tự bật quay màn hình hoặc phát lên RTMP/YouTube, và khi live kết
@@ -10,7 +10,7 @@ APK được GitHub Actions tự tạo. Không cần cài Android SDK trên máy
 
 1. Tạo repo mới trên GitHub, đẩy toàn bộ thư mục này lên nhánh `main`.
 2. Mở tab **Actions** → workflow **Build APK** tự chạy.
-3. Vào lần chạy mới nhất → mục **Artifacts** → tải `LiveGuard-debug` (file APK).
+3. Vào lần chạy mới nhất → mục **Artifacts** → tải `NekoRecord-debug` (file APK).
 4. Cài APK lên điện thoại (bật "Cài từ nguồn không rõ").
 
 Build trên máy, nếu có Android Studio: mở thư mục này và bấm Run.
@@ -30,14 +30,14 @@ live kết thúc, mở app và bấm **Bắt đầu** lại để cấp quyền 
 Đây là giới hạn của Android 14+, app không vượt được.
 
 **Thấy app đang quay ở đâu?** Khi đang chạy, app có thông báo thường trực
-"LiveGuard" trong thanh thông báo. Máy cũng hiện biểu tượng đang chia sẻ màn hình
+"NekoRecord" trong thanh thông báo. Máy cũng hiện biểu tượng đang chia sẻ màn hình
 ở thanh trạng thái, nhưng chỉ trong lúc quay thật (khi live bắt đầu).
 
 Muốn kiểm tra quyền quay trước khi chờ live: bấm **Kiểm tra quay màn hình (4 giây)**.
 App mở phiên quay 4 giây rồi đóng, trong 4 giây đó máy hiện thông báo đang chia sẻ
 màn hình. Tab **Log** ghi `Screen capture test OK` nếu thành công.
 
-Nếu không thấy thông báo nào: bấm **Bật thông báo cho LiveGuard** và bật lại
+Nếu không thấy thông báo nào: bấm **Bật thông báo cho NekoRecord** và bật lại
 thông báo. Khi quyền thông báo bị tắt, Android ẩn thông báo chạy nền của app.
 
 ## 3. Cách hoạt động
@@ -48,7 +48,7 @@ thông báo. Khi quyền thông báo bị tắt, Android ẩn thông báo chạy
 cần đăng nhập. TikTok hay đổi API; nếu một cách hỏng, app thử cách tiếp theo.
 
 **Chế độ phát (tab Phát):**
-- `Quay màn hình`: ghi file MP4 vào `Android/data/com.liveguard.app/files/Movies/LiveGuard`.
+- `Quay màn hình`: ghi file MP4 vào `Android/data/tcuongdz.neko.record/files/Movies/NekoRecord`.
   Android không cho app gọi bộ quay màn hình có sẵn của hãng, nên app tự quay
   bằng MediaProjection và lưu MP4.
 - `RTMP riêng`: bạn điền URL và stream key. Chỉnh được độ phân giải, FPS,
@@ -76,10 +76,10 @@ tốc độ gói tin thật.
 2. **APIs & Services → OAuth consent screen**: tạo consent screen (External),
    thêm tài khoản Google của bạn vào **Test users**.
 3. **Credentials → Create credentials → OAuth client ID** → loại **Android**
-   (package `com.liveguard.app` + SHA-1 của keystore đang dùng) **hoặc** loại
+   (package `tcuongdz.neko.record` + SHA-1 của keystore đang dùng) **hoặc** loại
    **Desktop app** (dễ hơn: loại này có Client Secret và cho phép redirect tuỳ
    chỉnh).
-4. Nếu chọn loại Desktop: thêm redirect URI `com.liveguard.app:/oauth2redirect`.
+4. Nếu chọn loại Desktop: thêm redirect URI `tcuongdz.neko.record:/oauth2redirect`.
 5. Dán Client ID và Client Secret vào tab **YouTube**, bấm **KẾT NỐI GOOGLE**.
 
 Khi có live, app sẽ:
@@ -93,12 +93,12 @@ Khi có live, app sẽ:
 
 Chọn trong tab **Kết thúc**:
 - **Root**: cần `su` (Magisk). Lệnh: `su -c reboot`.
-- **Shizuku**: mở app Shizuku, bật service, cấp quyền cho LiveGuard (nút trong
+- **Shizuku**: mở app Shizuku, bật service, cấp quyền cho NekoRecord (nút trong
   tab Theo dõi). App chạy `reboot` qua Shizuku.
 - **Device Owner**: chỉ cần khi không có root/Shizuku. Cài bằng ADB (máy phải
   chưa có tài khoản Google nào, hoặc đã factory reset):
   ```
-  adb shell dpm set-device-owner com.liveguard.app/.admin.LiveGuardAdmin
+  adb shell dpm set-device-owner tcuongdz.neko.record/.admin.NekoRecordAdmin
   ```
 
 **Wireless ADB:** Android không cho app tự bật ADB không dây. Bật thủ công:
@@ -119,7 +119,7 @@ qua ADB không dây.
 ## 7. Cấu trúc code
 
 ```
-app/src/main/java/com/liveguard/app/
+app/src/main/java/com/nekorecord/app/
   App.kt                     Application, notification channel
   data/Settings.kt           Toàn bộ cài đặt
   data/SettingsRepository.kt Lưu cài đặt (JSON trong SharedPreferences)

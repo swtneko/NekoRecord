@@ -6,11 +6,11 @@ plugins {
 }
 
 android {
-    namespace = "com.liveguard.app"
+    namespace = "tcuongdz.neko.record"
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "com.liveguard.app"
+        applicationId = "tcuongdz.neko.record"
         minSdk = 26
         targetSdk = 34
         versionCode = 1

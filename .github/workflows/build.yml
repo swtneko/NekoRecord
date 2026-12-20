@@ -18,6 +18,15 @@ jobs:
           distribution: temurin
           java-version: "17"
 
+      - name: Use custom logo
+        run: |
+          if [ -f logo/logo.png ]; then
+            cp logo/logo.png app/src/main/res/drawable-nodpi/ic_launcher_logo.png
+            echo "Using logo/logo.png as the app icon"
+          else
+            echo "logo/logo.png not found, using the built-in logo"
+          fi
+
       - name: Show Android SDK
         run: |
           echo "ANDROID_HOME=$ANDROID_HOME"
@@ -34,7 +43,7 @@ jobs:
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
         with:
-          name: LiveGuard-debug
+          name: NekoRecord-debug
           path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
 
@@ -44,6 +53,6 @@ jobs:
       - name: Upload release APK
         uses: actions/upload-artifact@v4
         with:
-          name: LiveGuard-release
+          name: NekoRecord-release
           path: app/build/outputs/apk/release/*.apk
           if-no-files-found: error

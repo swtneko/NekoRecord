@@ -1,4 +1,4 @@
-# LiveGuard — Tóm tắt dự án
+# NekoRecord — Tóm tắt dự án
 
 Tài liệu này đủ để tạo lại dự án ở nơi khác (đã link sẵn Git) và đủ để AI/dev
 khác làm tiếp.
@@ -33,7 +33,7 @@ Chạy nền bằng foreground service. UI chỉ để cài đặt và xem log.
 
 ### 2.3 Chế độ quay / phát
 Một pipeline mã hoá duy nhất (thư viện RootEncoder 2.8.2, `RtmpDisplay`):
-- Ghi MP4 vào `Android/data/com.liveguard.app/files/Movies/LiveGuard/`.
+- Ghi MP4 vào `Android/data/tcuongdz.neko.record/files/Movies/NekoRecord/`.
 - Phát RTMP: URL + stream key do người dùng nhập. Endpoint = `url/key`.
 - Phát YouTube: xem mục 2.4.
 - Chỉnh được: độ phân giải (480p/720p/1080p), FPS, bitrate, keyframe (giây),
@@ -44,7 +44,7 @@ Một pipeline mã hoá duy nhất (thư viện RootEncoder 2.8.2, `RtmpDisplay`
   Đây là đo gián tiếp, không phải đo gói tin.
 
 ### 2.4 YouTube Live (Data API v3)
-- OAuth 2.0 authorization code + PKCE, redirect `com.liveguard.app:/oauth2redirect`,
+- OAuth 2.0 authorization code + PKCE, redirect `tcuongdz.neko.record:/oauth2redirect`,
   scope `https://www.googleapis.com/auth/youtube`. Lưu refresh token.
 - Khi có live, app:
   1. `GET /liveStreams?mine=true` tìm stream đúng tên "stream key name"; không có
@@ -66,7 +66,7 @@ Chọn 1 trong 3:
 - Root: `su -c reboot`.
 - Shizuku: `Shizuku.newProcess(["sh","-c","reboot"])` (gọi qua reflection).
 - Device Owner: `DevicePolicyManager.reboot()`; cài bằng
-  `adb shell dpm set-device-owner com.liveguard.app/.admin.LiveGuardAdmin`.
+  `adb shell dpm set-device-owner tcuongdz.neko.record/.admin.NekoRecordAdmin`.
 - Có thể đặt số giây chờ trước khi restart.
 
 ## 3. Công nghệ và phiên bản
@@ -108,7 +108,7 @@ app/src/main/AndroidManifest.xml
 app/src/main/res/…             strings, themes, icon vector, xml/device_admin
 .github/workflows/build.yml    Build APK khi push
 README.md                      Hướng dẫn dùng, quyền, YouTube, giới hạn
-app/src/main/java/com/liveguard/app/
+app/src/main/java/com/nekorecord/app/
   App.kt                       Application + notification channel
   data/Settings.kt             Toàn bộ cấu hình (data class, có default)
   data/SettingsRepository.kt   Đọc/ghi JSON
@@ -121,7 +121,7 @@ app/src/main/java/com/liveguard/app/
   youtube/YouTubeLiveSession.kt Tạo stream + broadcast + bind + transition
   oauth/GoogleOAuth.kt         OAuth 2.0 + PKCE
   power/RebootController.kt    Root / Shizuku / Device Owner
-  admin/LiveGuardAdmin.kt      DeviceAdminReceiver
+  admin/NekoRecordAdmin.kt      DeviceAdminReceiver
   service/MonitorService.kt    Vòng lặp chính (foreground service)
   service/MonitorBus.kt        StateFlow chia sẻ trạng thái với UI
   ui/MainActivity.kt           Quyền, OAuth redirect, host Compose
@@ -186,7 +186,7 @@ bật trong Cài đặt.
 - Release đang ký bằng debug keystore cho tiện thử. Muốn phát hành thật thì tạo
   keystore riêng và thêm secret cho CI.
 - OAuth của Google cần SHA-1 của keystore đang dùng (hoặc dùng OAuth client loại
-  Desktop + redirect `com.liveguard.app:/oauth2redirect`).
+  Desktop + redirect `tcuongdz.neko.record:/oauth2redirect`).
 
 ## 10. Việc còn lại
 
