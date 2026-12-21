@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -18,7 +20,7 @@ val googleClientSecret: String = run {
     else {
         val file = rootProject.file("local.properties")
         if (file.exists()) {
-            java.util.Properties().apply { file.inputStream().use { load(it) } }
+            Properties().apply { file.inputStream().use { load(it) } }
                 .getProperty("google.client.secret")
                 .orEmpty()
                 .trim()
