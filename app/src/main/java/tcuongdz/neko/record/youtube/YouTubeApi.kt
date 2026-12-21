@@ -55,7 +55,7 @@ class YouTubeApi(
     suspend fun ensureStream(name: String, resolution: String, frameRate: String): StreamInfo? {
         val list = request("GET", "https://www.googleapis.com/youtube/v3/liveStreams?part=id,snippet,cdn&mine=true&maxResults=50", null)
         list?.optJSONArray("items")?.let { items ->
-            val found = findByName(items, name)
+            val found = findByName(items, name, resolution)
             if (found != null) {
                 log("YouTube: reusing stream '$name'")
                 return found
@@ -85,12 +85,15 @@ class YouTubeApi(
         )
     }
 
-    private fun findByName(items: JSONArray, name: String): StreamInfo? {
+    private fun findByName(items: JSONArray, name: String, resolution: String): StreamInfo? {
         for (i in 0 until items.length()) {
             val item = items.optJSONObject(i) ?: continue
             val title = item.optJSONObject("snippet")?.optString("title").orEmpty()
             if (!title.equals(name, ignoreCase = true)) continue
-            val cdn = item.optJSONObject("cdn")?.optJSONObject("ingestionInfo") ?: continue
+            val cdnObj = item.optJSONObject("cdn") ?: continue
+            val itemRes = cdnObj.optString("resolution")
+            if (itemRes.isNotBlank() && !itemRes.equals(resolution, ignoreCase = true)) continue
+            val cdn = cdnObj.optJSONObject("ingestionInfo") ?: continue
             return StreamInfo(
                 streamId = item.optString("id"),
                 ingestionAddress = cdn.optString("ingestionAddress"),

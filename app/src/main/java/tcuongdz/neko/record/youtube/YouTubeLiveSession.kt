@@ -25,11 +25,26 @@ class YouTubeLiveSession(
 
     private val terminalStatuses = setOf("complete", "revoked", "deleted", "rejected")
 
+    private fun youtubeResolution(s: Settings): String {
+        val h = s.streamQuality.videoHeight
+        return when {
+            h >= 1080 -> "1080p"
+            h >= 720 -> "720p"
+            h >= 480 -> "480p"
+            else -> "240p"
+        }
+    }
+
+    private fun youtubeFrameRate(s: Settings): String {
+        return if (s.streamQuality.fps >= 60) "60fps" else "30fps"
+    }
+
     suspend fun prepare(s: Settings): StreamInfo? {
+        // Dung do phan giai va fps cua livestream de YouTube khong bi giam chat luong.
         val stream = api.ensureStream(
             s.ytStreamName.ifBlank { "nekorecord" },
-            s.ytResolution,
-            s.ytFrameRate
+            youtubeResolution(s),
+            youtubeFrameRate(s)
         ) ?: return null
 
         // Decide whether the saved broadcast can still be used.
