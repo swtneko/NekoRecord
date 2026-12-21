@@ -8,25 +8,30 @@
     :root { --bg:#fff7fb; --card:#fff; --accent:#ff7ab6; --accent-2:#7c6cff; --text:#3b2f4a; --muted:#7a6b8a; }
     * { box-sizing: border-box; }
     body { margin:0; font-family:"Segoe UI",system-ui,sans-serif; background:radial-gradient(circle at top right,#ffe3f1,transparent 40%),radial-gradient(circle at bottom left,#e7e3ff,transparent 45%),var(--bg); color:var(--text); }
-    .wrap { max-width: 820px; margin:0 auto; padding:24px 16px 64px; }
+    .wrap { max-width: 860px; margin:0 auto; padding:24px 16px 72px; }
     header { display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; margin-bottom:24px; }
     .brand { display:flex; align-items:center; gap:10px; font-weight:800; font-size:22px; }
+    .brand .cat { font-size: 28px; animation: wiggle 2.4s ease-in-out infinite; display:inline-block; }
+    @keyframes wiggle { 0%,100%{transform:rotate(-8deg);} 50%{transform:rotate(8deg);} }
     nav a { text-decoration:none; color:var(--text); font-weight:600; padding:8px 12px; border-radius:999px; }
     nav a:hover { background:#ffe3f1; color:var(--accent); }
-    .card { background:var(--card); border-radius:20px; padding:28px; box-shadow:0 8px 24px rgba(59,47,74,.08); border:1px solid #f3e8f5; }
-    h1 { margin:0 0 6px; font-size:32px; }
-    h2 { margin-top:24px; color:var(--accent-2); }
-    p, li { line-height:1.7; }
+    .card { background:var(--card); border-radius:24px; padding:30px; box-shadow:0 10px 30px rgba(59,47,74,.08); border:1px solid #f3e8f5; }
+    h1 { margin:0 0 6px; font-size:34px; }
+    h2 { margin-top:26px; color:var(--accent-2); font-size:20px; }
+    p, li { line-height:1.75; }
     .muted { color:var(--muted); font-size:14px; }
     footer { margin-top:32px; text-align:center; color:var(--muted); font-size:14px; }
     footer a { color:var(--accent); text-decoration:none; }
-    ul { padding-left:20px; }
+    ul { padding-left:22px; }
+    .toc { background:#fff0f7; border-radius:16px; padding:14px 18px; margin:16px 0 8px; }
+    .toc a { color:var(--accent-2); text-decoration:none; font-weight:600; display:block; padding:2px 0; }
+    .emoji { margin-right:6px; }
   </style>
 </head>
 <body>
   <div class="wrap">
     <header>
-      <div class="brand">🐱 NekoRecord</div>
+      <div class="brand"><span class="cat">🐱</span> NekoRecord</div>
       <nav>
         <a href="/">Trang chủ</a>
         <a href="/privacy.html">Bảo mật</a>
@@ -35,39 +40,69 @@
     </header>
     <div class="card">
       <h1>Điều khoản sử dụng 🐾</h1>
-      <p class="muted">Cập nhật: 21 tháng 12 năm 2026</p>
-      <p>Bằng việc tải, cài đặt hoặc sử dụng NekoRecord, bạn đồng ý với các điều khoản sau.</p>
+      <p class="muted">Cập nhật lần cuối: 21 tháng 12 năm 2026 · Phiên bản 1.0</p>
+      <p>Bằng việc tải, cài đặt, truy cập hoặc sử dụng NekoRecord, bạn đồng ý bị ràng buộc bởi các điều khoản sau. Nếu không đồng ý, vui lòng không sử dụng.</p>
 
-      <h2>1. Mục đích sử dụng</h2>
-      <p>NekoRecord cho phép bạn theo dõi và phát trực tiếp màn hình thiết bị lên YouTube. Bạn chịu trách nhiệm về nội dung bạn phát trực tiếp.</p>
+      <div class="toc">
+        <strong>Mục lục 📋</strong>
+        <a href="#t1">1. Chấp nhận điều khoản</a>
+        <a href="#t2">2. Mô tả dịch vụ</a>
+        <a href="#t3">3. Sử dụng hợp pháp</a>
+        <a href="#t4">4. Tài khoản và quyền truy cập</a>
+        <a href="#t5">5. Nội dung và bản quyền</a>
+        <a href="#t6">6. Quyền sở hữu trí tuệ</a>
+        <a href="#t7">7. Miễn trừ bảo đảm</a>
+        <a href="#t8">8. Giới hạn trách nhiệm</a>
+        <a href="#t9">9. Bồi thường</a>
+        <a href="#t10">10. Chấm dứt</a>
+        <a href="#t11">11. Thay đổi điều khoản</a>
+        <a href="#t12">12. Luật áp dụng</a>
+        <a href="#t13">13. Liên hệ</a>
+      </div>
 
-      <h2>2. Sử dụng hợp pháp</h2>
+      <h2 id="t1"><span class="emoji">✅</span>1. Chấp nhận điều khoản</h2>
+      <p>Bạn xác nhận đã đọc, hiểu và đồng ý với điều khoản này. Nếu bạn sử dụng thay mặt tổ chức, bạn xác nhận có thẩm quyền ràng buộc tổ chức đó.</p>
+
+      <h2 id="t2"><span class="emoji">📱</span>2. Mô tả dịch vụ</h2>
+      <p>NekoRecord cho phép bạn theo dõi và phát trực tiếp màn hình thiết bị lên YouTube/TikTok. Ứng dụng hoạt động trên Android. Một số tính năng yêu cầu kết nối mạng và quyền truy cập.</p>
+
+      <h2 id="t3"><span class="emoji">⚖️</span>3. Sử dụng hợp pháp</h2>
       <ul>
         <li>Bạn không được sử dụng ứng dụng để vi phạm pháp luật.</li>
-        <li>Bạn không được phát trực tiếp nội dung vi phạm bản quyền, riêng tư của người khác hoặc điều khoản của nền tảng.</li>
-        <li>Bạn không được cố gắng phá hoại, dịch ngược hoặc khai thác ứng dụng.</li>
+        <li>Bạn không được phát trực tiếp nội dung vi phạm bản quyền, xâm phạm quyền riêng tư của người khác hoặc điều khoản của nền tảng.</li>
+        <li>Bạn không được cố gắng phá hoại, dịch ngược, khai thác lỗ hổng hoặc can thiệp vào ứng dụng.</li>
+        <li>Bạn không được sử dụng ứng dụng để quấy rối, đe dọa hoặc lừa đảo.</li>
       </ul>
 
-      <h2>3. Tài khoản và quyền truy cập</h2>
-      <p>Để phát trực tiếp lên YouTube, bạn cần cấp quyền Google. Bạn có thể thu hồi quyền bất cứ lúc nào. Việc thu hồi có thể làm gián đoạn tính năng livestream.</p>
+      <h2 id="t4"><span class="emoji">🔐</span>4. Tài khoản và quyền truy cập</h2>
+      <p>Để phát trực tiếp lên YouTube, bạn cần cấp quyền Google. Bạn có thể thu hồi quyền bất cứ lúc nào trong cài đặt tài khoản Google. Việc thu hồi có thể làm gián đoạn tính năng livestream. Bạn chịu trách nhiệm bảo vệ thiết bị và tài khoản của mình.</p>
 
-      <h2>4. Dữ liệu và nội dung</h2>
-      <p>Video được ghi trên thiết bị của bạn. Bạn chịu trách nhiệm lưu trữ, chia sẻ và xóa video. Chúng tôi không lưu trữ video của bạn trên máy chủ.</p>
+      <h2 id="t5"><span class="emoji">🎬</span>5. Nội dung và bản quyền</h2>
+      <p>Video được ghi trên thiết bị của bạn. Bạn chịu trách nhiệm về nội dung bạn phát trực tiếp, lưu trữ, chia sẻ và xóa video. Chúng tôi không lưu trữ video của bạn trên máy chủ. Bạn phải đảm bảo có quyền phát trực tiếp nội dung bạn sử dụng.</p>
 
-      <h2>5. Không bảo đảm</h2>
-      <p>Ứng dụng được cung cấp "nguyên trạng". Chúng tôi không bảo đảm ứng dụng luôn hoạt động không lỗi hoặc phù hợp với mọi mục đích.</p>
+      <h2 id="t6"><span class="emoji">🧠</span>6. Quyền sở hữu trí tuệ</h2>
+      <p>Ứng dụng, logo, tên và tài liệu liên quan thuộc về chủ sở hữu. Bạn không được sao chép, sửa đổi, phân phối hoặc tạo tác phẩm phái sinh mà không có sự cho phép.</p>
 
-      <h2>6. Giới hạn trách nhiệm</h2>
-      <p>Trong phạm vi pháp luật cho phép, chúng tôi không chịu trách nhiệm về mất mát dữ liệu, thiệt hại gián tiếp hoặc thiệt hại phát sinh từ việc sử dụng ứng dụng.</p>
+      <h2 id="t7"><span class="emoji">⚠️</span>7. Miễn trừ bảo đảm</h2>
+      <p>Ứng dụng được cung cấp "nguyên trạng" và "theo hiện có". Chúng tôi không bảo đảm ứng dụng luôn hoạt động không lỗi, an toàn hoặc phù hợp với mọi mục đích. Một số tính năng phụ thuộc vào bên thứ ba (Google, YouTube, TikTok).</p>
 
-      <h2>7. Cập nhật và thay đổi</h2>
-      <p>Chúng tôi có thể cập nhật ứng dụng và điều khoản. Phiên bản mới của điều khoản sẽ được đăng trên trang này. Việc tiếp tục sử dụng đồng nghĩa chấp nhận thay đổi.</p>
+      <h2 id="t8"><span class="emoji">🛡️</span>8. Giới hạn trách nhiệm</h2>
+      <p>Trong phạm vi pháp luật cho phép, chúng tôi không chịu trách nhiệm về mất mát dữ liệu, thiệt hại gián tiếp, thiệt hại do gián đoạn dịch vụ hoặc thiệt hại phát sinh từ việc sử dụng ứng dụng.</p>
 
-      <h2>8. Chấm dứt</h2>
-      <p>Bạn có thể ngừng sử dụng bất cứ lúc nào bằng cách gỡ cài đặt ứng dụng. Chúng tôi có thể ngừng cung cấp dịch vụ nếu cần.</p>
+      <h2 id="t9"><span class="emoji">🤝</span>9. Bồi thường</h2>
+      <p>Bạn đồng ý bồi thường và giữ cho chúng tôi vô hại khỏi các khiếu nại, thiệt hại phát sinh từ việc bạn vi phạm điều khoản này hoặc sử dụng ứng dụng sai mục đích.</p>
 
-      <h2>9. Liên hệ</h2>
-      <p>Email: <a href="mailto:meotong.015@gmail.com">meotong.015@gmail.com</a></p>
+      <h2 id="t10"><span class="emoji">🚪</span>10. Chấm dứt</h2>
+      <p>Bạn có thể ngừng sử dụng bất cứ lúc nào bằng cách gỡ cài đặt ứng dụng. Chúng tôi có thể ngừng cung cấp dịch vụ hoặc chấm dứt quyền truy cập nếu cần, bao gồm trường hợp vi phạm điều khoản.</p>
+
+      <h2 id="t11"><span class="emoji">🔄</span>11. Thay đổi điều khoản</h2>
+      <p>Chúng tôi có thể cập nhật ứng dụng và điều khoản. Phiên bản mới sẽ được đăng trên trang này với ngày cập nhật. Việc tiếp tục sử dụng đồng nghĩa chấp nhận thay đổi.</p>
+
+      <h2 id="t12"><span class="emoji">📜</span>12. Luật áp dụng</h2>
+      <p>Điều khoản này được điều chỉnh bởi pháp luật hiện hành. Các tranh chấp sẽ được giải quyết tại tòa án có thẩm quyền.</p>
+
+      <h2 id="t13"><span class="emoji">✉️</span>13. Liên hệ</h2>
+      <p>Mọi thắc mắc, vui lòng liên hệ: <a href="mailto:meotong.015@gmail.com">meotong.015@gmail.com</a></p>
     </div>
     <footer>
       <p>© 2026 NekoRecord. <a href="/">Trang chủ</a> · <a href="/privacy.html">Bảo mật</a></p>
