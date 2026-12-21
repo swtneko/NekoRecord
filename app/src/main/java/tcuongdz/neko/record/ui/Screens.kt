@@ -650,6 +650,14 @@ private fun NumberRow(label: String, value: Int, onChange: (Int) -> Unit) {
     LaunchedEffect(value) {
         if (!focused) text = value.toString()
     }
+    // Save the typed value even if the field is still focused when the user
+    // leaves the screen or closes the app (blur may never fire in that case).
+    DisposableEffect(Unit) {
+        onDispose {
+            val fixed = text.toIntOrNull() ?: value
+            if (fixed != value) onChange(fixed)
+        }
+    }
     OutlinedTextField(
         value = text,
         onValueChange = { raw ->

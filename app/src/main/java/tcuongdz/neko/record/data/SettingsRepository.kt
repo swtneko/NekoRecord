@@ -21,7 +21,10 @@ class SettingsRepository(context: Context) {
 
     fun update(block: (Settings) -> Settings) {
         val next = block(_state.value)
-        prefs.edit().putString(KEY, json.encodeToString(Settings.serializer(), next)).apply()
+        // Use commit() (synchronous) so the change reaches disk before the app
+        // can be killed by the system. apply() queues an async write that can be
+        // lost when the process dies right after editing.
+        prefs.edit().putString(KEY, json.encodeToString(Settings.serializer(), next)).commit()
         _state.value = next
     }
 
@@ -32,7 +35,7 @@ class SettingsRepository(context: Context) {
 
     /** Small key/value store used by the OAuth flow. */
     fun putString(key: String, value: String?) {
-        prefs.edit().putString(key, value).apply()
+        prefs.edit().putString(key, value).commit()
     }
 
     fun getString(key: String): String? = prefs.getString(key, null)
