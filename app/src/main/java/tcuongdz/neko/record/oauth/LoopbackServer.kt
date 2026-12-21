@@ -2,7 +2,6 @@ package tcuongdz.neko.record.oauth
 
 import java.io.BufferedReader
 import java.io.InputStreamReader
-import java.net.InetAddress
 import java.net.ServerSocket
 import java.net.URLDecoder
 
@@ -14,8 +13,7 @@ import java.net.URLDecoder
 class LoopbackServer : AutoCloseable {
 
     // Bind to the wildcard address so both IPv4 (127.0.0.1) and IPv6 (::1)
-    // connections from the browser reach the server. Binding only to 127.0.0.1
-    // made some browsers hang on "localhost" (they try ::1 first).
+    // connections from the browser reach the server.
     private val socket = ServerSocket(0, 8, null)
 
     /** Example: http://localhost:53412 */
@@ -36,9 +34,26 @@ class LoopbackServer : AutoCloseable {
             client.use { c ->
                 val reader = BufferedReader(InputStreamReader(c.getInputStream(), Charsets.US_ASCII))
                 val requestLine = reader.readLine().orEmpty()
-                // Drain the rest of the request headers.
+                val method = requestLine.split(' ').getOrNull(0).orEmpty().uppercase()
                 var line = reader.readLine()
                 while (!line.isNullOrBlank()) line = reader.readLine()
+
+                // Chrome Private Network Access: answer preflight so the browser
+                // is allowed to navigate from a public page to localhost.
+                if (method == "OPTIONS") {
+                    val out = c.getOutputStream()
+                    out.write(
+                        ("HTTP/1.1 204 No Content\r\n" +
+                            "Access-Control-Allow-Origin: *\r\n" +
+                            "Access-Control-Allow-Private-Network: true\r\n" +
+                            "Access-Control-Allow-Methods: GET, OPTIONS\r\n" +
+                            "Access-Control-Allow-Headers: *\r\n" +
+                            "Content-Length: 0\r\n" +
+                            "Connection: close\r\n\r\n").toByteArray(Charsets.US_ASCII)
+                    )
+                    out.flush()
+                    return@use
+                }
 
                 val target = requestLine.split(' ').getOrNull(1).orEmpty()
                 val query = target.substringAfter('?', "")
@@ -61,6 +76,8 @@ class LoopbackServer : AutoCloseable {
                     ("HTTP/1.1 200 OK\r\n" +
                         "Content-Type: text/html; charset=utf-8\r\n" +
                         "Content-Length: ${bytes.size}\r\n" +
+                        "Access-Control-Allow-Origin: *\r\n" +
+                        "Access-Control-Allow-Private-Network: true\r\n" +
                         "Connection: close\r\n\r\n").toByteArray(Charsets.US_ASCII)
                 )
                 out.write(bytes)
