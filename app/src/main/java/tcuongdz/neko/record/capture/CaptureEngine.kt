@@ -3,18 +3,28 @@ package tcuongdz.neko.record.capture
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
+import android.graphics.PixelFormat
+import android.media.ImageReader
 import android.media.MediaCodecInfo
 import android.media.projection.MediaProjection
+import android.media.projection.MediaProjectionManager
 import android.os.Build
 import android.os.Environment
 import android.os.Handler
 import android.os.Looper
-import tcuongdz.neko.record.data.AudioSource
+import android.view.Surface
+import com.pedro.common.ConnectChecker
+import com.pedro.encoder.input.sources.audio.InternalAudioSource
+import com.pedro.encoder.input.sources.audio.MicrophoneSource
+import com.pedro.encoder.input.sources.audio.MixAudioSource
+import com.pedro.encoder.input.sources.audio.NoAudioSource
+import com.pedro.encoder.input.sources.video.ScreenSource
+import com.pedro.library.base.recording.RecordController
+import com.pedro.library.generic.GenericStream
+import com.pedro.library.view.TakePhotoCallback
+import tcuongdz.neko.record.data.AudioSource as AudioMode
 import tcuongdz.neko.record.data.Orientation
 import tcuongdz.neko.record.data.Settings
-import com.pedro.common.ConnectChecker
-import com.pedro.library.rtmp.RtmpDisplay
-import com.pedro.library.view.TakePhotoCallback
 import java.io.File
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -22,12 +32,11 @@ import java.util.concurrent.TimeUnit
 /**
  * One encoder pipeline: screen -> H264/AAC -> RTMP and/or MP4 file.
  *
- * RootEncoder makes the MediaProjection from the consent result, so this class
- * must get that result (resultCode + data). The system allows one capture
- * session per consent, so a new live needs a new consent.
- *
- * RootEncoder needs a Looper thread, so every call into it runs on the main
- * thread even when the caller is a background coroutine.
+ * The system gives one capture token per consent and the token expires about
+ * 5 minutes after it is created. This class calls [activate] right after the
+ * consent, so the token is used at once. A small preview surface keeps the
+ * MediaProjection session alive while the app waits for a TikTok live. The
+ * encoder itself only runs during a live ([startCapture] / [stopCapture]).
  */
 class CaptureEngine(
     private val context: Context,
@@ -37,18 +46,35 @@ class CaptureEngine(
     private val onProjectionStopped: () -> Unit = {}
 ) {
 
-    private var display: RtmpDisplay? = null
-    private var targetStream = false
+    private var stream: GenericStream? = null
+    private var projection: MediaProjection? = null
+    private var previewReader: ImageReader? = null
+    private var previewSurface: Surface? = null
 
     @Volatile
     var lastBitrateKbps: Int = 0
         private set
 
+    /** True while the screen projection session is alive. */
     @Volatile
     var running: Boolean = false
         private set
 
     private val mainHandler = Handler(Looper.getMainLooper())
+
+    private val projectionCallback = object : MediaProjection.Callback() {
+        override fun onStop() {
+            onLog("Hệ thống dừng quyền quay màn hình")
+            running = false
+            onProjectionStopped()
+        }
+    }
+
+    private val recordListener = object : RecordController.Listener {
+        override fun onStatusChange(status: RecordController.Status) {
+            onLog("Record: $status")
+        }
+    }
 
     private val connectChecker = object : ConnectChecker {
         override fun onConnectionStarted(url: String) {
@@ -83,110 +109,204 @@ class CaptureEngine(
     }
 
     /**
-     * @param endpoint full RTMP url with the key, or null to only record a file.
-     * @return the recorded file path when recording, else null.
+     * Uses the consent now and keeps a screen projection session alive until
+     * [release] is called. Must run while the mediaProjection foreground service
+     * is already running.
      */
-    fun start(resultCode: Int, data: Intent, settings: Settings, endpoint: String?): String? =
-        onMainThread {
-            stopInternal()
+    fun activate(resultCode: Int, data: Intent, settings: Settings): Boolean = onMainThread {
+        releaseInternal()
 
-            val wantedRecord = settings.saveRecording
-            if (endpoint.isNullOrBlank() && !wantedRecord) {
-                onLog("Nothing to do: no stream url and recording is off")
-                return@onMainThread null
+        val manager = context.getSystemService(MediaProjectionManager::class.java)
+        if (manager == null) {
+            onLog("No MediaProjectionManager")
+            return@onMainThread false
+        }
+        val mp = runCatching { manager.getMediaProjection(resultCode, data) }.getOrElse {
+            onLog("getMediaProjection failed: ${it.message}")
+            null
+        } ?: return@onMainThread false
+
+        projection = mp
+        runCatching { mp.registerCallback(projectionCallback, mainHandler) }
+            .onFailure { onLog("Cannot register the projection callback: ${it.message}") }
+
+        if (!prepare(mp, settings)) {
+            releaseInternal()
+            return@onMainThread false
+        }
+        running = true
+        true
+    }
+
+    private fun prepare(mp: MediaProjection, settings: Settings): Boolean {
+        val q = settings.activeQuality
+        val portrait = q.orientation == Orientation.PORTRAIT
+        val longSide = maxOf(q.videoWidth, q.videoHeight)
+        val shortSide = minOf(q.videoWidth, q.videoHeight)
+        val rotation = if (portrait) 90 else 0
+        val bitrate = q.bitrateKbps * 1000
+
+        fun build(mode: AudioMode): GenericStream {
+            val videoSource = ScreenSource(context, mp)
+            val audioSource = when (mode) {
+                AudioMode.NONE -> NoAudioSource()
+                AudioMode.MIC -> MicrophoneSource()
+                AudioMode.INTERNAL -> if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    InternalAudioSource(mp)
+                } else {
+                    MicrophoneSource()
+                }
+                AudioMode.SYSTEM_AND_MIC -> if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    MixAudioSource(mp)
+                } else {
+                    MicrophoneSource()
+                }
             }
+            return GenericStream(context, connectChecker, videoSource, audioSource)
+        }
 
-            val q = settings.activeQuality
-            val portrait = q.orientation == Orientation.PORTRAIT
-            val longSide = maxOf(q.videoWidth, q.videoHeight)
-            val shortSide = minOf(q.videoWidth, q.videoHeight)
-            // RootEncoder takes the base size and swaps it when rotation is 90.
-            // rotation = 90 gives a portrait frame, rotation = 0 a landscape frame.
-            val rotation = if (portrait) 90 else 0
-            val bitrate = q.bitrateKbps * 1000
-            val dpi = context.resources.displayMetrics.densityDpi
+        fun prepareVideo(gs: GenericStream): Boolean = runCatching {
+            gs.prepareVideo(
+                width = longSide,
+                height = shortSide,
+                bitrate = bitrate,
+                fps = q.fps,
+                iFrameInterval = q.keyframeSeconds.coerceAtLeast(1),
+                rotation = rotation,
+                profile = MediaCodecInfo.CodecProfileLevel.AVCProfileHigh,
+                level = MediaCodecInfo.CodecProfileLevel.AVCLevel41
+            )
+        }.getOrElse {
+            onLog("Video encoder refused ${q.videoWidth}x${q.videoHeight}@${q.fps}: ${it.message}")
+            false
+        }
 
-            val rtmp = RtmpDisplay(context, true, connectChecker)
-            try {
-                rtmp.setIntentResult(resultCode, data)
-                // Detect when the system stops the MediaProjection session (Android 14/15
-                // revoke, screen lock, status bar chip, ...) so we can stop cleanly.
-                rtmp.setMediaProjectionCallback(object : MediaProjection.Callback() {
-                    override fun onStop() {
-                        onLog("Hệ thống dừng quyền quay màn hình")
-                        onProjectionStopped()
-                    }
-                })
+        var gs = build(q.audioSource)
+        if (!prepareVideo(gs)) {
+            gs.release()
+            return false
+        }
 
-                // Pass (long side, short side). With rotation 90 the encoder
-                // makes short x long (portrait) with no squashing; with
-                // rotation 0 it makes long x short (landscape).
-                val videoOk = rtmp.prepareVideo(
-                    longSide,
-                    shortSide,
-                    q.fps,
-                    bitrate,
-                    rotation,
-                    dpi,
-                    MediaCodecInfo.CodecProfileLevel.AVCProfileHigh,
-                    MediaCodecInfo.CodecProfileLevel.AVCLevel41,
-                    q.keyframeSeconds.coerceAtLeast(1)
+        if (q.audioSource != AudioMode.NONE) {
+            val audioOk = runCatching {
+                gs.prepareAudio(
+                    bitrate = 128 * 1024,
+                    sampleRate = 44100,
+                    isStereo = true,
+                    echoCanceler = q.audioSource == AudioMode.SYSTEM_AND_MIC,
+                    noiseSuppressor = q.audioSource == AudioMode.SYSTEM_AND_MIC
                 )
-                if (!videoOk) {
-                    onLog("Video encoder refused ${q.videoWidth}x${q.videoHeight}@${q.fps}")
-                    return@onMainThread null
+            }.getOrElse {
+                onLog("prepareAudio failed: ${it.message}")
+                false
+            }
+            if (!audioOk) {
+                onLog("Audio is off (source ${q.audioSource})")
+                gs.release()
+                gs = build(AudioMode.NONE)
+                if (!prepareVideo(gs)) {
+                    gs.release()
+                    return false
                 }
-
-                val audioOk = when (q.audioSource) {
-                    AudioSource.NONE -> false
-                    AudioSource.MIC -> rtmp.prepareAudio(128 * 1024, 44100, true, false, false)
-                    AudioSource.INTERNAL -> runCatching { rtmp.prepareInternalAudio(128 * 1024, 44100, true) }
-                        .getOrElse {
-                            onLog("Internal audio not available, using the microphone")
-                            rtmp.prepareAudio(128 * 1024, 44100, true, false, false)
-                        }
-                    AudioSource.SYSTEM_AND_MIC -> runCatching { rtmp.prepareInternalAudio(128 * 1024, 44100, true) }
-                        .getOrElse {
-                            onLog("System audio not available, using the microphone")
-                            rtmp.prepareAudio(128 * 1024, 44100, true, false, false)
-                        }
-                }
-                if (!audioOk) onLog("Audio is off")
-
-                var recordPath: String? = null
-                if (wantedRecord) {
-                    recordPath = newRecordFile().absolutePath
-                    rtmp.startRecord(recordPath)
-                    onLog("Recording to ${File(recordPath).name} (temporary, will be moved to Movies/NekoRecord)")
-                }
-
-                if (!endpoint.isNullOrBlank()) {
-                    rtmp.startStream(endpoint)
-                    targetStream = true
-                    onLog("Streaming to ${endpoint.substringBeforeLast('/')}/***")
-                }
-
-                display = rtmp
-                running = true
-                recordPath
-            } catch (t: Throwable) {
-                onLog("Capture start failed: ${t.message ?: t.javaClass.simpleName}")
-                onLog("Capture stack: ${t.stackTrace.take(4).joinToString(" <- ") { it.toString() }}")
-                runCatching { rtmp.stopStream() }
-                runCatching { rtmp.stopRecord() }
-                null
             }
         }
 
+        // A tiny preview surface activates the projection without encoding.
+        // MediaProjection only produces a frame when the screen changes, so the
+        // encoder forces frames only during a live (see startCapture).
+        val reader = ImageReader.newInstance(PREVIEW_SIZE, PREVIEW_SIZE, PixelFormat.RGBA_8888, 2)
+        reader.setOnImageAvailableListener({ r ->
+            runCatching { r.acquireLatestImage()?.close() }
+        }, mainHandler)
+        val surface = reader.surface
+        val previewOk = runCatching {
+            gs.startPreview(surface, PREVIEW_SIZE, PREVIEW_SIZE)
+            true
+        }.getOrElse {
+            onLog("startPreview failed: ${it.message}")
+            false
+        }
+        if (!previewOk) {
+            runCatching { reader.close() }
+            gs.release()
+            return false
+        }
+
+        previewReader = reader
+        previewSurface = surface
+        stream = gs
+        return true
+    }
+
+    /**
+     * Starts the encoder for one live. The projection was already created in
+     * [activate], so the system does not ask for consent again.
+     *
+     * @param endpoint full RTMP url with the key, or null to only record a file.
+     * @return the recorded file path when recording, else null.
+     */
+    fun startCapture(settings: Settings, endpoint: String?): String? = onMainThread {
+        val gs = stream
+        if (gs == null) {
+            onLog("Screen capture is not active")
+            return@onMainThread null
+        }
+
+        val wantRecord = settings.saveRecording
+        if (endpoint.isNullOrBlank() && !wantRecord) {
+            onLog("Nothing to do: no stream url and recording is off")
+            return@onMainThread null
+        }
+
+        var recordPath: String? = null
+        if (wantRecord) {
+            val path = newRecordFile().absolutePath
+            val started = runCatching {
+                gs.startRecord(path, null, recordListener)
+                true
+            }.getOrElse {
+                onLog("Cannot start recording: ${it.message}")
+                false
+            }
+            if (started) {
+                recordPath = path
+                onLog("Recording to ${File(path).name} (temporary, will be moved to Movies/NekoRecord)")
+            }
+        }
+
+        if (!endpoint.isNullOrBlank()) {
+            runCatching { gs.startStream(endpoint) }
+                .onSuccess { onLog("Streaming to ${endpoint.substringBeforeLast('/')}/***") }
+                .onFailure { onLog("Cannot start the stream: ${it.message}") }
+        }
+
+        // MediaProjection only emits frames when the screen changes. Force the
+        // selected fps so the stream and the MP4 keep a steady frame rate.
+        runCatching { gs.getGlInterface().setForceRender(true, settings.activeQuality.fps.coerceIn(1, 60)) }
+
+        running = true
+        recordPath
+    }
+
+    /** Stops the stream and the file for one live, but keeps the projection alive. */
+    fun stopCapture() = onMainThread {
+        val gs = stream ?: return@onMainThread
+        runCatching { gs.stopStream() }
+        runCatching { if (gs.isRecording) gs.stopRecord() }
+        runCatching { gs.getGlInterface().setForceRender(false) }
+        lastBitrateKbps = 0
+        running = true
+    }
+
     /** Grabs the picture that goes to the encoder. Used for text detection. */
     fun takePhoto(onFrame: (Bitmap?) -> Unit) {
-        val rtmp = display
-        if (rtmp == null) {
+        val gs = stream
+        if (gs == null) {
             onFrame(null)
             return
         }
         runCatching {
-            rtmp.glInterface.takePhoto(object : TakePhotoCallback {
+            gs.getGlInterface().takePhoto(object : TakePhotoCallback {
                 override fun onTakePhoto(bitmap: Bitmap?) = onFrame(bitmap)
             })
         }.onFailure { onFrame(null) }
@@ -194,26 +314,42 @@ class CaptureEngine(
 
     fun setBitrate(kbps: Int) {
         mainHandler.post {
-            val rtmp = display ?: return@post
+            val gs = stream ?: return@post
             val safe = kbps.coerceAtLeast(200)
-            runCatching { rtmp.setVideoBitrateOnFly(safe * 1000) }
+            runCatching { gs.setVideoBitrateOnFly(safe * 1000) }
                 .onFailure { onLog("Cannot change bitrate: ${it.message}") }
         }
     }
 
-    fun stop() {
-        onMainThread { stopInternal() }
+    /** Ends the projection session. Call it when the monitor stops. */
+    fun release() {
+        onMainThread { releaseInternal() }
     }
 
-    private fun stopInternal() {
-        val rtmp = display ?: return
-        display = null
-        targetStream = false
+    private fun releaseInternal() {
+        val gs = stream
+        stream = null
         running = false
         lastBitrateKbps = 0
-        runCatching { rtmp.stopStream() }
-        runCatching { if (rtmp.isRecording) rtmp.stopRecord() }
-        runCatching { rtmp.stopStream() }
+
+        if (gs != null) {
+            runCatching { gs.stopStream() }
+            runCatching { if (gs.isRecording) gs.stopRecord() }
+            runCatching { gs.stopPreview() }
+            runCatching { gs.release() }
+        }
+
+        runCatching { previewReader?.close() }
+        previewReader = null
+        runCatching { previewSurface?.release() }
+        previewSurface = null
+
+        val mp = projection
+        projection = null
+        if (mp != null) {
+            runCatching { mp.unregisterCallback(projectionCallback) }
+            runCatching { mp.stop() }
+        }
     }
 
     /** Runs [block] on the main thread and waits for it, unless already there. */
@@ -253,5 +389,9 @@ class CaptureEngine(
         }
         if (!dir.exists()) dir.mkdirs()
         return File(dir, "live_${System.currentTimeMillis()}.mp4")
+    }
+
+    private companion object {
+        const val PREVIEW_SIZE = 64
     }
 }

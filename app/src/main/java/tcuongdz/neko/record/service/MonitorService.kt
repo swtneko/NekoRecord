@@ -81,11 +81,7 @@ class MonitorService : Service() {
     private var detector: ScreenTextDetector? = null
     private var adaptive: AdaptiveBitrate? = null
 
-    // The screen capture consent. The system gives one capture session per consent.
-    private var consentResultCode = 0
-    private var consentData: Intent? = null
-    private var consentUsed = false
-    @Volatile private var projectionAlive = true
+    @Volatile private var projectionAlive = false
     private var recordedFile: File? = null
 
     private var wakeLock: PowerManager.WakeLock? = null
@@ -119,9 +115,13 @@ class MonitorService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent == null) {
-            // The system restarted the service: keep the notification and polling.
+            // The system restarted the process. The screen capture consent and
+            // the projection are gone, so there is nothing usable to keep.
             startAsForeground("Restarted")
             MonitorBus.setRunning(true)
+            acquireWakeLock()
+            projectionAlive = false
+            log("Service restarted by the system; the screen capture session is gone")
             startLoop()
             return START_STICKY
         }
@@ -154,14 +154,11 @@ class MonitorService : Service() {
                 val resultCode = intent.getIntExtra(EXTRA_RESULT_CODE, 0)
                 val data = IntentCompat.getParcelableExtra(intent, EXTRA_RESULT_DATA, Intent::class.java)
                 if (resultCode != 0 && data != null) {
-                    consentResultCode = resultCode
-                    consentData = data
-                    consentUsed = false
-                    MonitorBus.setProjection(true)
-                    log("Screen capture consent is ready")
+                    activateCapture(resultCode, data, repo.current)
                 } else {
                     log("No screen capture consent")
                     MonitorBus.setProjection(false)
+                    projectionAlive = false
                 }
 
                 startLoop()
@@ -189,6 +186,13 @@ class MonitorService : Service() {
         var markerCount = 0
 
         while (isActive) {
+            if (!projectionAlive && !liveRun) {
+                log("Quyền quay màn hình không còn. Dừng và bấm Bắt đầu lại.")
+                MonitorBus.setPhase(Phase.IDLE, "Mất quyền quay màn hình. Bấm Dừng rồi Bắt đầu lại.")
+                shutdown()
+                return@coroutineScope
+            }
+
             val s = repo.current
 
             if (s.tiktokUser.isBlank()) {
@@ -265,6 +269,42 @@ class MonitorService : Service() {
 
     // --------------------------------------------------------------- live on
 
+    private fun activateCapture(resultCode: Int, data: Intent, s: Settings) {
+        engine?.release()
+        engine = null
+        projectionAlive = false
+
+        val capture = CaptureEngine(
+            context = applicationContext,
+            onLog = ::log,
+            onConnected = {
+                streaming = true
+                val current = repo.current
+                if (current.streamMode == StreamMode.YOUTUBE && !current.ytAutoStart) {
+                    scope.launch { ytSession.goLive() }
+                }
+            },
+            onConnectionFailed = { reason ->
+                streaming = false
+                log("Stream dropped: $reason")
+            },
+            onProjectionStopped = {
+                projectionAlive = false
+            }
+        )
+
+        if (capture.activate(resultCode, data, s)) {
+            engine = capture
+            projectionAlive = true
+            MonitorBus.setProjection(true)
+            log("Screen capture session is ready and stays active while waiting for a live")
+        } else {
+            capture.release()
+            MonitorBus.setProjection(false)
+            log("Cannot start the screen capture session. Press Dung then Bat dau again.")
+        }
+    }
+
     private suspend fun beginLive(status: LiveStatus, s: Settings) {
         MonitorBus.setPhase(Phase.OPENING, "Đã thấy live, đang mở TikTok")
 
@@ -291,38 +331,15 @@ class MonitorService : Service() {
             }
         }
 
-        val data = consentData
-        if (data == null || consentResultCode == 0 || consentUsed) {
-            log("No usable screen capture consent. Open the app, stop, and start again.")
-            MonitorBus.setPhase(Phase.LIVE, "Đang live · không có quyền quay màn hình")
+        val capture = engine
+        if (capture == null || !projectionAlive) {
+            log("No active screen capture session. Stop and start again.")
+            MonitorBus.setPhase(Phase.LIVE, "Đang live · mất quyền quay màn hình")
             return
         }
 
-        projectionAlive = true
-        val capture = CaptureEngine(
-            context = applicationContext,
-            onLog = ::log,
-            onConnected = {
-                streaming = true
-                if (s.streamMode == StreamMode.YOUTUBE && !s.ytAutoStart) {
-                    scope.launch { ytSession.goLive() }
-                }
-            },
-            onConnectionFailed = { reason ->
-                streaming = false
-                log("Stream dropped: $reason")
-            },
-            onProjectionStopped = {
-                projectionAlive = false
-            }
-        )
-        engine = capture
-
         val sendEndpoint = if (s.streamMode == StreamMode.SCREEN_RECORD) null else endpoint
-        val recordPath = capture.start(consentResultCode, data, s, sendEndpoint)
-        // One consent gives one capture session.
-        consentUsed = true
-        consentData = null
+        val recordPath = capture.startCapture(s, sendEndpoint)
         recordedFile = recordPath?.let { File(it) }
 
         if (recordPath != null) log("Đang quay video: ${File(recordPath).name} (sẽ lưu vào Movies/NekoRecord khi kết thúc)")
@@ -385,8 +402,7 @@ class MonitorService : Service() {
         textDetectionOn = false
         markerHits.set(0)
 
-        engine?.stop()
-        engine = null
+        engine?.stopCapture()
         streaming = false
 
         val recorded = recordedFile
@@ -423,7 +439,11 @@ class MonitorService : Service() {
         }
 
         MonitorBus.setPhase(Phase.WAITING, "Đang chờ live tiếp theo")
-        log("Cần cấp lại quyền quay màn hình cho live tiếp theo (mở app, bấm Bắt đầu)")
+        if (projectionAlive) {
+            log("Sẵn sàng cho live tiếp theo, giữ nguyên quyền quay màn hình")
+        } else {
+            log("Quyền quay màn hình đã mất, cần bấm Dừng rồi Bắt đầu lại")
+        }
     }
 
     // ------------------------------------------------------------ self test
@@ -572,8 +592,12 @@ class MonitorService : Service() {
             "NekoRecord::monitor"
         )
         lock.setReferenceCounted(false)
-        runCatching { lock.acquire(12 * 60 * 60 * 1000L) }
+        // Hold the lock until the monitor stops. A fixed timeout was too short
+        // for long waits, and the system releases the lock if the process dies.
+        runCatching { lock.acquire() }
+            .onFailure { log("Cannot keep the screen on: ${it.message}") }
         wakeLock = lock
+        log("Screen stays on while the monitor runs")
     }
 
     private fun linkDownKbps(): Int {
@@ -590,9 +614,10 @@ class MonitorService : Service() {
         detector?.stop()
         detector = null
         textDetectionOn = false
-        engine?.stop()
+        engine?.release()
         engine = null
         streaming = false
+        projectionAlive = false
         // Save the recorded MP4 to the user-visible location before dropping
         // the reference, so a manual stop or service death does not leave the
         // file stuck in the app-private Android/data directory.
