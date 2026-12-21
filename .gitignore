@@ -14,4 +14,12 @@ local.properties
 *.apk
 *.zip
 
+# Documentation (not needed for build)
+*.md
+README*
+
+# Website source is maintained in a separate repo
 site/
+
+# Release artifacts
+NekoRecord-release.apk
