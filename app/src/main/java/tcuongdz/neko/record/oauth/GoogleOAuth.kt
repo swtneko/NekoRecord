@@ -17,6 +17,10 @@ import java.security.SecureRandom
  */
 object GoogleOAuth {
 
+    // Embedded Android OAuth client id. End users do not need to create or load
+    // a client_secret.json file.
+    const val DEFAULT_CLIENT_ID = "543754595532-cp4ua1bkbu3itoh0smpfeo7inlm9c55u.apps.googleusercontent.com"
+
     const val SCOPE = "https://www.googleapis.com/auth/youtube"
 
     private const val AUTH_ENDPOINT = "https://accounts.google.com/o/oauth2/v2/auth"

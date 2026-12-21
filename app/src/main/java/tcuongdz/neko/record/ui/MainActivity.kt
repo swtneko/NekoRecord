@@ -297,10 +297,7 @@ class MainActivity : ComponentActivity() {
 
     private fun signInYouTube() {
         val s = repo.current
-        if (s.ytClientId.isBlank()) {
-            toast("Chọn file client JSON trước")
-            return
-        }
+        val clientId = s.ytClientId.ifBlank { GoogleOAuth.DEFAULT_CLIENT_ID }
         val verifier = GoogleOAuth.newVerifier()
         val state = GoogleOAuth.newState()
         repo.putString(SettingsRepository.OAUTH_VERIFIER, verifier)
@@ -310,7 +307,7 @@ class MainActivity : ComponentActivity() {
         lifecycleScope.launch {
             val deferred = OAuthRedirect.start()
             try {
-                val url = GoogleOAuth.authUrl(s.ytClientId, redirectUri, verifier, state)
+                val url = GoogleOAuth.authUrl(clientId, redirectUri, verifier, state)
                 val opened = runCatching {
                     startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
                 }.isSuccess
@@ -344,7 +341,7 @@ class MainActivity : ComponentActivity() {
 
                 MonitorBus.log("Đang đổi token từ Google")
                 val tokens = GoogleOAuth.exchangeCode(
-                    http, s.ytClientId, s.ytClientSecret, redirectUri, code, verifier
+                    http, clientId, s.ytClientSecret, redirectUri, code, verifier
                 )
                 MonitorBus.log("Token: refresh=${tokens.refreshToken != null} err=${tokens.error}")
                 val refresh = tokens.refreshToken

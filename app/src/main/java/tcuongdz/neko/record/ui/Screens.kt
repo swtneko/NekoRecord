@@ -898,24 +898,17 @@ private fun SettingsTab(
                         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Text("YouTube (nâng cao)", style = MaterialTheme.typography.titleSmall)
                             Text(
-                                "Tạo OAuth Client loại Android trong Google Cloud Console, bật YouTube Data API v3, " +
-                                    "bật Custom URI scheme trong Advanced settings, tải file JSON rồi chọn file đó ở đây.",
+                                "App đã tích hợp sẵn Client ID. Chỉ cần bấm Kết nối Google. " +
+                                    "(Nhà phát triển: tạo OAuth Client loại Android, bật YouTube Data API v3, " +
+                                    "bật Custom URI scheme trong Advanced settings.)",
                                 fontSize = 12.sp,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
-                            Button(onClick = onPickClientSecret, modifier = Modifier.fillMaxWidth()) {
-                                Text("Chọn file client JSON")
-                            }
                             Text(
-                                if (settings.ytClientId.isBlank()) "Chưa có Client ID"
-                                else "Đã có Client ID: ${settings.ytClientId.take(24)}…",
+                                "Client ID đã được tích hợp sẵn",
                                 fontSize = 12.sp,
-                                color = if (settings.ytClientId.isBlank()) Color(0xFFFFB300) else Color(0xFF4CDE7A)
+                                color = Color(0xFF4CDE7A)
                             )
-                            TextFieldRow("Client ID", settings.ytClientId, { v -> onUpdate { it.copy(ytClientId = v.trim()) } })
-                            TextFieldRow("Client Secret", settings.ytClientSecret, { v ->
-                                onUpdate { it.copy(ytClientSecret = v.trim()) }
-                            }, password = true)
                             Button(onClick = onSignInYouTube, modifier = Modifier.fillMaxWidth()) {
                                 Text(if (settings.ytRefreshToken.isBlank()) "Kết nối Google" else "Kết nối lại Google")
                             }
