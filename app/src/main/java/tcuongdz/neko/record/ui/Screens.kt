@@ -783,9 +783,9 @@ private fun NumberRow(label: String, value: Int, onChange: (Int) -> Unit) {
     OutlinedTextField(
         value = text,
         onValueChange = { raw ->
-            val digits = raw.filter { it.isDigit() }
-            text = digits
-            digits.toIntOrNull()?.let(onChange)
+            // Keep the text free while typing. The value is normalised only when
+            // the field loses focus, so editing a number does not jump to min/max.
+            text = raw.filter { it.isDigit() }
         },
         label = { Text(label) },
         singleLine = true,
@@ -796,6 +796,7 @@ private fun NumberRow(label: String, value: Int, onChange: (Int) -> Unit) {
                 focused = state.isFocused
                 if (!state.isFocused) {
                     val fixed = text.toIntOrNull() ?: value
+                    text = fixed.toString()
                     onChange(fixed)
                 }
             }
