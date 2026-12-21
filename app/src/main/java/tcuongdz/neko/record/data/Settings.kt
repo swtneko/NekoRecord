@@ -114,7 +114,11 @@ data class Settings(
     val rebootDelaySeconds: Int = 10,
 
     // ---- floating ball ----
-    val floatingBallEnabled: Boolean = false
+    val floatingBallEnabled: Boolean = false,
+
+    // ---- app update ----
+    val updateCheckIntervalDays: Int = 3,
+    val lastUpdateCheckMillis: Long = 0L
 ) {
     val markers: List<String>
         get() = endMarkers.split("\n").map { it.trim() }.filter { it.isNotEmpty() }

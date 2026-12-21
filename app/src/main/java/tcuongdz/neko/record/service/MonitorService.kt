@@ -17,7 +17,10 @@ import android.media.projection.MediaProjection
 import android.media.projection.MediaProjectionManager
 import android.net.ConnectivityManager
 import android.net.Uri
+import android.content.ContentValues
 import android.os.Build
+import android.os.Environment
+import android.provider.MediaStore
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
@@ -375,6 +378,10 @@ class MonitorService : Service() {
                 runCatching { saveRecordingToLocation(recorded, Uri.parse(location)) }
                     .onSuccess { log("Đã lưu video vào vị trí đã chọn") }
                     .onFailure { log("Không lưu được vào vị trí đã chọn: ${it.message}") }
+            } else {
+                runCatching { saveRecordingToDefault(recorded) }
+                    .onSuccess { log("Đã lưu video vào /storage/emulated/0/Movies/NekoRecord") }
+                    .onFailure { log("Không lưu được vào thư mục mặc định: ${it.message}") }
             }
         }
 
@@ -580,6 +587,29 @@ class MonitorService : Service() {
         contentResolver.openOutputStream(doc.uri)?.use { out ->
             file.inputStream().use { it.copyTo(out) }
         } ?: error("Không mở được luồng ghi")
+        file.delete()
+    }
+
+    private fun saveRecordingToDefault(file: File) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val values = ContentValues().apply {
+                put(MediaStore.Video.Media.DISPLAY_NAME, file.name)
+                put(MediaStore.Video.Media.MIME_TYPE, "video/mp4")
+                put(MediaStore.Video.Media.RELATIVE_PATH, "Movies/NekoRecord")
+            }
+            val uri = contentResolver.insert(
+                MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY),
+                values
+            ) ?: error("Không tạo được file trong thư mục mặc định")
+            contentResolver.openOutputStream(uri)?.use { out ->
+                file.inputStream().use { it.copyTo(out) }
+            } ?: error("Không mở được luồng ghi")
+        } else {
+            val dir = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MOVIES), "NekoRecord")
+            if (!dir.exists()) dir.mkdirs()
+            val out = File(dir, file.name)
+            file.inputStream().use { input -> out.outputStream().use { input.copyTo(it) } }
+        }
         file.delete()
     }
 

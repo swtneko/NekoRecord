@@ -255,7 +255,7 @@ private fun MonitorTab(
             Button(onClick = onStart, modifier = Modifier.fillMaxWidth()) { Text("Bắt đầu theo dõi") }
         }
 
-        UpdateCard()
+        UpdateCard(settings, onUpdate)
 
         Spacer(Modifier.height(4.dp))
 
@@ -303,7 +303,7 @@ private fun MonitorTab(
 }
 
 @Composable
-private fun UpdateCard() {
+private fun UpdateCard(settings: Settings, onUpdate: ((Settings) -> Settings) -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val current = "Phiên bản: ${AppUpdater.currentVersionName()}"
@@ -313,7 +313,10 @@ private fun UpdateCard() {
     var busy by remember { mutableStateOf(false) }
     var checked by remember { mutableStateOf(false) }
 
-    // Kiem tra xem da tai APK ma chua cai chua, va tu dong kiem tra ban moi khi mo app/tab.
+    val intervalDays = settings.updateCheckIntervalDays.coerceIn(3, 21)
+    val lastCheck = settings.lastUpdateCheckMillis
+
+    // Kiem tra xem da tai APK ma chua cai chua, va tu dong kiem tra ban moi khi den han.
     LaunchedEffect(Unit) {
         // Nap file da tai (neu co) de khong phai tai lai.
         val downloaded = AppUpdater.downloadedUpdate(context)
@@ -322,10 +325,22 @@ private fun UpdateCard() {
             apkFile = downloaded.file
             status = "Đã tải xong bản ${downloaded.info.versionName}. Bấm Cài đặt."
         }
+        val due = System.currentTimeMillis() - lastCheck >= intervalDays * 24L * 60 * 60 * 1000
+        if (!due && downloaded == null) {
+            status = "Đã kiểm tra gần đây. ${current}"
+            checked = true
+            return@LaunchedEffect
+        }
+        if (!due) {
+            checked = true
+            return@LaunchedEffect
+        }
         // Kiem tra ban moi tren GitHub.
         busy = true
+        status = "Đang kiểm tra bản mới…"
         AppUpdater.check()
             .onSuccess { found ->
+                onUpdate { it.copy(lastUpdateCheckMillis = System.currentTimeMillis()) }
                 if (found == null) {
                     // Da moi nhat: don dep file cu neu con.
                     if (downloaded != null) AppUpdater.clearDownloaded(context)
@@ -348,6 +363,7 @@ private fun UpdateCard() {
                 checked = true
             }
             .onFailure { e ->
+                onUpdate { it.copy(lastUpdateCheckMillis = System.currentTimeMillis()) }
                 status = if (downloaded != null)
                     "Đã tải xong bản ${downloaded.info.versionName}. Bấm Cài đặt."
                 else "Không kiểm tra được: ${e.message}"
@@ -374,6 +390,7 @@ private fun UpdateCard() {
                         scope.launch {
                             AppUpdater.check()
                                 .onSuccess { found ->
+                                    onUpdate { it.copy(lastUpdateCheckMillis = System.currentTimeMillis()) }
                                     if (found == null) {
                                         AppUpdater.clearDownloaded(context)
                                         update = null
@@ -392,7 +409,10 @@ private fun UpdateCard() {
                                         }
                                     }
                                 }
-                                .onFailure { status = "Không kiểm tra được: ${it.message}" }
+                                .onFailure { e ->
+                                    onUpdate { it.copy(lastUpdateCheckMillis = System.currentTimeMillis()) }
+                                    status = "Không kiểm tra được: ${e.message}"
+                                }
                             busy = false
                         }
                     },
@@ -471,7 +491,7 @@ private fun OutputTab(
         )
 
         SwitchRow("Lưu file MP4 trên máy", if (settings.recordingLocationUri.isBlank())
-            "Mặc định: Movies/NekoRecord" else "Lưu vào thư mục đã chọn", settings.saveRecording) { v ->
+            "Mặc định: /storage/emulated/0/Movies/NekoRecord" else "Lưu vào thư mục đã chọn", settings.saveRecording) { v ->
             onUpdate { it.copy(saveRecording = v) }
         }
 
@@ -731,7 +751,7 @@ private fun SettingsTab(
                 )
                 Text("Vị trí lưu video", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Text(
-                    if (settings.recordingLocationUri.isBlank()) "Mặc định: Movies/NekoRecord"
+                    if (settings.recordingLocationUri.isBlank()) "Mặc định: /storage/emulated/0/Movies/NekoRecord"
                     else settings.recordingLocationUri,
                     fontSize = 12.sp
                 )
@@ -823,6 +843,22 @@ private fun SettingsTab(
                 SwitchRow("Auto-stop", "YouTube tự kết thúc khi hết dữ liệu", settings.ytAutoStop) { v ->
                     onUpdate { it.copy(ytAutoStop = v) }
                 }
+            }
+        }
+
+        Card(
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
+            shape = MaterialTheme.shapes.large
+        ) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Cập nhật ứng dụng", style = MaterialTheme.typography.titleSmall)
+                Text("Tự động kiểm tra bản mới mỗi", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                ChipRow(
+                    options = listOf(3 to "3 ngày", 7 to "1 tuần", 14 to "2 tuần", 21 to "3 tuần"),
+                    selected = settings.updateCheckIntervalDays,
+                    onSelect = { d -> onUpdate { it.copy(updateCheckIntervalDays = d) } }
+                )
+                UpdateCard(settings, onUpdate)
             }
         }
 
