@@ -150,6 +150,24 @@ class YouTubeApi(
         return ok
     }
 
+    /** Reads one broadcast, or null if it is gone or the call fails. */
+    suspend fun getBroadcast(broadcastId: String): JSONObject? {
+        val json = request(
+            "GET",
+            "https://www.googleapis.com/youtube/v3/liveBroadcasts?part=id,snippet,status,contentDetails&id=$broadcastId",
+            null
+        ) ?: return null
+        val items = json.optJSONArray("items") ?: return null
+        if (items.length() == 0) return null
+        return items.optJSONObject(0)
+    }
+
+    /** lifeCycleStatus of a broadcast: created, ready, testing, live, complete, revoked... */
+    suspend fun broadcastLifeCycleStatus(broadcastId: String): String? {
+        return getBroadcast(broadcastId)?.optJSONObject("status")?.optString("lifeCycleStatus")
+            ?.takeIf { it.isNotBlank() }
+    }
+
     /** status: "live", "complete" or "testing". */
     suspend fun transition(broadcastId: String, status: String): Boolean {
         val res = request(

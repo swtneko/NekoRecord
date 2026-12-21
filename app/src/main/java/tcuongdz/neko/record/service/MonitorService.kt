@@ -102,7 +102,14 @@ class MonitorService : Service() {
             .writeTimeout(30, TimeUnit.SECONDS)
             .build()
         ytApi = YouTubeApi(http, { repo.current }, ::log)
-        ytSession = YouTubeLiveSession(ytApi, ::log)
+        ytSession = YouTubeLiveSession(
+            ytApi,
+            ::log,
+            loadBroadcastId = { repo.getString(SettingsRepository.YT_BROADCAST_ID) },
+            saveBroadcastId = { repo.putString(SettingsRepository.YT_BROADCAST_ID, it) },
+            loadStreamId = { repo.getString(SettingsRepository.YT_BROADCAST_STREAM_ID) },
+            saveStreamId = { repo.putString(SettingsRepository.YT_BROADCAST_STREAM_ID, it) }
+        )
         observeState()
     }
 

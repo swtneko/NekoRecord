@@ -44,5 +44,7 @@ class SettingsRepository(context: Context) {
         private const val KEY = "settings_v1"
         const val OAUTH_VERIFIER = "oauth_verifier"
         const val OAUTH_STATE = "oauth_state"
+        const val YT_BROADCAST_ID = "yt_broadcast_id"
+        const val YT_BROADCAST_STREAM_ID = "yt_broadcast_stream_id"
     }
 }
