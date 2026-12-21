@@ -111,6 +111,7 @@ class MonitorService : Service() {
             saveStreamId = { repo.putString(SettingsRepository.YT_BROADCAST_STREAM_ID, it) }
         )
         observeState()
+        recoverLeftoverRecordings()
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -313,7 +314,7 @@ class MonitorService : Service() {
         consentData = null
         recordedFile = recordPath?.let { File(it) }
 
-        if (recordPath != null) log("MP4 file: $recordPath")
+        if (recordPath != null) log("Đang quay video: ${File(recordPath).name} (sẽ lưu vào Movies/NekoRecord khi kết thúc)")
 
         if (sendEndpoint != null) {
             adaptive = AdaptiveBitrate(
@@ -380,6 +381,8 @@ class MonitorService : Service() {
         val recorded = recordedFile
         recordedFile = null
         if (recorded != null && recorded.exists()) {
+            // Give the encoder a moment to finish writing the MP4 container.
+            delay(500)
             val location = s.recordingLocationUri
             if (location.isNotBlank()) {
                 runCatching { saveRecordingToLocation(recorded, Uri.parse(location)) }
@@ -572,7 +575,23 @@ class MonitorService : Service() {
         engine?.stop()
         engine = null
         streaming = false
+        // Save the recorded MP4 to the user-visible location before dropping
+        // the reference, so a manual stop or service death does not leave the
+        // file stuck in the app-private Android/data directory.
+        val recorded = recordedFile
         recordedFile = null
+        if (recorded != null && recorded.exists()) {
+            runCatching {
+                val s = repo.current
+                if (s.recordingLocationUri.isNotBlank()) {
+                    saveRecordingToLocation(recorded, Uri.parse(s.recordingLocationUri))
+                    log("Đã lưu video vào vị trí đã chọn")
+                } else {
+                    saveRecordingToDefault(recorded)
+                    log("Đã lưu video vào /storage/emulated/0/Movies/NekoRecord")
+                }
+            }.onFailure { log("Không lưu được video: ${it.message}") }
+        }
         MonitorBus.setProjection(false)
         runCatching { if (wakeLock?.isHeld == true) wakeLock?.release() }
         wakeLock = null
@@ -618,6 +637,28 @@ class MonitorService : Service() {
             file.inputStream().use { input -> out.outputStream().use { input.copyTo(it) } }
         }
         file.delete()
+    }
+
+    private fun recoverLeftoverRecordings() {
+        scope.launch(Dispatchers.IO) {
+            val s = repo.current
+            if (!s.saveRecording) return@launch
+            val dir = applicationContext.getExternalFilesDir(Environment.DIRECTORY_MOVIES)
+                ?.let { File(it, "NekoRecord") } ?: return@launch
+            if (!dir.exists()) return@launch
+            val files = dir.listFiles { f -> f.isFile && f.name.endsWith(".mp4", ignoreCase = true) }
+                ?: return@launch
+            for (file in files) {
+                runCatching {
+                    if (s.recordingLocationUri.isNotBlank()) {
+                        saveRecordingToLocation(file, Uri.parse(s.recordingLocationUri))
+                    } else {
+                        saveRecordingToDefault(file)
+                    }
+                    log("Đã khôi phục video: ${file.name}")
+                }.onFailure { log("Không khôi phục được ${file.name}: ${it.message}") }
+            }
+        }
     }
 
     private fun log(message: String) {
