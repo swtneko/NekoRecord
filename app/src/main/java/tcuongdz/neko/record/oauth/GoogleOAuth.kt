@@ -70,12 +70,11 @@ object GoogleOAuth {
         val form = FormBody.Builder()
             .add("code", code)
             .add("client_id", clientId)
-            .add("client_secret", clientSecret)
-            .add("redirect_uri", redirectUri)
+        if (clientSecret.isNotBlank()) form.add("client_secret", clientSecret)
+        form.add("redirect_uri", redirectUri)
             .add("grant_type", "authorization_code")
             .add("code_verifier", verifier)
-            .build()
-        post(http, form)
+        post(http, form.build())
     }
 
     suspend fun refresh(
@@ -86,11 +85,10 @@ object GoogleOAuth {
     ): Tokens = withContext(Dispatchers.IO) {
         val form = FormBody.Builder()
             .add("client_id", clientId)
-            .add("client_secret", clientSecret)
-            .add("refresh_token", refreshToken)
+        if (clientSecret.isNotBlank()) form.add("client_secret", clientSecret)
+        form.add("refresh_token", refreshToken)
             .add("grant_type", "refresh_token")
-            .build()
-        post(http, form)
+        post(http, form.build())
     }
 
     private fun post(http: OkHttpClient, form: FormBody): Tokens {

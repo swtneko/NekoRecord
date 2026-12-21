@@ -101,7 +101,7 @@ object GoogleClientSecret {
         val root = runCatching { org.json.JSONObject(text) }.getOrNull() ?: return null
         val obj = root.optJSONObject("installed") ?: root.optJSONObject("web") ?: return null
         val id = obj.optString("client_id").takeIf { it.isNotBlank() } ?: return null
-        val secret = obj.optString("client_secret").takeIf { it.isNotBlank() } ?: return null
+        val secret = obj.optString("client_secret").orEmpty().trim()
         return id to secret
     }
 }

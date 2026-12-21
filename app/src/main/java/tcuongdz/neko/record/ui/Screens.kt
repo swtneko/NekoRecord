@@ -898,13 +898,13 @@ private fun SettingsTab(
                         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Text("YouTube (nâng cao)", style = MaterialTheme.typography.titleSmall)
                             Text(
-                                "Tạo OAuth Client loại Desktop trong Google Cloud Console, bật YouTube Data API v3, " +
-                                    "tải file client_secret.json rồi chọn file đó ở đây.",
+                                "Tạo OAuth Client loại Android trong Google Cloud Console, bật YouTube Data API v3, " +
+                                    "bật Custom URI scheme trong Advanced settings, tải file JSON rồi chọn file đó ở đây.",
                                 fontSize = 12.sp,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                             Button(onClick = onPickClientSecret, modifier = Modifier.fillMaxWidth()) {
-                                Text("Chọn file client_secret.json")
+                                Text("Chọn file client JSON")
                             }
                             Text(
                                 if (settings.ytClientId.isBlank()) "Chưa có Client ID"

@@ -29,7 +29,7 @@ import tcuongdz.neko.record.data.Settings
 import tcuongdz.neko.record.data.SettingsRepository
 import tcuongdz.neko.record.oauth.GoogleClientSecret
 import tcuongdz.neko.record.oauth.GoogleOAuth
-import tcuongdz.neko.record.oauth.LoopbackServer
+import tcuongdz.neko.record.oauth.OAuthRedirect
 import tcuongdz.neko.record.service.FloatingBallService
 import tcuongdz.neko.record.service.MonitorBus
 import tcuongdz.neko.record.service.MonitorService
@@ -37,7 +37,6 @@ import tcuongdz.neko.record.update.AppUpdater
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.net.SocketTimeoutException
 import okhttp3.OkHttpClient
 import rikka.shizuku.Shizuku
 
@@ -139,6 +138,7 @@ class MainActivity : ComponentActivity() {
         AppUpdater.cleanupIfInstalled(this)
         runCatching { Shizuku.addRequestPermissionResultListener(shizukuListener) }
         enableEdgeToEdge()
+        OAuthRedirect.deliver(intent)
 
         val mediaPerm = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             Manifest.permission.READ_MEDIA_VIDEO
@@ -185,6 +185,7 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        OAuthRedirect.deliver(intent)
     }
 
     override fun onResume() {
@@ -296,8 +297,8 @@ class MainActivity : ComponentActivity() {
 
     private fun signInYouTube() {
         val s = repo.current
-        if (s.ytClientId.isBlank() || s.ytClientSecret.isBlank()) {
-            toast("Chọn file client_secret.json trước")
+        if (s.ytClientId.isBlank()) {
+            toast("Chọn file client JSON trước")
             return
         }
         val verifier = GoogleOAuth.newVerifier()
@@ -305,23 +306,26 @@ class MainActivity : ComponentActivity() {
         repo.putString(SettingsRepository.OAUTH_VERIFIER, verifier)
         repo.putString(SettingsRepository.OAUTH_STATE, state)
 
+        val redirectUri = OAuthRedirect.REDIRECT_URI
         lifecycleScope.launch {
-            val server = runCatching { LoopbackServer() }.getOrElse {
-                toast("Không mở được cổng nhận kết quả: ${it.message}")
-                return@launch
-            }
+            val deferred = OAuthRedirect.start()
             try {
-                val url = GoogleOAuth.authUrl(s.ytClientId, server.redirectUri, verifier, state)
+                val url = GoogleOAuth.authUrl(s.ytClientId, redirectUri, verifier, state)
                 val opened = runCatching {
                     startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
                 }.isSuccess
                 if (!opened) {
                     toast("Không mở được trình duyệt")
+                    OAuthRedirect.cancel()
                     return@launch
                 }
 
-                MonitorBus.log("Dang cho Google tra ve ma tren ${server.redirectUri}")
-                val params = withContext(Dispatchers.IO) { server.awaitParams() }
+                MonitorBus.log("Đang chờ Google trả về mã trên $redirectUri")
+                val params = OAuthRedirect.await(300_000)
+                if (params == null) {
+                    toast("Hết thời gian chờ đăng nhập Google")
+                    return@launch
+                }
                 MonitorBus.log("Google tra ve: ${params.keys}")
                 val error = params["error"]
                 if (error != null) {
@@ -338,9 +342,9 @@ class MainActivity : ComponentActivity() {
                     return@launch
                 }
 
-                MonitorBus.log("Dang doi token tu Google")
+                MonitorBus.log("Đang đổi token từ Google")
                 val tokens = GoogleOAuth.exchangeCode(
-                    http, s.ytClientId, s.ytClientSecret, server.redirectUri, code, verifier
+                    http, s.ytClientId, s.ytClientSecret, redirectUri, code, verifier
                 )
                 MonitorBus.log("Token: refresh=${tokens.refreshToken != null} err=${tokens.error}")
                 val refresh = tokens.refreshToken
@@ -352,13 +356,11 @@ class MainActivity : ComponentActivity() {
                 repo.update { it.copy(ytRefreshToken = refresh) }
                 toast("Đã kết nối YouTube")
                 MonitorBus.log("YouTube account connected")
-            } catch (e: SocketTimeoutException) {
-                toast("Hết thời gian chờ đăng nhập Google")
             } catch (e: Exception) {
                 toast("Đăng nhập lỗi: ${e.message}")
                 MonitorBus.log("YouTube sign-in error: ${e.message}")
             } finally {
-                server.close()
+                OAuthRedirect.cancel()
             }
         }
     }
