@@ -29,9 +29,9 @@ import tcuongdz.neko.record.R
 import tcuongdz.neko.record.ui.MainActivity
 
 /**
- * Floating ball in the style of the LiveNow app: a small round "LIVE NOW"
- * badge that opens a vertical menu of round buttons (Live Now, Settings,
- * Start) and a close button.
+ * Floating ball in the style of the LiveNow app: a small "NekoRecord" pill
+ * that opens a vertical menu of round buttons (Live Now, Settings, Start)
+ * and a close button.
  */
 class FloatingBallService : Service() {
 
@@ -125,7 +125,7 @@ class FloatingBallService : Service() {
             PixelFormat.TRANSLUCENT
         ).apply {
             gravity = Gravity.TOP or Gravity.START
-            x = (resources.displayMetrics.widthPixels - dp(70)).coerceAtLeast(0)
+            x = (resources.displayMetrics.widthPixels - dp(92)).coerceAtLeast(0)
             y = dp(240)
         }
 
@@ -139,37 +139,30 @@ class FloatingBallService : Service() {
     // ------------------------------------------------------------- collapsed
 
     private fun buildCollapsed(): View {
-        val badge = LinearLayout(this).apply {
+        // A small rounded label in the theme accent, like the pills in the app.
+        val accent = accentColor()
+        val pill = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
             background = GradientDrawable().apply {
-                shape = GradientDrawable.RECTANGLE
-                cornerRadius = dp(6).toFloat()
-                setColor(red)
+                orientation = GradientDrawable.Orientation.TL_BR
+                colors = intArrayOf(accent, darken(accent, 0.3f))
+                cornerRadius = dp(20).toFloat()
+                setStroke(dp(1), Color.parseColor("#40FFFFFF"))
             }
-            setPadding(dp(5), dp(2), dp(5), dp(2))
+            setPadding(dp(10), dp(5), dp(10), dp(5))
+            elevation = dp(3).toFloat()
         }
 
         val label = TextView(this).apply {
             text = "NekoRecord"
             setTextColor(white)
-            textSize = 8f
+            textSize = 9f
             maxLines = 1
             setTypeface(typeface, android.graphics.Typeface.BOLD)
+            letterSpacing = 0.03f
         }
-        badge.addView(label)
-
-        val circle = FrameLayout(this).apply {
-            background = GradientDrawable().apply {
-                shape = GradientDrawable.OVAL
-                setColor(Color.parseColor("#B3555555"))
-            }
-            addView(badge, FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.WRAP_CONTENT,
-                FrameLayout.LayoutParams.WRAP_CONTENT,
-                Gravity.CENTER
-            ))
-        }
+        pill.addView(label)
 
         var downX = 0f
         var downY = 0f
@@ -177,7 +170,7 @@ class FloatingBallService : Service() {
         var startY = 0
         var moved = false
 
-        circle.setOnTouchListener { view, event ->
+        pill.setOnTouchListener { view, event ->
             val lp = params ?: return@setOnTouchListener false
             when (event.action) {
                 MotionEvent.ACTION_DOWN -> {
@@ -205,11 +198,22 @@ class FloatingBallService : Service() {
             }
         }
 
-        val size = dp(56)
-        return FrameLayout(this).apply {
-            addView(circle, FrameLayout.LayoutParams(size, size))
-        }
+        return pill
     }
+
+    /** Android 12+ theme accent, so the ball matches the app. */
+    private fun accentColor(): Int =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            runCatching { getColor(android.R.color.system_accent1_600) }.getOrDefault(red)
+        } else {
+            red
+        }
+
+    private fun darken(color: Int, amount: Float): Int = Color.rgb(
+        (Color.red(color) * (1f - amount)).toInt().coerceIn(0, 255),
+        (Color.green(color) * (1f - amount)).toInt().coerceIn(0, 255),
+        (Color.blue(color) * (1f - amount)).toInt().coerceIn(0, 255)
+    )
 
     // ---------------------------------------------------------------- expanded
 
@@ -239,7 +243,7 @@ class FloatingBallService : Service() {
         }
         val icon = ImageView(this).apply {
             setImageResource(iconRes)
-            setColorFilter(red, PorterDuff.Mode.SRC_IN)
+            setColorFilter(accentColor(), PorterDuff.Mode.SRC_IN)
         }
         button.addView(icon, FrameLayout.LayoutParams(dp(26), dp(26), Gravity.CENTER))
         return item(button, label)
@@ -250,7 +254,7 @@ class FloatingBallService : Service() {
         val inner = View(this).apply {
             background = GradientDrawable().apply {
                 shape = GradientDrawable.OVAL
-                setStroke(dp(3), red)
+                setStroke(dp(3), accentColor())
                 setColor(Color.TRANSPARENT)
             }
         }
