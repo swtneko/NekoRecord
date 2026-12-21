@@ -121,7 +121,6 @@ class MainActivity : ComponentActivity() {
         runCatching { Shizuku.addRequestPermissionResultListener(shizukuListener) }
         enableEdgeToEdge()
 
-        handleAuthRedirect(intent)
 
         setContent {
             MaterialTheme(colorScheme = darkColorScheme(primary = Color(0xFFFF2C55))) {
@@ -150,7 +149,6 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        handleAuthRedirect(intent)
     }
 
     override fun onResume() {
@@ -317,39 +315,6 @@ class MainActivity : ComponentActivity() {
             } finally {
                 server.close()
             }
-        }
-    }
-
-    private fun handleAuthRedirect(intent: Intent?) {
-        val data = intent?.data ?: return
-        if (data.scheme != "tcuongdz.neko.record") return
-
-        val error = data.getQueryParameter("error")
-        if (error != null) {
-            toast("Google từ chối: $error")
-            return
-        }
-        val code = data.getQueryParameter("code") ?: return
-        val state = data.getQueryParameter("state")
-        val expectedState = repo.getString(SettingsRepository.OAUTH_STATE)
-        if (state == null || state != expectedState) {
-            toast("Phiên đăng nhập không hợp lệ, thử lại")
-            return
-        }
-        val verifier = repo.getString(SettingsRepository.OAUTH_VERIFIER) ?: return
-        val s = repo.current
-
-        lifecycleScope.launch {
-            val tokens = GoogleOAuth.exchangeCode(http, s.ytClientId, s.ytClientSecret, code, verifier)
-            val refresh = tokens.refreshToken
-            if (refresh == null) {
-                toast("Đăng nhập thất bại: ${tokens.error}")
-                MonitorBus.log("YouTube sign-in failed: ${tokens.error}")
-                return@launch
-            }
-            repo.update { it.copy(ytRefreshToken = refresh) }
-            toast("Đã kết nối YouTube")
-            MonitorBus.log("YouTube account connected")
         }
     }
 
