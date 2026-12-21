@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import android.media.MediaCodecInfo
+import android.media.projection.MediaProjection
 import android.os.Build
 import android.os.Environment
 import android.os.Handler
@@ -32,7 +33,8 @@ class CaptureEngine(
     private val context: Context,
     private val onLog: (String) -> Unit,
     private val onConnected: () -> Unit,
-    private val onConnectionFailed: (String) -> Unit
+    private val onConnectionFailed: (String) -> Unit,
+    private val onProjectionStopped: () -> Unit = {}
 ) {
 
     private var display: RtmpDisplay? = null
@@ -107,6 +109,14 @@ class CaptureEngine(
             val rtmp = RtmpDisplay(context, true, connectChecker)
             try {
                 rtmp.setIntentResult(resultCode, data)
+                // Detect when the system stops the MediaProjection session (Android 14/15
+                // revoke, screen lock, status bar chip, ...) so we can stop cleanly.
+                rtmp.setMediaProjectionCallback(object : MediaProjection.Callback() {
+                    override fun onStop() {
+                        onLog("Hệ thống dừng quyền quay màn hình")
+                        onProjectionStopped()
+                    }
+                })
 
                 // Pass (long side, short side). With rotation 90 the encoder
                 // makes short x long (portrait) with no squashing; with

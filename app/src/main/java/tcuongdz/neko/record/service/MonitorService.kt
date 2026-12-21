@@ -85,6 +85,7 @@ class MonitorService : Service() {
     private var consentResultCode = 0
     private var consentData: Intent? = null
     private var consentUsed = false
+    @Volatile private var projectionAlive = true
     private var recordedFile: File? = null
 
     private var wakeLock: PowerManager.WakeLock? = null
@@ -220,6 +221,12 @@ class MonitorService : Service() {
             }
 
             // ---- the live should be running: look for its end ----
+            if (!projectionAlive) {
+                log("Quyền quay màn hình bị hệ thống dừng, kết thúc live")
+                liveRun = false
+                runCatching { endLive(s) }.onFailure { log("Live stop failed: ${it.message}") }
+                continue
+            }
             if (s.endMode == EndDetectMode.SCREEN_TEXT && textDetectionOn) {
                 val hits = markerHits.getAndSet(0)
                 if (hits > 0) {
@@ -291,6 +298,7 @@ class MonitorService : Service() {
             return
         }
 
+        projectionAlive = true
         val capture = CaptureEngine(
             context = applicationContext,
             onLog = ::log,
@@ -303,6 +311,9 @@ class MonitorService : Service() {
             onConnectionFailed = { reason ->
                 streaming = false
                 log("Stream dropped: $reason")
+            },
+            onProjectionStopped = {
+                projectionAlive = false
             }
         )
         engine = capture
