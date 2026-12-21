@@ -20,7 +20,16 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.List
+import androidx.compose.material.icons.filled.Stop
+import androidx.compose.material.icons.filled.VideoLibrary
+import androidx.compose.material.icons.filled.Videocam
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
@@ -93,7 +102,6 @@ fun NekoRecordApp(
 ) {
     val state by MonitorBus.state.collectAsStateWithLifecycle()
     var tab by rememberSaveable { mutableIntStateOf(0) }
-    val tabs = listOf("Theo dõi", "Phát", "YouTube", "Kết thúc", "Log")
     val context = LocalContext.current
     var resumeTick by remember { mutableIntStateOf(0) }
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -105,6 +113,14 @@ fun NekoRecordApp(
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
     val permissions = remember(resumeTick) { readPermissions(context) }
+
+    val navItems = listOf(
+        Triple(0, Icons.Filled.Visibility, "Theo dõi"),
+        Triple(1, Icons.Filled.Videocam, "Phát"),
+        Triple(2, Icons.Filled.VideoLibrary, "YouTube"),
+        Triple(3, Icons.Filled.Stop, "Kết thúc"),
+        Triple(4, Icons.Filled.List, "Log")
+    )
 
     Scaffold(
         topBar = {
@@ -119,18 +135,22 @@ fun NekoRecordApp(
                     )
                 }
             )
-        }
-    ) { padding ->
-        Column(modifier = Modifier.padding(padding)) {
-            TabRow(selectedTabIndex = tab) {
-                tabs.forEachIndexed { index, title ->
-                    Tab(
+        },
+        bottomBar = {
+            NavigationBar {
+                navItems.forEach { (index, icon, label) ->
+                    NavigationBarItem(
                         selected = tab == index,
                         onClick = { tab = index },
-                        text = { Text(title, fontSize = 12.sp, maxLines = 1) }
+                        icon = { Icon(icon, contentDescription = label) },
+                        label = { Text(label, maxLines = 1) },
+                        alwaysShowLabel = true
                     )
                 }
             }
+        }
+    ) { padding ->
+        Column(modifier = Modifier.padding(padding)) {
             when (tab) {
                 0 -> MonitorTab(settings, onUpdate, onStart, onStop, permissions,
                     onOverlayPermission, onBatteryPermission, onShizukuPermission, onGrantCapture,
