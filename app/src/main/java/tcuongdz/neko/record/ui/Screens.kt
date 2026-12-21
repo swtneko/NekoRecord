@@ -22,6 +22,8 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.List
+import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.VideoLibrary
@@ -49,6 +51,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -732,6 +735,10 @@ private fun SettingsTab(
     onPickRecordingLocation: () -> Unit
 ) {
     var showTutorial by remember { mutableStateOf(false) }
+    var section by rememberSaveable { mutableStateOf<String?>(null) }
+
+    BackHandler(enabled = section != null) { section = null }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -739,145 +746,192 @@ private fun SettingsTab(
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Text("Cài đặt", style = MaterialTheme.typography.titleLarge)
+        if (section == null) {
+            Text("Cài đặt", style = MaterialTheme.typography.titleLarge)
 
-        OutlinedButton(onClick = { showTutorial = true }, modifier = Modifier.fillMaxWidth()) {
-            Text("Hướng dẫn sử dụng (Tutorial)")
-        }
+            OutlinedButton(onClick = { showTutorial = true }, modifier = Modifier.fillMaxWidth()) {
+                Text("Hướng dẫn sử dụng (Tutorial)")
+            }
 
-        Card(
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
-            shape = MaterialTheme.shapes.large
-        ) {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Chất lượng quay video (lưu máy)", style = MaterialTheme.typography.titleSmall)
-                QualitySettingsEditor(
-                    quality = settings.recordQuality,
-                    onChange = { q -> onUpdate { it.copy(recordQuality = q) } },
-                    showKeyframe = false,
-                    showAdaptive = false
-                )
-                Text("Vị trí lưu video", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            SettingsEntry("Chức năng quay video", "Chất lượng quay, vị trí lưu video") {
+                section = "recording"
+            }
+            SettingsEntry("Cài đặt livestream", "Chất lượng livestream") {
+                section = "streaming"
+            }
+            SettingsEntry("YouTube (nâng cao)", "Kết nối Google, tiêu đề, privacy...") {
+                section = "youtube"
+            }
+            SettingsEntry("Cập nhật ứng dụng", "Tự kiểm tra bản mới") {
+                section = "update"
+            }
+            SettingsEntry("Bóng nổi", "Nút nhỏ trên màn hình") {
+                section = "floating"
+            }
+        } else {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                IconButton(onClick = { section = null }) {
+                    Icon(Icons.Filled.ArrowBack, contentDescription = "Quay lại")
+                }
                 Text(
-                    if (settings.recordingLocationUri.isBlank()) "Mặc định: /storage/emulated/0/Movies/NekoRecord"
-                    else settings.recordingLocationUri,
-                    fontSize = 12.sp
+                    when (section) {
+                        "recording" -> "Chức năng quay video"
+                        "streaming" -> "Cài đặt livestream"
+                        "youtube" -> "YouTube (nâng cao)"
+                        "update" -> "Cập nhật ứng dụng"
+                        "floating" -> "Bóng nổi"
+                        else -> "Cài đặt"
+                    },
+                    style = MaterialTheme.typography.titleLarge
                 )
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(onClick = onPickRecordingLocation, modifier = Modifier.weight(1f)) {
-                        Text("Chọn thư mục")
+            }
+
+            when (section) {
+                "recording" -> {
+                    Card(
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
+                        shape = MaterialTheme.shapes.large
+                    ) {
+                        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text("Chất lượng quay video (lưu máy)", style = MaterialTheme.typography.titleSmall)
+                            QualitySettingsEditor(
+                                quality = settings.recordQuality,
+                                onChange = { q -> onUpdate { it.copy(recordQuality = q) } },
+                                showKeyframe = false,
+                                showAdaptive = false
+                            )
+                            Text("Vị trí lưu video", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(
+                                if (settings.recordingLocationUri.isBlank()) "Mặc định: /storage/emulated/0/Movies/NekoRecord"
+                                else settings.recordingLocationUri,
+                                fontSize = 12.sp
+                            )
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Button(onClick = onPickRecordingLocation, modifier = Modifier.weight(1f)) {
+                                    Text("Chọn thư mục")
+                                }
+                                if (settings.recordingLocationUri.isNotBlank()) {
+                                    OutlinedButton(
+                                        onClick = { onUpdate { it.copy(recordingLocationUri = "") } },
+                                        modifier = Modifier.weight(1f)
+                                    ) { Text("Dùng mặc định") }
+                                }
+                            }
+                        }
                     }
-                    if (settings.recordingLocationUri.isNotBlank()) {
-                        OutlinedButton(
-                            onClick = { onUpdate { it.copy(recordingLocationUri = "") } },
-                            modifier = Modifier.weight(1f)
-                        ) { Text("Dùng mặc định") }
+                }
+                "streaming" -> {
+                    Card(
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
+                        shape = MaterialTheme.shapes.large
+                    ) {
+                        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text("Cài đặt livestream", style = MaterialTheme.typography.titleSmall)
+                            QualitySettingsEditor(
+                                quality = settings.streamQuality,
+                                onChange = { q -> onUpdate { it.copy(streamQuality = q) } },
+                                showKeyframe = true,
+                                showAdaptive = true
+                            )
+                        }
                     }
                 }
-            }
-        }
-
-        Card(
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
-            shape = MaterialTheme.shapes.large
-        ) {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Cài đặt livestream", style = MaterialTheme.typography.titleSmall)
-                QualitySettingsEditor(
-                    quality = settings.streamQuality,
-                    onChange = { q -> onUpdate { it.copy(streamQuality = q) } },
-                    showKeyframe = true,
-                    showAdaptive = true
-                )
-            }
-        }
-
-        Card(
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
-            shape = MaterialTheme.shapes.large
-        ) {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("YouTube (nâng cao)", style = MaterialTheme.typography.titleSmall)
-                Text(
-                    "Tạo OAuth Client loại Desktop trong Google Cloud Console, bật YouTube Data API v3, " +
-                        "tải file client_secret.json rồi chọn file đó ở đây.",
-                    fontSize = 12.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Button(onClick = onPickClientSecret, modifier = Modifier.fillMaxWidth()) {
-                    Text("Chọn file client_secret.json")
+                "youtube" -> {
+                    Card(
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
+                        shape = MaterialTheme.shapes.large
+                    ) {
+                        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text("YouTube (nâng cao)", style = MaterialTheme.typography.titleSmall)
+                            Text(
+                                "Tạo OAuth Client loại Desktop trong Google Cloud Console, bật YouTube Data API v3, " +
+                                    "tải file client_secret.json rồi chọn file đó ở đây.",
+                                fontSize = 12.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Button(onClick = onPickClientSecret, modifier = Modifier.fillMaxWidth()) {
+                                Text("Chọn file client_secret.json")
+                            }
+                            Text(
+                                if (settings.ytClientId.isBlank()) "Chưa có Client ID"
+                                else "Đã có Client ID: ${settings.ytClientId.take(24)}…",
+                                fontSize = 12.sp,
+                                color = if (settings.ytClientId.isBlank()) Color(0xFFFFB300) else Color(0xFF4CDE7A)
+                            )
+                            TextFieldRow("Client ID", settings.ytClientId, { v -> onUpdate { it.copy(ytClientId = v.trim()) } })
+                            TextFieldRow("Client Secret", settings.ytClientSecret, { v ->
+                                onUpdate { it.copy(ytClientSecret = v.trim()) }
+                            }, password = true)
+                            Button(onClick = onSignInYouTube, modifier = Modifier.fillMaxWidth()) {
+                                Text(if (settings.ytRefreshToken.isBlank()) "Kết nối Google" else "Kết nối lại Google")
+                            }
+                            Text(
+                                if (settings.ytRefreshToken.isBlank()) "Chưa kết nối" else "Đã kết nối",
+                                fontSize = 12.sp,
+                                color = if (settings.ytRefreshToken.isBlank()) Color(0xFFFFB300) else Color(0xFF4CDE7A)
+                            )
+                            TextFieldRow("Tiêu đề", settings.ytTitle, { v -> onUpdate { it.copy(ytTitle = v) } })
+                            TextFieldRow("Mô tả", settings.ytDescription, { v -> onUpdate { it.copy(ytDescription = v) } })
+                            TextFieldRow("Tên stream key", settings.ytStreamName, { v ->
+                                onUpdate { it.copy(ytStreamName = v.trim()) }
+                            }, "NekoRecord tìm stream theo tên này")
+                            ChipRow(
+                                options = listOf("public" to "Công khai", "unlisted" to "Không công khai", "private" to "Riêng tư"),
+                                selected = settings.ytPrivacy,
+                                onSelect = { v -> onUpdate { it.copy(ytPrivacy = v) } }
+                            )
+                            ChipRow(
+                                options = listOf("720p" to "720p", "1080p" to "1080p", "480p" to "480p", "240p" to "240p"),
+                                selected = settings.ytResolution,
+                                onSelect = { v -> onUpdate { it.copy(ytResolution = v) } }
+                            )
+                            ChipRow(
+                                options = listOf("30fps" to "30 fps", "60fps" to "60 fps"),
+                                selected = settings.ytFrameRate,
+                                onSelect = { v -> onUpdate { it.copy(ytFrameRate = v) } }
+                            )
+                            SwitchRow("Auto-start", "YouTube tự phát khi có dữ liệu", settings.ytAutoStart) { v ->
+                                onUpdate { it.copy(ytAutoStart = v) }
+                            }
+                            SwitchRow("Auto-stop", "YouTube tự kết thúc khi hết dữ liệu", settings.ytAutoStop) { v ->
+                                onUpdate { it.copy(ytAutoStop = v) }
+                            }
+                        }
+                    }
                 }
-                Text(
-                    if (settings.ytClientId.isBlank()) "Chưa có Client ID"
-                    else "Đã có Client ID: ${settings.ytClientId.take(24)}…",
-                    fontSize = 12.sp,
-                    color = if (settings.ytClientId.isBlank()) Color(0xFFFFB300) else Color(0xFF4CDE7A)
-                )
-                TextFieldRow("Client ID", settings.ytClientId, { v -> onUpdate { it.copy(ytClientId = v.trim()) } })
-                TextFieldRow("Client Secret", settings.ytClientSecret, { v ->
-                    onUpdate { it.copy(ytClientSecret = v.trim()) }
-                }, password = true)
-                Button(onClick = onSignInYouTube, modifier = Modifier.fillMaxWidth()) {
-                    Text(if (settings.ytRefreshToken.isBlank()) "Kết nối Google" else "Kết nối lại Google")
+                "update" -> {
+                    Card(
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
+                        shape = MaterialTheme.shapes.large
+                    ) {
+                        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text("Cập nhật ứng dụng", style = MaterialTheme.typography.titleSmall)
+                            Text("Tự động kiểm tra bản mới mỗi", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            ChipRow(
+                                options = listOf(3 to "3 ngày", 7 to "1 tuần", 14 to "2 tuần", 21 to "3 tuần"),
+                                selected = settings.updateCheckIntervalDays,
+                                onSelect = { d -> onUpdate { it.copy(updateCheckIntervalDays = d) } }
+                            )
+                            UpdateCard(settings, onUpdate)
+                        }
+                    }
                 }
-                Text(
-                    if (settings.ytRefreshToken.isBlank()) "Chưa kết nối" else "Đã kết nối",
-                    fontSize = 12.sp,
-                    color = if (settings.ytRefreshToken.isBlank()) Color(0xFFFFB300) else Color(0xFF4CDE7A)
-                )
-                TextFieldRow("Tiêu đề", settings.ytTitle, { v -> onUpdate { it.copy(ytTitle = v) } })
-                TextFieldRow("Mô tả", settings.ytDescription, { v -> onUpdate { it.copy(ytDescription = v) } })
-                TextFieldRow("Tên stream key", settings.ytStreamName, { v ->
-                    onUpdate { it.copy(ytStreamName = v.trim()) }
-                }, "NekoRecord tìm stream theo tên này")
-                ChipRow(
-                    options = listOf("public" to "Công khai", "unlisted" to "Không công khai", "private" to "Riêng tư"),
-                    selected = settings.ytPrivacy,
-                    onSelect = { v -> onUpdate { it.copy(ytPrivacy = v) } }
-                )
-                ChipRow(
-                    options = listOf("720p" to "720p", "1080p" to "1080p", "480p" to "480p", "240p" to "240p"),
-                    selected = settings.ytResolution,
-                    onSelect = { v -> onUpdate { it.copy(ytResolution = v) } }
-                )
-                ChipRow(
-                    options = listOf("30fps" to "30 fps", "60fps" to "60 fps"),
-                    selected = settings.ytFrameRate,
-                    onSelect = { v -> onUpdate { it.copy(ytFrameRate = v) } }
-                )
-                SwitchRow("Auto-start", "YouTube tự phát khi có dữ liệu", settings.ytAutoStart) { v ->
-                    onUpdate { it.copy(ytAutoStart = v) }
-                }
-                SwitchRow("Auto-stop", "YouTube tự kết thúc khi hết dữ liệu", settings.ytAutoStop) { v ->
-                    onUpdate { it.copy(ytAutoStop = v) }
-                }
-            }
-        }
-
-        Card(
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
-            shape = MaterialTheme.shapes.large
-        ) {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Cập nhật ứng dụng", style = MaterialTheme.typography.titleSmall)
-                Text("Tự động kiểm tra bản mới mỗi", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                ChipRow(
-                    options = listOf(3 to "3 ngày", 7 to "1 tuần", 14 to "2 tuần", 21 to "3 tuần"),
-                    selected = settings.updateCheckIntervalDays,
-                    onSelect = { d -> onUpdate { it.copy(updateCheckIntervalDays = d) } }
-                )
-                UpdateCard(settings, onUpdate)
-            }
-        }
-
-        Card(
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
-            shape = MaterialTheme.shapes.large
-        ) {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Bóng nổi (floating ball)", style = MaterialTheme.typography.titleSmall)
-                SwitchRow("Bật bóng nổi", "Hiện một nút nhỏ trên màn hình để mở nhanh app", settings.floatingBallEnabled) { v ->
-                    onUpdate { it.copy(floatingBallEnabled = v) }
+                "floating" -> {
+                    Card(
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
+                        shape = MaterialTheme.shapes.large
+                    ) {
+                        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text("Bóng nổi (floating ball)", style = MaterialTheme.typography.titleSmall)
+                            SwitchRow("Bật bóng nổi", "Hiện một nút nhỏ trên màn hình để mở nhanh app", settings.floatingBallEnabled) { v ->
+                                onUpdate { it.copy(floatingBallEnabled = v) }
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -885,6 +939,29 @@ private fun SettingsTab(
 
     if (showTutorial) {
         TutorialDialog(onDismiss = { showTutorial = false })
+    }
+}
+
+@Composable
+private fun SettingsEntry(title: String, subtitle: String, onClick: () -> Unit) {
+    Card(
+        onClick = onClick,
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
+        shape = MaterialTheme.shapes.large
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(title, style = MaterialTheme.typography.titleSmall)
+                Text(subtitle, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Icon(Icons.Filled.ChevronRight, contentDescription = null)
+        }
     }
 }
 
