@@ -14,8 +14,8 @@ class LoopbackServer : AutoCloseable {
 
     private val socket = ServerSocket(0, 1, InetAddress.getByName("127.0.0.1"))
 
-    /** Example: http://localhost:53412/ */
-    val redirectUri: String = "http://localhost:${socket.localPort}/"
+    /** Example: http://localhost:53412 */
+    val redirectUri: String = "http://localhost:${socket.localPort}"
 
     /** Waits for the redirect and returns the query parameters. */
     fun awaitParams(timeoutMs: Int = 300_000): Map<String, String> {
