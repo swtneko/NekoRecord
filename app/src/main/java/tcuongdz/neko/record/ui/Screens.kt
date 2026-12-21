@@ -179,6 +179,7 @@ private fun statusText(phase: Phase): String = when (phase) {
     Phase.REBOOT -> "Đang restart"
 }
 
+@Composable
 private fun statusColor(phase: Phase): Color = when (phase) {
     Phase.LIVE -> Color(0xFF4CDE7A)
     Phase.REBOOT, Phase.ENDING -> Color(0xFFFFB300)
