@@ -190,10 +190,10 @@ class FloatingBallService : Service() {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
         }
-        column.addView(menuItem(R.drawable.ic_menu_camera, "Live Now") {
+        column.addView(menuItem(android.R.drawable.ic_menu_camera, "Live Now") {
             openApp(tab = 1)
         })
-        column.addView(menuItem(R.drawable.ic_menu_preferences, "Settings") {
+        column.addView(menuItem(android.R.drawable.ic_menu_preferences, "Settings") {
             openApp(tab = 4)
         })
         column.addView(recordItem("Start") {
