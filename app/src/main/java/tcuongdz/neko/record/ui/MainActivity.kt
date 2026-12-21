@@ -17,7 +17,6 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.darkColorScheme
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
@@ -139,8 +138,8 @@ class MainActivity : ComponentActivity() {
 
 
         setContent {
-            MaterialTheme(colorScheme = darkColorScheme(primary = Color(0xFFFF2C55))) {
-                Surface(modifier = Modifier.fillMaxSize()) {
+            NekoRecordTheme {
+                Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                     val settings by repo.state.collectAsStateWithLifecycle()
 
                     NekoRecordApp(

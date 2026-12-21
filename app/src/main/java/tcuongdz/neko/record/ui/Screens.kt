@@ -183,7 +183,7 @@ private fun statusColor(phase: Phase): Color = when (phase) {
     Phase.LIVE -> Color(0xFF4CDE7A)
     Phase.REBOOT, Phase.ENDING -> Color(0xFFFFB300)
     Phase.OPENING -> Color(0xFF64B5F6)
-    else -> Color(0xFFB0BEC5)
+    else -> MaterialTheme.colorScheme.onSurfaceVariant
 }
 
 // ---------------------------------------------------------------- tab: run
@@ -214,7 +214,7 @@ private fun MonitorTab(
         Card {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(statusText(state.phase), style = MaterialTheme.typography.titleMedium)
-                Text(state.details, fontSize = 13.sp, color = Color(0xFFB0BEC5))
+                Text(state.details, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 if (state.currentBitrateKbps > 0) {
                     Text("Bitrate thật: ${state.currentBitrateKbps} kbps", fontSize = 12.sp)
                 }
@@ -256,7 +256,7 @@ private fun MonitorTab(
         Text(
             "Android bắt buộc cấp lại quyền quay màn hình sau mỗi lần mở app hoặc khởi động lại máy.",
             fontSize = 12.sp,
-            color = Color(0xFFB0BEC5)
+            color = MaterialTheme.colorScheme.onSurfaceVariant
         )
 
         Spacer(Modifier.height(8.dp))
@@ -331,7 +331,7 @@ private fun UpdateCard() {
     Card {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("Cập nhật ứng dụng", style = MaterialTheme.typography.titleSmall)
-            Text(status, fontSize = 12.sp, color = Color(0xFFB0BEC5))
+            Text(status, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
 
             val info = update
             if (info == null) {
@@ -445,7 +445,7 @@ private fun OutputTab(
             onUpdate { it.copy(saveRecording = v) }
         }
 
-        Text("Vị trí lưu video", fontSize = 12.sp, color = Color(0xFFB0BEC5))
+        Text("Vị trí lưu video", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Text(
             if (settings.recordingLocationUri.isBlank()) "Mặc định: Movies/NekoRecord"
             else settings.recordingLocationUri,
@@ -472,7 +472,7 @@ private fun OutputTab(
         }
 
         Text("Bộ mã hoá", style = MaterialTheme.typography.titleSmall)
-        Text("Chế độ quay", fontSize = 12.sp, color = Color(0xFFB0BEC5))
+        Text("Chế độ quay", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         ChipRow(
             options = listOf(
                 Orientation.PORTRAIT to "Quay dọc (9:16)",
@@ -490,7 +490,7 @@ private fun OutputTab(
                 }
             }
         )
-        Text("Độ phân giải có sẵn", fontSize = 12.sp, color = Color(0xFFB0BEC5))
+        Text("Độ phân giải có sẵn", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         val presets = listOf(
             Triple("360p", 640, 360),
             Triple("480p", 854, 480),
@@ -529,7 +529,7 @@ private fun OutputTab(
         Text(
             "Tổng: ${settings.videoWidth} x ${settings.videoHeight} px. Nhập số bất kỳ để tự đặt độ phân giải.",
             fontSize = 12.sp,
-            color = Color(0xFFB0BEC5)
+            color = MaterialTheme.colorScheme.onSurfaceVariant
         )
         NumberRow("FPS", settings.fps) { v -> onUpdate { it.copy(fps = v.coerceIn(10, 60)) } }
         NumberRow("Bitrate (kbps)", settings.bitrateKbps) { v ->
@@ -585,7 +585,7 @@ private fun YouTubeTab(
             "Tạo OAuth Client loại Desktop trong Google Cloud Console, bật YouTube Data API v3, " +
                 "tải file client_secret.json rồi chọn file đó ở đây.",
             fontSize = 12.sp,
-            color = Color(0xFFB0BEC5)
+            color = MaterialTheme.colorScheme.onSurfaceVariant
         )
         Button(onClick = onPickClientSecret, modifier = Modifier.fillMaxWidth()) {
             Text("CHỌN FILE client_secret.json")
@@ -681,7 +681,7 @@ private fun EndTab(settings: Settings, onUpdate: ((Settings) -> Settings) -> Uni
                 "App dùng nhận dạng chữ của Google (ML Kit) trên ảnh màn hình. " +
                     "Nếu máy không cho tạo thêm màn hình ảo, app tự chuyển sang cách hỏi TikTok.",
                 fontSize = 12.sp,
-                color = Color(0xFFB0BEC5)
+                color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
 
@@ -707,7 +707,7 @@ private fun EndTab(settings: Settings, onUpdate: ((Settings) -> Settings) -> Uni
                 "Root: cần su. Shizuku: mở Shizuku và cấp quyền cho app. " +
                     "Device Owner: cài bằng ADB (xem README).",
                 fontSize = 12.sp,
-                color = Color(0xFFB0BEC5)
+                color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
     }
@@ -730,7 +730,7 @@ private fun LogTab() {
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Color(0xFF07090B)),
+                .background(MaterialTheme.colorScheme.surface),
             contentPadding = PaddingValues(8.dp)
         ) {
             items(state.log) { line ->
@@ -738,7 +738,7 @@ private fun LogTab() {
                     text = line,
                     fontSize = 11.sp,
                     fontFamily = FontFamily.Monospace,
-                    color = Color(0xFFB0BEC5)
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
         }
@@ -812,7 +812,7 @@ private fun SwitchRow(label: String, description: String, checked: Boolean, onCh
     ) {
         Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
             Text(label, fontSize = 14.sp)
-            Text(description, fontSize = 11.sp, color = Color(0xFFB0BEC5))
+            Text(description, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Switch(checked = checked, onCheckedChange = onChange)
     }
