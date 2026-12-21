@@ -279,7 +279,9 @@ class MainActivity : ComponentActivity() {
                     return@launch
                 }
 
+                MonitorBus.log("Dang cho Google tra ve ma tren ${server.redirectUri}")
                 val params = withContext(Dispatchers.IO) { server.awaitParams() }
+                MonitorBus.log("Google tra ve: ${params.keys}")
                 val error = params["error"]
                 if (error != null) {
                     toast("Google từ chối: $error")
@@ -295,9 +297,11 @@ class MainActivity : ComponentActivity() {
                     return@launch
                 }
 
+                MonitorBus.log("Dang doi token tu Google")
                 val tokens = GoogleOAuth.exchangeCode(
                     http, s.ytClientId, s.ytClientSecret, server.redirectUri, code, verifier
                 )
+                MonitorBus.log("Token: refresh=${tokens.refreshToken != null} err=${tokens.error}")
                 val refresh = tokens.refreshToken
                 if (refresh == null) {
                     toast("Đăng nhập thất bại: ${tokens.error}")
