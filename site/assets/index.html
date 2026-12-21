@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>NekoRecord 🐱</title>
+  <style>
+    :root {
+      --bg: #fff7fb;
+      --card: #ffffff;
+      --accent: #ff7ab6;
+      --accent-2: #7c6cff;
+      --text: #3b2f4a;
+      --muted: #7a6b8a;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+      background: radial-gradient(circle at top right, #ffe3f1, transparent 40%),
+                  radial-gradient(circle at bottom left, #e7e3ff, transparent 45%),
+                  var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+    }
+    .wrap { max-width: 960px; margin: 0 auto; padding: 24px 16px 64px; }
+    header {
+      display: flex; align-items: center; justify-content: space-between;
+      gap: 12px; flex-wrap: wrap; margin-bottom: 24px;
+    }
+    .brand { display: flex; align-items: center; gap: 10px; font-weight: 800; font-size: 22px; }
+    .brand .cat { font-size: 28px; }
+    nav a {
+      text-decoration: none; color: var(--text); font-weight: 600;
+      padding: 8px 12px; border-radius: 999px; transition: .2s;
+    }
+    nav a:hover { background: #ffe3f1; color: var(--accent); }
+    .hero {
+      background: linear-gradient(135deg, #ff9ecb, #a99bff);
+      color: white; border-radius: 24px; padding: 40px 28px;
+      box-shadow: 0 20px 40px rgba(124,108,255,.25);
+    }
+    .hero h1 { margin: 0 0 8px; font-size: 40px; }
+    .hero p { margin: 0 0 20px; opacity: .95; font-size: 18px; }
+    .btn {
+      display: inline-block; text-decoration: none; font-weight: 700;
+      padding: 12px 20px; border-radius: 999px; margin-right: 10px;
+      background: white; color: var(--accent-2);
+      box-shadow: 0 6px 16px rgba(0,0,0,.12);
+    }
+    .btn.secondary { background: rgba(255,255,255,.2); color: white; border: 2px solid rgba(255,255,255,.6); }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px,1fr)); gap: 16px; margin-top: 28px; }
+    .card {
+      background: var(--card); border-radius: 20px; padding: 20px;
+      box-shadow: 0 8px 24px rgba(59,47,74,.08);
+      border: 1px solid #f3e8f5;
+    }
+    .card h3 { margin: 0 0 8px; }
+    .card .icon { font-size: 28px; margin-bottom: 8px; }
+    .muted { color: var(--muted); font-size: 14px; }
+    footer { margin-top: 40px; text-align: center; color: var(--muted); font-size: 14px; }
+    footer a { color: var(--accent); text-decoration: none; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div class="brand"><span class="cat">🐱</span> NekoRecord</div>
+      <nav>
+        <a href="/">Trang chủ</a>
+        <a href="/privacy.html">Bảo mật</a>
+        <a href="/terms.html">Điều khoản</a>
+      </nav>
+    </header>
+    <section class="hero">
+      <h1>NekoRecord 🐾</h1>
+      <p>Ứng dụng Android theo dõi và phát trực tiếp màn hình lên YouTube, cute và dễ dùng.</p>
+      <a class="btn" href="https://github.com/swtneko/NekoRecord/releases">Tải APK</a>
+      <a class="btn secondary" href="/privacy.html">Chính sách bảo mật</a>
+    </section>
+    <section class="grid">
+      <div class="card">
+        <div class="icon">📱</div>
+        <h3>Theo dõi màn hình</h3>
+        <p class="muted">Ghi lại màn hình thiết bị với chất lượng bạn chọn.</p>
+      </div>
+      <div class="card">
+        <div class="icon">📺</div>
+        <h3>Phát trực tiếp</h3>
+        <p class="muted">Stream lên YouTube với độ phân giải khớp cài đặt.</p>
+      </div>
+      <div class="card">
+        <div class="icon">💾</div>
+        <h3>Lưu video</h3>
+        <p class="muted">Video lưu tại Movies/NekoRecord, dễ tìm.</p>
+      </div>
+      <div class="card">
+        <div class="icon">⚙️</div>
+        <h3>Cài đặt linh hoạt</h3>
+        <p class="muted">Tùy chỉnh chất lượng ghi và stream riêng biệt.</p>
+      </div>
+    </section>
+    <footer>
+      <p>© 2026 NekoRecord. <a href="/privacy.html">Bảo mật</a> · <a href="/terms.html">Điều khoản</a></p>
+      <p class="muted">Liên hệ: meotong.015@gmail.com</p>
+    </footer>
+  </div>
+</body>
+</html>

@@ -11,7 +11,7 @@ object OAuthRedirect {
     private var pending: CompletableDeferred<Map<String, String>>? = null
 
     fun start(): CompletableDeferred<Map<String, String>> {
-        val deferred = CompletableDeferred()
+        val deferred = CompletableDeferred<Map<String, String>>()
         pending = deferred
         return deferred
     }
