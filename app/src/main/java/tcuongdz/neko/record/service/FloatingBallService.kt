@@ -1,8 +1,10 @@
 package tcuongdz.neko.record.service
 
+import android.app.PendingIntent
 import android.app.Service
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ServiceInfo
 import android.graphics.Color
 import android.graphics.PixelFormat
 import android.graphics.PorterDuff
@@ -19,6 +21,11 @@ import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
+import androidx.core.app.NotificationCompat
+import androidx.core.app.ServiceCompat
+import androidx.core.content.ContextCompat
+import tcuongdz.neko.record.App
+import tcuongdz.neko.record.R
 import tcuongdz.neko.record.ui.MainActivity
 
 /**
@@ -44,10 +51,43 @@ class FloatingBallService : Service() {
         showBall()
     }
 
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        startAsForeground()
+        showBall()
+        // The system brings the ball back if it kills the process.
+        return START_STICKY
+    }
+
     override fun onDestroy() {
         root?.let { windowManager?.removeView(it) }
         root = null
+        runCatching { ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE) }
         super.onDestroy()
+    }
+
+    /** Keeps the ball alive in the background with a quiet notice. */
+    private fun startAsForeground() {
+        val type = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
+        } else {
+            0
+        }
+        val open = PendingIntent.getActivity(
+            this,
+            0,
+            Intent(this, MainActivity::class.java),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+        )
+        val notification = NotificationCompat.Builder(this, App.CHANNEL_MONITOR)
+            .setSmallIcon(R.drawable.ic_stat_guard)
+            .setContentTitle("NekoRecord")
+            .setContentText("Bóng nổi đang chạy nền")
+            .setOngoing(true)
+            .setSilent(true)
+            .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
+            .setContentIntent(open)
+            .build()
+        runCatching { ServiceCompat.startForeground(this, NOTIF_ID, notification, type) }
     }
 
     private fun dp(value: Int): Int =
@@ -85,7 +125,7 @@ class FloatingBallService : Service() {
             PixelFormat.TRANSLUCENT
         ).apply {
             gravity = Gravity.TOP or Gravity.START
-            x = (resources.displayMetrics.widthPixels - dp(88)).coerceAtLeast(0)
+            x = (resources.displayMetrics.widthPixels - dp(70)).coerceAtLeast(0)
             y = dp(240)
         }
 
@@ -104,32 +144,20 @@ class FloatingBallService : Service() {
             gravity = Gravity.CENTER
             background = GradientDrawable().apply {
                 shape = GradientDrawable.RECTANGLE
-                cornerRadius = dp(8).toFloat()
+                cornerRadius = dp(6).toFloat()
                 setColor(red)
             }
-            setPadding(dp(6), dp(4), dp(8), dp(4))
+            setPadding(dp(5), dp(2), dp(5), dp(2))
         }
 
-        val live = TextView(this).apply {
-            text = "LIVE"
-            setTextColor(red)
-            textSize = 9f
-            setTypeface(typeface, android.graphics.Typeface.BOLD)
-            background = GradientDrawable().apply {
-                cornerRadius = dp(3).toFloat()
-                setColor(white)
-            }
-            setPadding(dp(3), dp(1), dp(3), dp(1))
-        }
-        val now = TextView(this).apply {
-            text = "NOW"
+        val label = TextView(this).apply {
+            text = "NekoRecord"
             setTextColor(white)
-            textSize = 9f
+            textSize = 8f
+            maxLines = 1
             setTypeface(typeface, android.graphics.Typeface.BOLD)
-            setPadding(dp(4), 0, 0, 0)
         }
-        badge.addView(live)
-        badge.addView(now)
+        badge.addView(label)
 
         val circle = FrameLayout(this).apply {
             background = GradientDrawable().apply {
@@ -177,7 +205,7 @@ class FloatingBallService : Service() {
             }
         }
 
-        val size = dp(72)
+        val size = dp(56)
         return FrameLayout(this).apply {
             addView(circle, FrameLayout.LayoutParams(size, size))
         }
@@ -305,11 +333,15 @@ class FloatingBallService : Service() {
     }
 
     companion object {
+        private const val NOTIF_ID = 43
+
         fun start(context: Context) {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M &&
                 !Settings.canDrawOverlays(context)
             ) return
-            context.startService(Intent(context, FloatingBallService::class.java))
+            val intent = Intent(context, FloatingBallService::class.java)
+            runCatching { ContextCompat.startForegroundService(context, intent) }
+                .onFailure { runCatching { context.startService(intent) } }
         }
 
         fun stop(context: Context) {
