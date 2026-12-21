@@ -651,6 +651,10 @@ private fun TextFieldRow(
 private fun NumberRow(label: String, value: Int, onChange: (Int) -> Unit) {
     var text by remember { mutableStateOf(value.toString()) }
     var focused by remember { mutableStateOf(false) }
+    // Keep the latest value/onChange so the dispose handler below never uses
+    // stale values captured when this effect was first created.
+    val latestValue by androidx.compose.runtime.rememberUpdatedState(value)
+    val latestOnChange by androidx.compose.runtime.rememberUpdatedState(onChange)
     LaunchedEffect(value) {
         if (!focused) text = value.toString()
     }
@@ -658,8 +662,8 @@ private fun NumberRow(label: String, value: Int, onChange: (Int) -> Unit) {
     // leaves the screen or closes the app (blur may never fire in that case).
     DisposableEffect(Unit) {
         onDispose {
-            val fixed = text.toIntOrNull() ?: value
-            if (fixed != value) onChange(fixed)
+            val fixed = text.toIntOrNull() ?: latestValue
+            if (fixed != latestValue) latestOnChange(fixed)
         }
     }
     OutlinedTextField(
@@ -668,6 +672,10 @@ private fun NumberRow(label: String, value: Int, onChange: (Int) -> Unit) {
             // Keep the text free while typing. The value is normalised only when
             // the field loses focus, so editing a number does not jump to min/max.
             text = raw.filter { it.isDigit() }
+            // Persist valid values as they are typed so a tab switch or app
+            // kill does not lose the edit. Normalisation still happens on blur.
+            val parsed = text.toIntOrNull()
+            if (parsed != null && parsed != latestValue) latestOnChange(parsed)
         },
         label = { Text(label) },
         singleLine = true,
