@@ -76,3 +76,15 @@ class LoopbackServer : AutoCloseable {
         runCatching { socket.close() }
     }
 }
+
+/** Reads client_id and client_secret from a client_secret.json file. */
+object GoogleClientSecret {
+
+    fun parse(text: String): Pair<String, String>? {
+        val root = runCatching { org.json.JSONObject(text) }.getOrNull() ?: return null
+        val obj = root.optJSONObject("installed") ?: root.optJSONObject("web") ?: return null
+        val id = obj.optString("client_id").takeIf { it.isNotBlank() } ?: return null
+        val secret = obj.optString("client_secret").takeIf { it.isNotBlank() } ?: return null
+        return id to secret
+    }
+}
