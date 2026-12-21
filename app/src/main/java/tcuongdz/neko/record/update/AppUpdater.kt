@@ -93,37 +93,52 @@ object AppUpdater {
     /** Returns null when this app is already the newest version. */
     suspend fun check(): Result<UpdateInfo?> = withContext(Dispatchers.IO) {
         runCatching {
-            val conn = (URL(API).openConnection() as HttpURLConnection).apply {
-                connectTimeout = 15000
-                readTimeout = 15000
-                setRequestProperty("Accept", "application/vnd.github+json")
-                setRequestProperty("User-Agent", "NekoRecord/${BuildConfig.VERSION_NAME}")
-            }
-            try {
-                if (conn.responseCode != 200) error("GitHub tra ve ${conn.responseCode}")
-                val body = conn.inputStream.bufferedReader().use { it.readText() }
-                val json = JSONObject(body)
-                val tag = json.optString("tag_name")
-                val code = parseVersionCode(tag)
-                if (code <= BuildConfig.VERSION_CODE) return@runCatching null
-
-                var apkUrl: String? = null
-                val assets = json.optJSONArray("assets")
-                if (assets != null) {
-                    for (i in 0 until assets.length()) {
-                        val asset = assets.getJSONObject(i)
-                        val name = asset.optString("name")
-                        if (name.endsWith(".apk", ignoreCase = true)) {
-                            apkUrl = asset.optString("browser_download_url")
-                            break
-                        }
-                    }
+            // Thu GitHub API truoc. Neu bi chan (403, rate limit...) thi dung trang release.
+            val tag = try {
+                val conn = (URL(API).openConnection() as HttpURLConnection).apply {
+                    connectTimeout = 15000
+                    readTimeout = 15000
+                    setRequestProperty("Accept", "application/vnd.github+json")
+                    setRequestProperty("User-Agent", "NekoRecord/${BuildConfig.VERSION_NAME}")
                 }
-                val url = apkUrl ?: error("Ban moi khong co file APK")
-                UpdateInfo(code, tag.trimStart('v', 'V'), url)
-            } finally {
-                conn.disconnect()
+                try {
+                    if (conn.responseCode != 200) {
+                        val msg = runCatching { conn.errorStream?.bufferedReader()?.use { it.readText() } }.getOrNull()
+                        throw IllegalStateException("GitHub tra ve ${conn.responseCode}${msg?.let { ": $it" } ?: ""}")
+                    }
+                    val body = conn.inputStream.bufferedReader().use { it.readText() }
+                    JSONObject(body).optString("tag_name")
+                } finally {
+                    conn.disconnect()
+                }
+            } catch (e: Exception) {
+                latestTagFromReleasePage()
             }
+            if (tag.isBlank()) error("Khong lay duoc phien ban moi")
+            val code = parseVersionCode(tag)
+            if (code <= BuildConfig.VERSION_CODE) return@runCatching null
+
+            // URL tai APK theo tag; GitHub se chuyen huong den CDN.
+            val url = "https://github.com/$REPO/releases/download/$tag/app-release.apk"
+            UpdateInfo(code, tag.trimStart('v', 'V'), url)
+        }
+    }
+
+    /** Lay tag ban moi nhat tu trang release, khong dung API. */
+    private fun latestTagFromReleasePage(): String {
+        val conn = (URL("https://github.com/$REPO/releases/latest").openConnection() as HttpURLConnection).apply {
+            instanceFollowRedirects = false
+            connectTimeout = 15000
+            readTimeout = 15000
+            setRequestProperty("User-Agent", "NekoRecord/${BuildConfig.VERSION_NAME}")
+        }
+        return try {
+            conn.connect()
+            val location = conn.getHeaderField("Location")
+                ?: error("GitHub tra ve ${conn.responseCode}")
+            location.substringAfterLast('/').ifBlank { error("Khong doc duoc tag") }
+        } finally {
+            conn.disconnect()
         }
     }
 
