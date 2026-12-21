@@ -248,9 +248,9 @@ private fun MonitorTab(
         }
 
         if (state.running) {
-            Button(onClick = onStop, modifier = Modifier.fillMaxWidth()) { Text("DỪNG") }
+            Button(onClick = onStop, modifier = Modifier.fillMaxWidth()) { Text("Dừng") }
         } else {
-            Button(onClick = onStart, modifier = Modifier.fillMaxWidth()) { Text("BẮT ĐẦU THEO DÕI") }
+            Button(onClick = onStart, modifier = Modifier.fillMaxWidth()) { Text("Bắt đầu theo dõi") }
         }
 
         UpdateCard()
@@ -617,7 +617,7 @@ private fun YouTubeTab(
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
         Button(onClick = onPickClientSecret, modifier = Modifier.fillMaxWidth()) {
-            Text("CHỌN FILE client_secret.json")
+            Text("Chọn file client_secret.json")
         }
         Text(
             if (settings.ytClientId.isBlank()) "Chưa có Client ID"
