@@ -146,7 +146,7 @@ class CaptureEngine(
                 if (wantedRecord) {
                     recordPath = newRecordFile().absolutePath
                     rtmp.startRecord(recordPath)
-                    onLog("Recording to $recordPath")
+                    onLog("Recording to ${File(recordPath).name} (temporary, will be moved to Movies/NekoRecord)")
                 }
 
                 if (!endpoint.isNullOrBlank()) {
