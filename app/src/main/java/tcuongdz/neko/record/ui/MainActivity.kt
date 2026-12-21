@@ -28,10 +28,15 @@ import androidx.lifecycle.lifecycleScope
 import tcuongdz.neko.record.data.AudioSource
 import tcuongdz.neko.record.data.Settings
 import tcuongdz.neko.record.data.SettingsRepository
+import tcuongdz.neko.record.oauth.GoogleClientSecret
 import tcuongdz.neko.record.oauth.GoogleOAuth
+import tcuongdz.neko.record.oauth.LoopbackServer
 import tcuongdz.neko.record.service.MonitorBus
 import tcuongdz.neko.record.service.MonitorService
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.net.SocketTimeoutException
 import okhttp3.OkHttpClient
 import rikka.shizuku.Shizuku
 
@@ -82,6 +87,26 @@ class MainActivity : ComponentActivity() {
 
     private var pendingStart = false
 
+    private val clientSecretPicker =
+        registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+            if (uri == null) return@registerForActivityResult
+            lifecycleScope.launch {
+                val text = withContext(Dispatchers.IO) {
+                    runCatching {
+                        contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
+                    }.getOrNull()
+                }
+                val pair = text?.let { GoogleClientSecret.parse(it) }
+                if (pair == null) {
+                    toast("File không đúng. Hãy chọn file client_secret.json tải từ Google Cloud.")
+                    return@launch
+                }
+                repo.update { it.copy(ytClientId = pair.first, ytClientSecret = pair.second) }
+                toast("Đã đọc Client ID và Client Secret từ file")
+                MonitorBus.log("Google client_secret.json loaded")
+            }
+        }
+
     private val shizukuListener = Shizuku.OnRequestPermissionResultListener { _, grantResult ->
         if (grantResult == PackageManager.PERMISSION_GRANTED) {
             toast("Đã cấp quyền Shizuku")
@@ -109,6 +134,7 @@ class MainActivity : ComponentActivity() {
                         onStart = { requestStart() },
                         onStop = { stopMonitor() },
                         onSignInYouTube = { signInYouTube() },
+                        onPickClientSecret = { pickClientSecret() },
                         onOverlayPermission = { openOverlaySettings() },
                         onBatteryPermission = { openBatterySettings() },
                         onShizukuPermission = { requestShizuku() },
@@ -224,20 +250,74 @@ class MainActivity : ComponentActivity() {
 
     // ---------------------------------------------------------------- Google
 
+    private fun pickClientSecret() {
+        runCatching { clientSecretPicker.launch(arrayOf("*/*")) }
+            .onFailure { toast("Không mở được bộ chọn file") }
+    }
+
     private fun signInYouTube() {
         val s = repo.current
         if (s.ytClientId.isBlank() || s.ytClientSecret.isBlank()) {
-            toast("Nhập Client ID và Client Secret trước")
+            toast("Chọn file client_secret.json trước")
             return
         }
         val verifier = GoogleOAuth.newVerifier()
         val state = GoogleOAuth.newState()
         repo.putString(SettingsRepository.OAUTH_VERIFIER, verifier)
         repo.putString(SettingsRepository.OAUTH_STATE, state)
-        val url = GoogleOAuth.authUrl(s.ytClientId, verifier, state)
-        runCatching {
-            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
-        }.onFailure { toast("Không mở được trình duyệt") }
+
+        lifecycleScope.launch {
+            val server = runCatching { LoopbackServer() }.getOrElse {
+                toast("Không mở được cổng nhận kết quả: ${it.message}")
+                return@launch
+            }
+            try {
+                val url = GoogleOAuth.authUrl(s.ytClientId, server.redirectUri, verifier, state)
+                val opened = runCatching {
+                    startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+                }.isSuccess
+                if (!opened) {
+                    toast("Không mở được trình duyệt")
+                    return@launch
+                }
+
+                val params = withContext(Dispatchers.IO) { server.awaitParams() }
+                val error = params["error"]
+                if (error != null) {
+                    toast("Google từ chối: $error")
+                    return@launch
+                }
+                if (params["state"] != state) {
+                    toast("Phiên đăng nhập không hợp lệ, thử lại")
+                    return@launch
+                }
+                val code = params["code"]
+                if (code == null) {
+                    toast("Google không trả về mã đăng nhập")
+                    return@launch
+                }
+
+                val tokens = GoogleOAuth.exchangeCode(
+                    http, s.ytClientId, s.ytClientSecret, server.redirectUri, code, verifier
+                )
+                val refresh = tokens.refreshToken
+                if (refresh == null) {
+                    toast("Đăng nhập thất bại: ${tokens.error}")
+                    MonitorBus.log("YouTube sign-in failed: ${tokens.error}")
+                    return@launch
+                }
+                repo.update { it.copy(ytRefreshToken = refresh) }
+                toast("Đã kết nối YouTube")
+                MonitorBus.log("YouTube account connected")
+            } catch (e: SocketTimeoutException) {
+                toast("Hết thời gian chờ đăng nhập Google")
+            } catch (e: Exception) {
+                toast("Đăng nhập lỗi: ${e.message}")
+                MonitorBus.log("YouTube sign-in error: ${e.message}")
+            } finally {
+                server.close()
+            }
+        }
     }
 
     private fun handleAuthRedirect(intent: Intent?) {

@@ -30,6 +30,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -39,6 +40,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
@@ -77,6 +79,7 @@ fun NekoRecordApp(
     onStart: () -> Unit,
     onStop: () -> Unit,
     onSignInYouTube: () -> Unit,
+    onPickClientSecret: () -> Unit,
     onOverlayPermission: () -> Unit,
     onBatteryPermission: () -> Unit,
     onShizukuPermission: () -> Unit,
@@ -129,7 +132,7 @@ fun NekoRecordApp(
                     onOverlayPermission, onBatteryPermission, onShizukuPermission, onGrantCapture,
                     onTestCapture, onNotificationSettings)
                 1 -> OutputTab(settings, onUpdate)
-                2 -> YouTubeTab(settings, onUpdate, onSignInYouTube)
+                2 -> YouTubeTab(settings, onUpdate, onSignInYouTube, onPickClientSecret)
                 3 -> EndTab(settings, onUpdate)
                 else -> LogTab()
             }
@@ -477,7 +480,8 @@ private fun OutputTab(settings: Settings, onUpdate: ((Settings) -> Settings) -> 
 private fun YouTubeTab(
     settings: Settings,
     onUpdate: ((Settings) -> Settings) -> Unit,
-    onSignInYouTube: () -> Unit
+    onSignInYouTube: () -> Unit,
+    onPickClientSecret: () -> Unit
 ) {
     Column(
         modifier = Modifier
@@ -488,11 +492,21 @@ private fun YouTubeTab(
     ) {
         Text("Ứng dụng Google (OAuth)", style = MaterialTheme.typography.titleSmall)
         Text(
-            "Tạo OAuth Client loại Android/iOS (hoặc Desktop) trong Google Cloud Console, " +
-                "bật YouTube Data API v3, rồi dán Client ID và Secret vào đây.",
+            "Tạo OAuth Client loại Desktop trong Google Cloud Console, bật YouTube Data API v3, " +
+                "tải file client_secret.json rồi chọn file đó ở đây.",
             fontSize = 12.sp,
             color = Color(0xFFB0BEC5)
         )
+        Button(onClick = onPickClientSecret, modifier = Modifier.fillMaxWidth()) {
+            Text("CHỌN FILE client_secret.json")
+        }
+        Text(
+            if (settings.ytClientId.isBlank()) "Chưa có Client ID"
+            else "Đã có Client ID: ${settings.ytClientId.take(24)}…",
+            fontSize = 12.sp,
+            color = if (settings.ytClientId.isBlank()) Color(0xFFFFB300) else Color(0xFF4CDE7A)
+        )
+
         TextFieldRow("Client ID", settings.ytClientId, { v -> onUpdate { it.copy(ytClientId = v.trim()) } })
         TextFieldRow("Client Secret", settings.ytClientSecret, { v ->
             onUpdate { it.copy(ytClientSecret = v.trim()) }
@@ -671,13 +685,30 @@ private fun TextFieldRow(
 
 @Composable
 private fun NumberRow(label: String, value: Int, onChange: (Int) -> Unit) {
+    var text by remember { mutableStateOf(value.toString()) }
+    var focused by remember { mutableStateOf(false) }
+    LaunchedEffect(value) {
+        if (!focused) text = value.toString()
+    }
     OutlinedTextField(
-        value = value.toString(),
-        onValueChange = { text -> text.filter { it.isDigit() }.toIntOrNull()?.let(onChange) },
+        value = text,
+        onValueChange = { raw ->
+            val digits = raw.filter { it.isDigit() }
+            text = digits
+            digits.toIntOrNull()?.let(onChange)
+        },
         label = { Text(label) },
         singleLine = true,
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-        modifier = Modifier.fillMaxWidth()
+        modifier = Modifier
+            .fillMaxWidth()
+            .onFocusChanged { state ->
+                focused = state.isFocused
+                if (!state.isFocused) {
+                    val fixed = text.toIntOrNull() ?: value
+                    onChange(fixed)
+                }
+            }
     )
 }
 

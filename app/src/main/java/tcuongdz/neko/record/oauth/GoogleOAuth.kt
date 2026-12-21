@@ -13,11 +13,10 @@ import java.security.SecureRandom
 
 /**
  * Google OAuth 2.0 for installed apps: authorization code flow with PKCE.
- * The redirect goes back to the app through the tcuongdz.neko.record:// scheme.
+ * The redirect comes back to a small server on 127.0.0.1 (loopback).
  */
 object GoogleOAuth {
 
-    const val REDIRECT_URI = "tcuongdz.neko.record:/oauth2redirect"
     const val SCOPE = "https://www.googleapis.com/auth/youtube"
 
     private const val AUTH_ENDPOINT = "https://accounts.google.com/o/oauth2/v2/auth"
@@ -45,11 +44,11 @@ object GoogleOAuth {
         return Base64.encodeToString(digest, Base64.URL_SAFE or Base64.NO_PADDING or Base64.NO_WRAP)
     }
 
-    fun authUrl(clientId: String, verifier: String, state: String): String {
+    fun authUrl(clientId: String, redirectUri: String, verifier: String, state: String): String {
         fun enc(v: String) = URLEncoder.encode(v, "UTF-8")
         return AUTH_ENDPOINT +
             "?client_id=${enc(clientId)}" +
-            "&redirect_uri=${enc(REDIRECT_URI)}" +
+            "&redirect_uri=${enc(redirectUri)}" +
             "&response_type=code" +
             "&scope=${enc(SCOPE)}" +
             "&access_type=offline" +
@@ -64,6 +63,7 @@ object GoogleOAuth {
         http: OkHttpClient,
         clientId: String,
         clientSecret: String,
+        redirectUri: String,
         code: String,
         verifier: String
     ): Tokens = withContext(Dispatchers.IO) {
@@ -71,7 +71,7 @@ object GoogleOAuth {
             .add("code", code)
             .add("client_id", clientId)
             .add("client_secret", clientSecret)
-            .add("redirect_uri", REDIRECT_URI)
+            .add("redirect_uri", redirectUri)
             .add("grant_type", "authorization_code")
             .add("code_verifier", verifier)
             .build()
