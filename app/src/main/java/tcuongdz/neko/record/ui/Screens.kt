@@ -30,6 +30,7 @@ import androidx.compose.material.icons.filled.VideoLibrary
 import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
@@ -348,6 +349,7 @@ private fun UpdateCard(settings: Settings, onUpdate: ((Settings) -> Settings) ->
     var apkFile by remember { mutableStateOf<java.io.File?>(null) }
     var busy by remember { mutableStateOf(false) }
     var checked by remember { mutableStateOf(false) }
+    var progress by remember { mutableStateOf(0f) }
 
     val intervalDays = settings.updateCheckIntervalDays.coerceIn(3, 21)
     val lastCheck = settings.lastUpdateCheckMillis
@@ -415,6 +417,10 @@ private fun UpdateCard(settings: Settings, onUpdate: ((Settings) -> Settings) ->
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("Cập nhật ứng dụng", style = MaterialTheme.typography.titleSmall)
             Text(status, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (busy && apkFile == null && update != null) {
+                LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth())
+                Text("${(progress * 100).toInt()}%", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
 
             val info = update
             if (info == null) {
@@ -458,9 +464,12 @@ private fun UpdateCard(settings: Settings, onUpdate: ((Settings) -> Settings) ->
                     enabled = !busy,
                     onClick = {
                         busy = true
+                        progress = 0f
                         status = "Đang tải bản ${info.versionName}…"
                         scope.launch {
-                            AppUpdater.download(context, info)
+                            AppUpdater.download(context, info) { p ->
+                                scope.launch { progress = p }
+                            }
                                 .onSuccess { file ->
                                     apkFile = file
                                     status = "Đã tải xong bản ${info.versionName}. Bấm Cài đặt."

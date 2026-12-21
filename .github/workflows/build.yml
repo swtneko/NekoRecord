@@ -71,10 +71,11 @@ jobs:
 
             Tu dong build tu commit `${{ github.sha }}`.
 
-            Thay doi chinh:
             - Dang nhap Google bang loopback localhost, ho tro file client_secret.json.
             - Cai dat cap nhat trong app: tu kiem tra ban moi, khong tu tai, giu file APK da tai, xoa sau khi cai.
             - Cac o nhap thong so cho phep nhap tu do.
+            - Quyen truy cap tat ca file de luu video thang vao Movies/NekoRecord.
+            - Thanh tien trinh tai xuong khi cap nhat trong app.
 
             Cach cai: mo app -> tab Theo doi -> Kiem tra cap nhat. Neu da tai xong, bam Cai dat.
           files: app/build/outputs/apk/release/app-release.apk

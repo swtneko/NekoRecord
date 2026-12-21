@@ -142,7 +142,11 @@ object AppUpdater {
         }
     }
 
-    suspend fun download(context: Context, info: UpdateInfo): Result<File> =
+    suspend fun download(
+        context: Context,
+        info: UpdateInfo,
+        onProgress: (Float) -> Unit = {}
+    ): Result<File> =
         withContext(Dispatchers.IO) {
             runCatching {
                 clearDownloaded(context)
@@ -159,8 +163,20 @@ object AppUpdater {
                 }
                 try {
                     if (conn.responseCode !in 200..299) error("May chu tra ve ${conn.responseCode}")
+                    val total = conn.contentLengthLong.takeIf { it > 0 } ?: -1L
+                    var downloaded = 0L
                     conn.inputStream.use { input ->
-                        tmp.outputStream().use { output -> input.copyTo(output) }
+                        tmp.outputStream().use { output ->
+                            val buffer = ByteArray(8192)
+                            while (true) {
+                                val read = input.read(buffer)
+                                if (read < 0) break
+                                if (read == 0) continue
+                                output.write(buffer, 0, read)
+                                downloaded += read
+                                if (total > 0) onProgress(downloaded.toFloat() / total.toFloat())
+                            }
+                        }
                     }
                 } finally {
                     conn.disconnect()
