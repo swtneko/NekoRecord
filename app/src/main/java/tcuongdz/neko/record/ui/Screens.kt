@@ -491,6 +491,8 @@ private fun OutputTab(
             Text("Kết nối Google và nội dung buổi live nằm trong tab Cài đặt.", fontSize = 12.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
+    }
+}
 
 @Composable
 private fun EndTab(settings: Settings, onUpdate: ((Settings) -> Settings) -> Unit) {

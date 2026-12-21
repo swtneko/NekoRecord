@@ -343,7 +343,7 @@ class MonitorService : Service() {
                 if (!capture.running) continue
                 val actual = capture.lastBitrateKbps
                 MonitorBus.setBitrate(actual)
-                if (s.adaptiveBitrate && streaming) {
+                if (s.activeQuality.adaptiveBitrate && streaming) {
                     adaptive?.sample(actual, linkDownKbps())
                 }
             }

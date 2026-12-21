@@ -117,4 +117,3 @@ class FloatingBallService : Service() {
         }
     }
 }
-EOF
