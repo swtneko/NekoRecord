@@ -30,9 +30,10 @@ import tcuongdz.neko.record.data.SettingsRepository
 import tcuongdz.neko.record.oauth.GoogleClientSecret
 import tcuongdz.neko.record.oauth.GoogleOAuth
 import tcuongdz.neko.record.oauth.LoopbackServer
+import tcuongdz.neko.record.service.FloatingBallService
 import tcuongdz.neko.record.service.MonitorBus
-import tcuongdz.neko.record.update.AppUpdater
 import tcuongdz.neko.record.service.MonitorService
+import tcuongdz.neko.record.update.AppUpdater
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -87,6 +88,9 @@ class MainActivity : ComponentActivity() {
 
     private var pendingStart = false
 
+    private val mediaPermissionLauncher =
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
+
     private val recordingLocationPicker =
         registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
             if (uri == null) return@registerForActivityResult
@@ -136,6 +140,22 @@ class MainActivity : ComponentActivity() {
         runCatching { Shizuku.addRequestPermissionResultListener(shizukuListener) }
         enableEdgeToEdge()
 
+        val mediaPerm = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            Manifest.permission.READ_MEDIA_VIDEO
+        } else {
+            Manifest.permission.READ_EXTERNAL_STORAGE
+        }
+        if (ContextCompat.checkSelfPermission(this, mediaPerm) != PackageManager.PERMISSION_GRANTED) {
+            mediaPermissionLauncher.launch(mediaPerm)
+        }
+
+        lifecycleScope.launch {
+            repo.state.collect { s ->
+                if (s.floatingBallEnabled) FloatingBallService.start(this@MainActivity)
+                else FloatingBallService.stop(this@MainActivity)
+            }
+        }
+
 
         setContent {
             NekoRecordTheme {
@@ -183,7 +203,7 @@ class MainActivity : ComponentActivity() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             wanted += Manifest.permission.POST_NOTIFICATIONS
         }
-        if (repo.current.audioSource != AudioSource.NONE) {
+        if (repo.current.activeQuality.audioSource != AudioSource.NONE) {
             wanted += Manifest.permission.RECORD_AUDIO
         }
         val missing = wanted.filter {

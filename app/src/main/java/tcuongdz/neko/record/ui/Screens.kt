@@ -22,6 +22,7 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.List
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.VideoLibrary
 import androidx.compose.material.icons.filled.Videocam
@@ -75,6 +76,7 @@ import tcuongdz.neko.record.data.AudioSource
 import tcuongdz.neko.record.data.EndDetectMode
 import tcuongdz.neko.record.data.Orientation
 import tcuongdz.neko.record.data.RebootMethod
+import tcuongdz.neko.record.data.QualitySettings
 import tcuongdz.neko.record.data.Settings
 import tcuongdz.neko.record.data.StreamMode
 import tcuongdz.neko.record.service.MonitorBus
@@ -117,9 +119,9 @@ fun NekoRecordApp(
     val navItems = listOf(
         Triple(0, Icons.Filled.Visibility, "Theo dõi"),
         Triple(1, Icons.Filled.Videocam, "Phát"),
-        Triple(2, Icons.Filled.VideoLibrary, "YouTube"),
-        Triple(3, Icons.Filled.Stop, "Kết thúc"),
-        Triple(4, Icons.Filled.List, "Log")
+        Triple(2, Icons.Filled.Stop, "Kết thúc"),
+        Triple(3, Icons.Filled.List, "Log"),
+        Triple(4, Icons.Filled.Settings, "Cài đặt")
     )
 
     Scaffold(
@@ -155,10 +157,10 @@ fun NekoRecordApp(
                 0 -> MonitorTab(settings, onUpdate, onStart, onStop, permissions,
                     onOverlayPermission, onBatteryPermission, onShizukuPermission, onGrantCapture,
                     onTestCapture, onNotificationSettings)
-                1 -> OutputTab(settings, onUpdate, onPickRecordingLocation)
-                2 -> YouTubeTab(settings, onUpdate, onSignInYouTube, onPickClientSecret)
-                3 -> EndTab(settings, onUpdate)
-                else -> LogTab()
+                1 -> OutputTab(settings, onUpdate)
+                2 -> EndTab(settings, onUpdate)
+                3 -> LogTab()
+                else -> SettingsTab(settings, onUpdate, onSignInYouTube, onPickClientSecret, onPickRecordingLocation)
             }
         }
     }
@@ -448,8 +450,7 @@ private fun UpdateCard() {
 @Composable
 private fun OutputTab(
     settings: Settings,
-    onUpdate: ((Settings) -> Settings) -> Unit,
-    onPickRecordingLocation: () -> Unit
+    onUpdate: ((Settings) -> Settings) -> Unit
 ) {
     Column(
         modifier = Modifier
@@ -474,23 +475,8 @@ private fun OutputTab(
             onUpdate { it.copy(saveRecording = v) }
         }
 
-        Text("Vị trí lưu video", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Text(
-            if (settings.recordingLocationUri.isBlank()) "Mặc định: Movies/NekoRecord"
-            else settings.recordingLocationUri,
-            fontSize = 12.sp
-        )
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(onClick = onPickRecordingLocation, modifier = Modifier.weight(1f)) {
-                Text("Chọn thư mục")
-            }
-            if (settings.recordingLocationUri.isNotBlank()) {
-                OutlinedButton(
-                    onClick = { onUpdate { it.copy(recordingLocationUri = "") } },
-                    modifier = Modifier.weight(1f)
-                ) { Text("Dùng mặc định") }
-            }
-        }
+        Text("Chất lượng và vị trí lưu video nằm trong tab Cài đặt.", fontSize = 12.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant)
 
         if (settings.streamMode == StreamMode.CUSTOM_RTMP) {
             Text("RTMP", style = MaterialTheme.typography.titleSmall)
@@ -500,178 +486,11 @@ private fun OutputTab(
                 "dán key vào đây", password = true)
         }
 
-        Text("Bộ mã hoá", style = MaterialTheme.typography.titleSmall)
-        Text("Chế độ quay", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        ChipRow(
-            options = listOf(
-                Orientation.PORTRAIT to "Quay dọc (9:16)",
-                Orientation.LANDSCAPE to "Quay ngang (16:9)"
-            ),
-            selected = settings.orientation,
-            onSelect = { o ->
-                onUpdate {
-                    if (it.orientation == o) it
-                    else it.copy(
-                        orientation = o,
-                        videoWidth = it.videoHeight,
-                        videoHeight = it.videoWidth
-                    )
-                }
-            }
-        )
-        Text("Độ phân giải có sẵn", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        val presets = listOf(
-            Triple("360p", 640, 360),
-            Triple("480p", 854, 480),
-            Triple("720p", 1280, 720),
-            Triple("1080p", 1920, 1080),
-            Triple("1440p", 2560, 1440)
-        )
-        val landscape = settings.orientation == Orientation.LANDSCAPE
-        val currentPreset = presets.firstOrNull { (_, w, h) ->
-            val targetW = if (landscape) w else h
-            val targetH = if (landscape) h else w
-            settings.videoWidth == targetW && settings.videoHeight == targetH
-        }?.first ?: "custom"
-        ChipRow(
-            options = presets.map { it.first to it.first } + ("custom" to "Tự nhập"),
-            selected = currentPreset,
-            onSelect = { key ->
-                val preset = presets.firstOrNull { it.first == key }
-                if (preset != null) {
-                    onUpdate {
-                        val (_, w, h) = preset
-                        it.copy(
-                            videoWidth = if (it.orientation == Orientation.LANDSCAPE) w else h,
-                            videoHeight = if (it.orientation == Orientation.LANDSCAPE) h else w
-                        )
-                    }
-                }
-            }
-        )
-        NumberRow("Độ rộng (px)", settings.videoWidth) { v ->
-            onUpdate { it.copy(videoWidth = v.coerceIn(160, 4096)) }
+        if (settings.streamMode == StreamMode.YOUTUBE) {
+            Text("YouTube", style = MaterialTheme.typography.titleSmall)
+            Text("Kết nối Google và nội dung buổi live nằm trong tab Cài đặt.", fontSize = 12.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        NumberRow("Độ cao (px)", settings.videoHeight) { v ->
-            onUpdate { it.copy(videoHeight = v.coerceIn(160, 4096)) }
-        }
-        Text(
-            "Tổng: ${settings.videoWidth} x ${settings.videoHeight} px. Nhập số bất kỳ để tự đặt độ phân giải.",
-            fontSize = 12.sp,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-        NumberRow("FPS", settings.fps) { v -> onUpdate { it.copy(fps = v.coerceIn(10, 60)) } }
-        NumberRow("Bitrate (kbps)", settings.bitrateKbps) { v ->
-            onUpdate { it.copy(bitrateKbps = v.coerceIn(300, 20000)) }
-        }
-        NumberRow("Keyframe (giây)", settings.keyframeSeconds) { v ->
-            onUpdate { it.copy(keyframeSeconds = v.coerceIn(1, 10)) }
-        }
-
-        Text("Âm thanh", style = MaterialTheme.typography.titleSmall)
-        ChipRow(
-            options = listOf(
-                AudioSource.INTERNAL to "Tiếng trong máy",
-                AudioSource.MIC to "Micro",
-                AudioSource.NONE to "Không có"
-            ),
-            selected = settings.audioSource,
-            onSelect = { src -> onUpdate { it.copy(audioSource = src) } }
-        )
-
-        SwitchRow("Auto bitrate", "Tự giảm/tăng bitrate theo mạng", settings.adaptiveBitrate) { v ->
-            onUpdate { it.copy(adaptiveBitrate = v) }
-        }
-        if (settings.adaptiveBitrate) {
-            NumberRow("Bitrate nhỏ nhất", settings.minBitrateKbps) { v ->
-                onUpdate { it.copy(minBitrateKbps = v.coerceIn(200, 20000)) }
-            }
-            NumberRow("Bitrate lớn nhất", settings.maxBitrateKbps) { v ->
-                onUpdate { it.copy(maxBitrateKbps = v.coerceIn(500, 40000)) }
-            }
-        }
-    }
-}
-
-// ------------------------------------------------------------ tab: youtube
-
-@Composable
-private fun YouTubeTab(
-    settings: Settings,
-    onUpdate: ((Settings) -> Settings) -> Unit,
-    onSignInYouTube: () -> Unit,
-    onPickClientSecret: () -> Unit
-) {
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
-    ) {
-        Text("Ứng dụng Google (OAuth)", style = MaterialTheme.typography.titleSmall)
-        Text(
-            "Tạo OAuth Client loại Desktop trong Google Cloud Console, bật YouTube Data API v3, " +
-                "tải file client_secret.json rồi chọn file đó ở đây.",
-            fontSize = 12.sp,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-        Button(onClick = onPickClientSecret, modifier = Modifier.fillMaxWidth()) {
-            Text("Chọn file client_secret.json")
-        }
-        Text(
-            if (settings.ytClientId.isBlank()) "Chưa có Client ID"
-            else "Đã có Client ID: ${settings.ytClientId.take(24)}…",
-            fontSize = 12.sp,
-            color = if (settings.ytClientId.isBlank()) Color(0xFFFFB300) else Color(0xFF4CDE7A)
-        )
-
-        TextFieldRow("Client ID", settings.ytClientId, { v -> onUpdate { it.copy(ytClientId = v.trim()) } })
-        TextFieldRow("Client Secret", settings.ytClientSecret, { v ->
-            onUpdate { it.copy(ytClientSecret = v.trim()) }
-        }, password = true)
-
-        Button(onClick = onSignInYouTube, modifier = Modifier.fillMaxWidth()) {
-            Text(if (settings.ytRefreshToken.isBlank()) "KẾT NỐI GOOGLE" else "KẾT NỐI LẠI GOOGLE")
-        }
-        Text(
-            if (settings.ytRefreshToken.isBlank()) "Chưa kết nối" else "Đã kết nối",
-            fontSize = 12.sp,
-            color = if (settings.ytRefreshToken.isBlank()) Color(0xFFFFB300) else Color(0xFF4CDE7A)
-        )
-
-        Text("Nội dung buổi live", style = MaterialTheme.typography.titleSmall)
-        TextFieldRow("Tiêu đề", settings.ytTitle, { v -> onUpdate { it.copy(ytTitle = v) } })
-        TextFieldRow("Mô tả", settings.ytDescription, { v -> onUpdate { it.copy(ytDescription = v) } })
-        TextFieldRow("Tên stream key", settings.ytStreamName, { v ->
-            onUpdate { it.copy(ytStreamName = v.trim()) }
-        }, "NekoRecord tìm stream theo tên này")
-
-        ChipRow(
-            options = listOf("public" to "Công khai", "unlisted" to "Không công khai", "private" to "Riêng tư"),
-            selected = settings.ytPrivacy,
-            onSelect = { v -> onUpdate { it.copy(ytPrivacy = v) } }
-        )
-        ChipRow(
-            options = listOf("720p" to "720p", "1080p" to "1080p", "480p" to "480p", "240p" to "240p"),
-            selected = settings.ytResolution,
-            onSelect = { v -> onUpdate { it.copy(ytResolution = v) } }
-        )
-        ChipRow(
-            options = listOf("30fps" to "30 fps", "60fps" to "60 fps"),
-            selected = settings.ytFrameRate,
-            onSelect = { v -> onUpdate { it.copy(ytFrameRate = v) } }
-        )
-        SwitchRow("Auto-start", "YouTube tự phát khi có dữ liệu", settings.ytAutoStart) { v ->
-            onUpdate { it.copy(ytAutoStart = v) }
-        }
-        SwitchRow("Auto-stop", "YouTube tự kết thúc khi hết dữ liệu", settings.ytAutoStop) { v ->
-            onUpdate { it.copy(ytAutoStop = v) }
-        }
-    }
-}
-
-// ---------------------------------------------------------------- tab: end
 
 @Composable
 private fun EndTab(settings: Settings, onUpdate: ((Settings) -> Settings) -> Unit) {
@@ -870,4 +689,299 @@ private fun <T> ChipRow(
             )
         }
     }
+}
+
+// ------------------------------------------------------------- tab: settings
+
+@Composable
+private fun SettingsTab(
+    settings: Settings,
+    onUpdate: ((Settings) -> Settings) -> Unit,
+    onSignInYouTube: () -> Unit,
+    onPickClientSecret: () -> Unit,
+    onPickRecordingLocation: () -> Unit
+) {
+    var showTutorial by remember { mutableStateOf(false) }
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Text("Cài đặt", style = MaterialTheme.typography.titleLarge)
+
+        OutlinedButton(onClick = { showTutorial = true }, modifier = Modifier.fillMaxWidth()) {
+            Text("Hướng dẫn sử dụng (Tutorial)")
+        }
+
+        Card(
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
+            shape = MaterialTheme.shapes.large
+        ) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Chất lượng quay video (lưu máy)", style = MaterialTheme.typography.titleSmall)
+                QualitySettingsEditor(
+                    quality = settings.recordQuality,
+                    onChange = { q -> onUpdate { it.copy(recordQuality = q) } },
+                    showKeyframe = false,
+                    showAdaptive = false
+                )
+                Text("Vị trí lưu video", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(
+                    if (settings.recordingLocationUri.isBlank()) "Mặc định: Movies/NekoRecord"
+                    else settings.recordingLocationUri,
+                    fontSize = 12.sp
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(onClick = onPickRecordingLocation, modifier = Modifier.weight(1f)) {
+                        Text("Chọn thư mục")
+                    }
+                    if (settings.recordingLocationUri.isNotBlank()) {
+                        OutlinedButton(
+                            onClick = { onUpdate { it.copy(recordingLocationUri = "") } },
+                            modifier = Modifier.weight(1f)
+                        ) { Text("Dùng mặc định") }
+                    }
+                }
+            }
+        }
+
+        Card(
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
+            shape = MaterialTheme.shapes.large
+        ) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Cài đặt livestream", style = MaterialTheme.typography.titleSmall)
+                QualitySettingsEditor(
+                    quality = settings.streamQuality,
+                    onChange = { q -> onUpdate { it.copy(streamQuality = q) } },
+                    showKeyframe = true,
+                    showAdaptive = true
+                )
+            }
+        }
+
+        Card(
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
+            shape = MaterialTheme.shapes.large
+        ) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("YouTube (nâng cao)", style = MaterialTheme.typography.titleSmall)
+                Text(
+                    "Tạo OAuth Client loại Desktop trong Google Cloud Console, bật YouTube Data API v3, " +
+                        "tải file client_secret.json rồi chọn file đó ở đây.",
+                    fontSize = 12.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Button(onClick = onPickClientSecret, modifier = Modifier.fillMaxWidth()) {
+                    Text("Chọn file client_secret.json")
+                }
+                Text(
+                    if (settings.ytClientId.isBlank()) "Chưa có Client ID"
+                    else "Đã có Client ID: ${settings.ytClientId.take(24)}…",
+                    fontSize = 12.sp,
+                    color = if (settings.ytClientId.isBlank()) Color(0xFFFFB300) else Color(0xFF4CDE7A)
+                )
+                TextFieldRow("Client ID", settings.ytClientId, { v -> onUpdate { it.copy(ytClientId = v.trim()) } })
+                TextFieldRow("Client Secret", settings.ytClientSecret, { v ->
+                    onUpdate { it.copy(ytClientSecret = v.trim()) }
+                }, password = true)
+                Button(onClick = onSignInYouTube, modifier = Modifier.fillMaxWidth()) {
+                    Text(if (settings.ytRefreshToken.isBlank()) "Kết nối Google" else "Kết nối lại Google")
+                }
+                Text(
+                    if (settings.ytRefreshToken.isBlank()) "Chưa kết nối" else "Đã kết nối",
+                    fontSize = 12.sp,
+                    color = if (settings.ytRefreshToken.isBlank()) Color(0xFFFFB300) else Color(0xFF4CDE7A)
+                )
+                TextFieldRow("Tiêu đề", settings.ytTitle, { v -> onUpdate { it.copy(ytTitle = v) } })
+                TextFieldRow("Mô tả", settings.ytDescription, { v -> onUpdate { it.copy(ytDescription = v) } })
+                TextFieldRow("Tên stream key", settings.ytStreamName, { v ->
+                    onUpdate { it.copy(ytStreamName = v.trim()) }
+                }, "NekoRecord tìm stream theo tên này")
+                ChipRow(
+                    options = listOf("public" to "Công khai", "unlisted" to "Không công khai", "private" to "Riêng tư"),
+                    selected = settings.ytPrivacy,
+                    onSelect = { v -> onUpdate { it.copy(ytPrivacy = v) } }
+                )
+                ChipRow(
+                    options = listOf("720p" to "720p", "1080p" to "1080p", "480p" to "480p", "240p" to "240p"),
+                    selected = settings.ytResolution,
+                    onSelect = { v -> onUpdate { it.copy(ytResolution = v) } }
+                )
+                ChipRow(
+                    options = listOf("30fps" to "30 fps", "60fps" to "60 fps"),
+                    selected = settings.ytFrameRate,
+                    onSelect = { v -> onUpdate { it.copy(ytFrameRate = v) } }
+                )
+                SwitchRow("Auto-start", "YouTube tự phát khi có dữ liệu", settings.ytAutoStart) { v ->
+                    onUpdate { it.copy(ytAutoStart = v) }
+                }
+                SwitchRow("Auto-stop", "YouTube tự kết thúc khi hết dữ liệu", settings.ytAutoStop) { v ->
+                    onUpdate { it.copy(ytAutoStop = v) }
+                }
+            }
+        }
+
+        Card(
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
+            shape = MaterialTheme.shapes.large
+        ) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Bóng nổi (floating ball)", style = MaterialTheme.typography.titleSmall)
+                SwitchRow("Bật bóng nổi", "Hiện một nút nhỏ trên màn hình để mở nhanh app", settings.floatingBallEnabled) { v ->
+                    onUpdate { it.copy(floatingBallEnabled = v) }
+                }
+            }
+        }
+    }
+
+    if (showTutorial) {
+        TutorialDialog(onDismiss = { showTutorial = false })
+    }
+}
+
+@Composable
+private fun QualitySettingsEditor(
+    quality: QualitySettings,
+    onChange: (QualitySettings) -> Unit,
+    showKeyframe: Boolean,
+    showAdaptive: Boolean
+) {
+    Text("Chế độ quay", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    ChipRow(
+        options = listOf(
+            Orientation.PORTRAIT to "Quay dọc",
+            Orientation.LANDSCAPE to "Quay ngang"
+        ),
+        selected = quality.orientation,
+        onSelect = { o ->
+            onChange(
+                if (quality.orientation == o) quality
+                else quality.copy(
+                    orientation = o,
+                    videoWidth = quality.videoHeight,
+                    videoHeight = quality.videoWidth
+                )
+            )
+        }
+    )
+    Text("Độ phân giải có sẵn", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    val presets = listOf(
+        Triple("360p", 640, 360),
+        Triple("480p", 854, 480),
+        Triple("720p", 1280, 720),
+        Triple("1080p", 1920, 1080),
+        Triple("1440p", 2560, 1440)
+    )
+    val landscape = quality.orientation == Orientation.LANDSCAPE
+    val currentPreset = presets.firstOrNull { (_, w, h) ->
+        val targetW = if (landscape) w else h
+        val targetH = if (landscape) h else w
+        quality.videoWidth == targetW && quality.videoHeight == targetH
+    }?.first ?: "custom"
+    ChipRow(
+        options = presets.map { it.first to it.first } + ("custom" to "Tự nhập"),
+        selected = currentPreset,
+        onSelect = { key ->
+            val preset = presets.firstOrNull { it.first == key }
+            if (preset != null) {
+                val (_, w, h) = preset
+                onChange(
+                    quality.copy(
+                        videoWidth = if (quality.orientation == Orientation.LANDSCAPE) w else h,
+                        videoHeight = if (quality.orientation == Orientation.LANDSCAPE) h else w
+                    )
+                )
+            }
+        }
+    )
+    val context = LocalContext.current
+    OutlinedButton(onClick = {
+        val dm = context.resources.displayMetrics
+        val w = dm.widthPixels.coerceAtLeast(1)
+        val h = dm.heightPixels.coerceAtLeast(1)
+        val shortSide = 1080
+        val longSide = (shortSide * maxOf(w, h) / minOf(w, h)).coerceIn(160, 4096)
+        val portrait = h >= w
+        onChange(
+            quality.copy(
+                orientation = if (portrait) Orientation.PORTRAIT else Orientation.LANDSCAPE,
+                videoWidth = if (portrait) shortSide else longSide,
+                videoHeight = if (portrait) longSide else shortSide
+            )
+        )
+    }, modifier = Modifier.fillMaxWidth()) {
+        Text("Dùng tỉ lệ máy (tự fetch)")
+    }
+    NumberRow("Độ rộng (px)", quality.videoWidth) { v ->
+        onChange(quality.copy(videoWidth = v.coerceIn(160, 4096)))
+    }
+    NumberRow("Độ cao (px)", quality.videoHeight) { v ->
+        onChange(quality.copy(videoHeight = v.coerceIn(160, 4096)))
+    }
+    Text(
+        "Tổng: ${quality.videoWidth} x ${quality.videoHeight} px.",
+        fontSize = 12.sp,
+        color = MaterialTheme.colorScheme.onSurfaceVariant
+    )
+    NumberRow("FPS", quality.fps) { v -> onChange(quality.copy(fps = v.coerceIn(10, 60))) }
+    NumberRow("Bitrate (kbps)", quality.bitrateKbps) { v ->
+        onChange(quality.copy(bitrateKbps = v.coerceIn(300, 20000)))
+    }
+    if (showKeyframe) {
+        NumberRow("Keyframe (giây)", quality.keyframeSeconds) { v ->
+            onChange(quality.copy(keyframeSeconds = v.coerceIn(1, 10)))
+        }
+    }
+    Text("Âm thanh", style = MaterialTheme.typography.titleSmall)
+    ChipRow(
+        options = listOf(
+            AudioSource.SYSTEM_AND_MIC to "Hệ thống + Micro",
+            AudioSource.INTERNAL to "Hệ thống",
+            AudioSource.MIC to "Micro",
+            AudioSource.NONE to "Không có"
+        ),
+        selected = quality.audioSource,
+        onSelect = { src -> onChange(quality.copy(audioSource = src)) }
+    )
+    if (showAdaptive) {
+        SwitchRow("Auto bitrate", "Tự giảm/tăng bitrate theo mạng", quality.adaptiveBitrate) { v ->
+            onChange(quality.copy(adaptiveBitrate = v))
+        }
+        if (quality.adaptiveBitrate) {
+            NumberRow("Bitrate nhỏ nhất", quality.minBitrateKbps) { v ->
+                onChange(quality.copy(minBitrateKbps = v.coerceIn(200, 20000)))
+            }
+            NumberRow("Bitrate lớn nhất", quality.maxBitrateKbps) { v ->
+                onChange(quality.copy(maxBitrateKbps = v.coerceIn(500, 40000)))
+            }
+        }
+    }
+}
+
+@Composable
+private fun TutorialDialog(onDismiss: () -> Unit) {
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Hướng dẫn sử dụng NekoRecord") },
+        text = {
+            Column(modifier = Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("1. Theo dõi: nhập tài khoản TikTok, chu kỳ kiểm tra, quyền cần thiết.")
+                Text("2. Phát: chọn cách phát (quay màn hình, RTMP riêng, YouTube).")
+                Text("3. Kết thúc: cách biết live đã hết và restart máy.")
+                Text("4. Log: xem log hoạt động.")
+                Text("5. Cài đặt: chất lượng quay video, chất lượng livestream, YouTube nâng cao, vị trí lưu video, bóng nổi.")
+                Text("Bắt đầu theo dõi: cấp quyền quay màn hình, app sẽ tự mở TikTok khi live.")
+                Text("Khi live kết thúc, video được copy vào thư mục đã chọn (mặc định Movies/NekoRecord).")
+            }
+        },
+        confirmButton = {
+            Button(onClick = onDismiss) { Text("Đã hiểu") }
+        },
+        dismissButton = {
+            OutlinedButton(onClick = onDismiss) { Text("Bỏ qua") }
+        }
+    )
 }

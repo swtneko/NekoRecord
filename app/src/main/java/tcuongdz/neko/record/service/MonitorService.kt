@@ -307,9 +307,9 @@ class MonitorService : Service() {
 
         if (sendEndpoint != null) {
             adaptive = AdaptiveBitrate(
-                minKbps = s.minBitrateKbps.coerceAtLeast(200),
-                maxKbps = s.maxBitrateKbps.coerceAtLeast(s.bitrateKbps),
-                targetKbps = s.bitrateKbps,
+                minKbps = s.activeQuality.minBitrateKbps.coerceAtLeast(200),
+                maxKbps = s.activeQuality.maxBitrateKbps.coerceAtLeast(s.activeQuality.bitrateKbps),
+                targetKbps = s.activeQuality.bitrateKbps,
                 onApply = { kbps -> engine?.setBitrate(kbps) },
                 onLog = ::log
             )

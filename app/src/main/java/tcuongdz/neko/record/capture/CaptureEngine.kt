@@ -93,13 +93,14 @@ class CaptureEngine(
                 return@onMainThread null
             }
 
-            val portrait = settings.orientation == Orientation.PORTRAIT
-            val longSide = maxOf(settings.videoWidth, settings.videoHeight)
-            val shortSide = minOf(settings.videoWidth, settings.videoHeight)
+            val q = settings.activeQuality
+            val portrait = q.orientation == Orientation.PORTRAIT
+            val longSide = maxOf(q.videoWidth, q.videoHeight)
+            val shortSide = minOf(q.videoWidth, q.videoHeight)
             // RootEncoder takes the base size and swaps it when rotation is 90.
             // rotation = 90 gives a portrait frame, rotation = 0 a landscape frame.
             val rotation = if (portrait) 90 else 0
-            val bitrate = settings.bitrateKbps * 1000
+            val bitrate = q.bitrateKbps * 1000
             val dpi = context.resources.displayMetrics.densityDpi
 
             val rtmp = RtmpDisplay(context, true, connectChecker)
@@ -112,25 +113,30 @@ class CaptureEngine(
                 val videoOk = rtmp.prepareVideo(
                     longSide,
                     shortSide,
-                    settings.fps,
+                    q.fps,
                     bitrate,
                     rotation,
                     dpi,
                     MediaCodecInfo.CodecProfileLevel.AVCProfileHigh,
                     MediaCodecInfo.CodecProfileLevel.AVCLevel41,
-                    settings.keyframeSeconds.coerceAtLeast(1)
+                    q.keyframeSeconds.coerceAtLeast(1)
                 )
                 if (!videoOk) {
-                    onLog("Video encoder refused ${settings.videoWidth}x${settings.videoHeight}@${settings.fps}")
+                    onLog("Video encoder refused ${q.videoWidth}x${q.videoHeight}@${q.fps}")
                     return@onMainThread null
                 }
 
-                val audioOk = when (settings.audioSource) {
+                val audioOk = when (q.audioSource) {
                     AudioSource.NONE -> false
                     AudioSource.MIC -> rtmp.prepareAudio(128 * 1024, 44100, true, false, false)
                     AudioSource.INTERNAL -> runCatching { rtmp.prepareInternalAudio(128 * 1024, 44100, true) }
                         .getOrElse {
                             onLog("Internal audio not available, using the microphone")
+                            rtmp.prepareAudio(128 * 1024, 44100, true, false, false)
+                        }
+                    AudioSource.SYSTEM_AND_MIC -> runCatching { rtmp.prepareInternalAudio(128 * 1024, 44100, true) }
+                        .getOrElse {
+                            onLog("System audio not available, using the microphone")
                             rtmp.prepareAudio(128 * 1024, 44100, true, false, false)
                         }
                 }

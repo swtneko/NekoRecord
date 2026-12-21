@@ -38,7 +38,8 @@ enum class RebootMethod {
 enum class AudioSource {
     NONE,
     MIC,
-    INTERNAL
+    INTERNAL,
+    SYSTEM_AND_MIC
 }
 
 /** Picture orientation of the recording and the stream. */
@@ -50,6 +51,20 @@ enum class Orientation {
     /** Horizontal video (16:9). */
     LANDSCAPE
 }
+
+@Serializable
+data class QualitySettings(
+    val orientation: Orientation = Orientation.PORTRAIT,
+    val videoWidth: Int = 1080,
+    val videoHeight: Int = 1920,
+    val fps: Int = 30,
+    val bitrateKbps: Int = 2500,
+    val keyframeSeconds: Int = 2,
+    val audioSource: AudioSource = AudioSource.INTERNAL,
+    val adaptiveBitrate: Boolean = true,
+    val minBitrateKbps: Int = 600,
+    val maxBitrateKbps: Int = 6000
+)
 
 @Serializable
 data class Settings(
@@ -67,19 +82,12 @@ data class Settings(
     val rtmpUrl: String = "",
     val rtmpKey: String = "",
 
-    // encoder (shared by RTMP and YouTube)
-    val orientation: Orientation = Orientation.PORTRAIT,
-    val videoWidth: Int = 720,
-    val videoHeight: Int = 1280,
-    val fps: Int = 30,
-    val bitrateKbps: Int = 2500,
-    val keyframeSeconds: Int = 2,
-    val audioSource: AudioSource = AudioSource.INTERNAL,
-
-    // adaptive bitrate
-    val adaptiveBitrate: Boolean = true,
-    val minBitrateKbps: Int = 600,
-    val maxBitrateKbps: Int = 6000,
+    // quality settings (separate for recording and livestream)
+    val recordQuality: QualitySettings = QualitySettings(),
+    val streamQuality: QualitySettings = QualitySettings(
+        videoWidth = 1280,
+        videoHeight = 720
+    ),
 
     // ---- YouTube ----
     val ytClientId: String = "",
@@ -103,7 +111,10 @@ data class Settings(
     // ---- after the end ----
     val rebootAfterEnd: Boolean = false,
     val rebootMethod: RebootMethod = RebootMethod.NONE,
-    val rebootDelaySeconds: Int = 10
+    val rebootDelaySeconds: Int = 10,
+
+    // ---- floating ball ----
+    val floatingBallEnabled: Boolean = false
 ) {
     val markers: List<String>
         get() = endMarkers.split("\n").map { it.trim() }.filter { it.isNotEmpty() }
@@ -119,4 +130,7 @@ data class Settings(
             if (base.isEmpty()) return ""
             return if (key.isEmpty()) base else "$base/$key"
         }
+
+    val activeQuality: QualitySettings
+        get() = if (streamMode == StreamMode.SCREEN_RECORD) recordQuality else streamQuality
 }
