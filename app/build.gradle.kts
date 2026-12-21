@@ -9,6 +9,23 @@ plugins {
 // build on main is newer than the last one (needed for in-app updates).
 val buildNumber = (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toIntOrNull() ?: 1
 
+// The OAuth client secret must not be committed. CI sends it as the
+// GOOGLE_CLIENT_SECRET secret; a local build can put google.client.secret in
+// local.properties (gitignored).
+val googleClientSecret: String = run {
+    val fromEnv = System.getenv("GOOGLE_CLIENT_SECRET")
+    if (!fromEnv.isNullOrBlank()) fromEnv.trim()
+    else {
+        val file = rootProject.file("local.properties")
+        if (file.exists()) {
+            java.util.Properties().apply { file.inputStream().use { load(it) } }
+                .getProperty("google.client.secret")
+                .orEmpty()
+                .trim()
+        } else ""
+    }
+}
+
 android {
     namespace = "tcuongdz.neko.record"
     compileSdk = 35
@@ -19,6 +36,7 @@ android {
         targetSdk = 34
         versionCode = buildNumber
         versionName = "1.$buildNumber"
+        buildConfigField("String", "GOOGLE_CLIENT_SECRET", "\"$googleClientSecret\"")
         vectorDrawables { useSupportLibrary = true }
     }
 

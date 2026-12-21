@@ -12,6 +12,9 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
+    env:
+      # Embedded into the APK as BuildConfig.GOOGLE_CLIENT_SECRET. Never committed.
+      GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
     steps:
       - uses: actions/checkout@v4
 
@@ -71,7 +74,8 @@ jobs:
 
             Tu dong build tu commit `${{ github.sha }}`.
 
-            - Dang nhap Google bang loopback localhost, ho tro file client_secret.json.
+            - Dang nhap Google bang loopback localhost, ho tro file token co refresh_token.
+            - Bong noi kieu LiveNow: Live Now, Settings, Start.
             - Cai dat cap nhat trong app: tu kiem tra ban moi, khong tu tai, giu file APK da tai, xoa sau khi cai.
             - Cac o nhap thong so cho phep nhap tu do.
             - Quyen truy cap tat ca file de luu video thang vao Movies/NekoRecord.

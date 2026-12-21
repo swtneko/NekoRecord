@@ -43,13 +43,7 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-            <!-- Google OAuth redirect -->
-            <intent-filter>
-                <action android:name="android.intent.action.VIEW" />
-                <category android:name="android.intent.category.DEFAULT" />
-                <category android:name="android.intent.category.BROWSABLE" />
-                <data android:scheme="tcuongdz.neko.record" android:host="oauth2redirect" />
-            </intent-filter>
+            <!-- Google OAuth now uses a localhost loopback redirect. -->
         </activity>
 
         <activity

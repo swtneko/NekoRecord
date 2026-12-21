@@ -19,6 +19,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -27,9 +29,9 @@ import androidx.lifecycle.lifecycleScope
 import tcuongdz.neko.record.data.AudioSource
 import tcuongdz.neko.record.data.Settings
 import tcuongdz.neko.record.data.SettingsRepository
-import tcuongdz.neko.record.oauth.GoogleClientSecret
 import tcuongdz.neko.record.oauth.GoogleOAuth
-import tcuongdz.neko.record.oauth.OAuthRedirect
+import tcuongdz.neko.record.oauth.GoogleTokenFile
+import tcuongdz.neko.record.oauth.LoopbackServer
 import tcuongdz.neko.record.service.FloatingBallService
 import tcuongdz.neko.record.service.MonitorBus
 import tcuongdz.neko.record.service.MonitorService
@@ -87,6 +89,10 @@ class MainActivity : ComponentActivity() {
 
     private var pendingStart = false
 
+    // Tab and start action requested by the floating ball menu.
+    private var requestedTab by mutableStateOf<Int?>(null)
+    private var autoStartRequest by mutableStateOf(false)
+
     private val mediaPermissionLauncher =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
 
@@ -104,7 +110,7 @@ class MainActivity : ComponentActivity() {
             MonitorBus.log("Recording location set: $uri")
         }
 
-    private val clientSecretPicker =
+    private val tokenFilePicker =
         registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
             if (uri == null) return@registerForActivityResult
             lifecycleScope.launch {
@@ -113,14 +119,25 @@ class MainActivity : ComponentActivity() {
                         contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
                     }.getOrNull()
                 }
-                val pair = text?.let { GoogleClientSecret.parse(it) }
-                if (pair == null) {
-                    toast("File không đúng. Hãy chọn file client_secret.json tải từ Google Cloud.")
+                val parsed = text?.let { GoogleTokenFile.parse(it) }
+                if (parsed == null) {
+                    toast("File không đúng. Cần file token.json có refresh_token.")
                     return@launch
                 }
-                repo.update { it.copy(ytClientId = pair.first, ytClientSecret = pair.second) }
-                toast("Đã đọc Client ID và Client Secret từ file")
-                MonitorBus.log("Google client_secret.json loaded")
+                repo.update {
+                    it.copy(
+                        ytRefreshToken = parsed.refreshToken ?: it.ytRefreshToken,
+                        ytClientId = parsed.clientId ?: "",
+                        ytClientSecret = parsed.clientSecret ?: ""
+                    )
+                }
+                toast(
+                    if (parsed.refreshToken != null) "Đã nhập token YouTube"
+                    else "Đã lưu Client ID/Secret. File này chưa có refresh_token."
+                )
+                MonitorBus.log(
+                    "YouTube token file loaded (refresh=${parsed.refreshToken != null})"
+                )
             }
         }
 
@@ -138,7 +155,7 @@ class MainActivity : ComponentActivity() {
         AppUpdater.cleanupIfInstalled(this)
         runCatching { Shizuku.addRequestPermissionResultListener(shizukuListener) }
         enableEdgeToEdge()
-        OAuthRedirect.deliver(intent)
+        readRequest(intent)
 
         val mediaPerm = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             Manifest.permission.READ_MEDIA_VIDEO
@@ -168,14 +185,18 @@ class MainActivity : ComponentActivity() {
                         onStart = { requestStart() },
                         onStop = { stopMonitor() },
                         onSignInYouTube = { signInYouTube() },
-                        onPickClientSecret = { pickClientSecret() },
+                        onPickTokenFile = { pickTokenFile() },
                         onPickRecordingLocation = { pickRecordingLocation() },
                         onOverlayPermission = { openOverlaySettings() },
                         onBatteryPermission = { openBatterySettings() },
                         onShizukuPermission = { requestShizuku() },
                         onGrantCapture = { askCaptureOnly() },
                         onTestCapture = { askCaptureTest() },
-                        onNotificationSettings = { openNotificationSettings() }
+                        onNotificationSettings = { openNotificationSettings() },
+                        requestedTab = requestedTab,
+                        onTabRequestHandled = { requestedTab = null },
+                        autoStart = autoStartRequest,
+                        onAutoStartHandled = { autoStartRequest = false }
                     )
                 }
             }
@@ -185,7 +206,18 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        OAuthRedirect.deliver(intent)
+        readRequest(intent)
+    }
+
+    /** Reads the tab and start flags sent by the floating ball. */
+    private fun readRequest(intent: Intent?) {
+        if (intent == null) return
+        val tab = intent.getIntExtra(EXTRA_TAB, -1)
+        if (tab in 0..4) requestedTab = tab
+        if (intent.getBooleanExtra(EXTRA_AUTO_START, false)) {
+            requestedTab = 0
+            autoStartRequest = true
+        }
     }
 
     override fun onResume() {
@@ -285,8 +317,8 @@ class MainActivity : ComponentActivity() {
 
     // ---------------------------------------------------------------- Google
 
-    private fun pickClientSecret() {
-        runCatching { clientSecretPicker.launch(arrayOf("*/*")) }
+    private fun pickTokenFile() {
+        runCatching { tokenFilePicker.launch(arrayOf("*/*")) }
             .onFailure { toast("Không mở được bộ chọn file") }
     }
 
@@ -298,27 +330,35 @@ class MainActivity : ComponentActivity() {
     private fun signInYouTube() {
         val s = repo.current
         val clientId = s.ytClientId.ifBlank { GoogleOAuth.DEFAULT_CLIENT_ID }
+        val clientSecret = s.ytClientSecret.ifBlank { GoogleOAuth.DEFAULT_CLIENT_SECRET }
         val verifier = GoogleOAuth.newVerifier()
         val state = GoogleOAuth.newState()
-        repo.putString(SettingsRepository.OAUTH_VERIFIER, verifier)
-        repo.putString(SettingsRepository.OAUTH_STATE, state)
 
-        val redirectUri = OAuthRedirect.REDIRECT_URI
         lifecycleScope.launch {
-            val deferred = OAuthRedirect.start()
+            // Desktop OAuth client: the browser comes back to a local server.
+            val server = withContext(Dispatchers.IO) {
+                runCatching { LoopbackServer() }.getOrNull()
+            }
+            if (server == null) {
+                toast("Không mở được cổng localhost để nhận đăng nhập")
+                return@launch
+            }
             try {
+                val redirectUri = server.redirectUri
                 val url = GoogleOAuth.authUrl(clientId, redirectUri, verifier, state)
                 val opened = runCatching {
                     startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
                 }.isSuccess
                 if (!opened) {
                     toast("Không mở được trình duyệt")
-                    OAuthRedirect.cancel()
                     return@launch
                 }
+                toast("Đăng nhập trong trình duyệt, app tự nhận kết quả")
 
                 MonitorBus.log("Đang chờ Google trả về mã trên $redirectUri")
-                val params = OAuthRedirect.await(300_000)
+                val params = withContext(Dispatchers.IO) {
+                    runCatching { server.awaitParams(300_000) }.getOrNull()
+                }
                 if (params == null) {
                     toast("Hết thời gian chờ đăng nhập Google")
                     return@launch
@@ -341,7 +381,7 @@ class MainActivity : ComponentActivity() {
 
                 MonitorBus.log("Đang đổi token từ Google")
                 val tokens = GoogleOAuth.exchangeCode(
-                    http, clientId, s.ytClientSecret, redirectUri, code, verifier
+                    http, clientId, clientSecret, redirectUri, code, verifier
                 )
                 MonitorBus.log("Token: refresh=${tokens.refreshToken != null} err=${tokens.error}")
                 val refresh = tokens.refreshToken
@@ -357,7 +397,7 @@ class MainActivity : ComponentActivity() {
                 toast("Đăng nhập lỗi: ${e.message}")
                 MonitorBus.log("YouTube sign-in error: ${e.message}")
             } finally {
-                OAuthRedirect.cancel()
+                server.close()
             }
         }
     }
@@ -410,5 +450,13 @@ class MainActivity : ComponentActivity() {
 
     private fun toast(text: String) {
         Toast.makeText(this, text, Toast.LENGTH_SHORT).show()
+    }
+
+    companion object {
+        /** Opens the app on one of the five tabs (0..4). */
+        const val EXTRA_TAB = "extra_tab"
+
+        /** Starts the TikTok monitor right after the activity resumes. */
+        const val EXTRA_AUTO_START = "extra_auto_start"
     }
 }

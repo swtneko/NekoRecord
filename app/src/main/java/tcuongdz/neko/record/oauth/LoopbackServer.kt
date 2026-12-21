@@ -94,6 +94,41 @@ class LoopbackServer : AutoCloseable {
     }
 }
 
+/** Reads a refresh_token (and optional client info) from a token/json file. */
+object GoogleTokenFile {
+
+    data class Parsed(
+        val refreshToken: String?,
+        val clientId: String?,
+        val clientSecret: String?
+    )
+
+    fun parse(text: String): Parsed? {
+        val trimmed = text.trim()
+        if (trimmed.isEmpty()) return null
+        if (!trimmed.startsWith("{")) {
+            // A file that only contains the raw refresh token (usually starts with 1//).
+            val single = trimmed.lines().firstOrNull { it.isNotBlank() }?.trim().orEmpty()
+            return if (single.isNotEmpty() && !single.contains(' ')) Parsed(single, null, null) else null
+        }
+        val root = runCatching { org.json.JSONObject(trimmed) }.getOrNull() ?: return null
+        val obj = root.optJSONObject("installed")
+            ?: root.optJSONObject("web")
+            ?: root.optJSONObject("token")
+            ?: root
+        fun pick(key: String): String? {
+            val a = obj.optString(key).takeIf { it.isNotBlank() && it != "null" }
+            if (a != null) return a
+            return root.optString(key).takeIf { it.isNotBlank() && it != "null" }
+        }
+        val refresh = pick("refresh_token")
+        val clientId = pick("client_id")
+        val clientSecret = pick("client_secret")
+        if (refresh == null && clientId == null && clientSecret == null) return null
+        return Parsed(refresh, clientId, clientSecret)
+    }
+}
+
 /** Reads client_id and client_secret from a client_secret.json file. */
 object GoogleClientSecret {
 

@@ -38,11 +38,12 @@ class YouTubeApi(
         }
         val s = settings()
         val clientId = s.ytClientId.ifBlank { GoogleOAuth.DEFAULT_CLIENT_ID }
+        val clientSecret = s.ytClientSecret.ifBlank { GoogleOAuth.DEFAULT_CLIENT_SECRET }
         if (clientId.isBlank() || s.ytRefreshToken.isBlank()) {
             log("YouTube: missing client id or sign-in")
             return null
         }
-        val t = GoogleOAuth.refresh(http, clientId, s.ytClientSecret, s.ytRefreshToken)
+        val t = GoogleOAuth.refresh(http, clientId, clientSecret, s.ytRefreshToken)
         if (t.accessToken == null) {
             log("YouTube: token refresh failed: ${t.error}")
             return null

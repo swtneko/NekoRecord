@@ -2,6 +2,7 @@ package tcuongdz.neko.record.oauth
 
 import android.util.Base64
 import kotlinx.coroutines.Dispatchers
+import tcuongdz.neko.record.BuildConfig
 import kotlinx.coroutines.withContext
 import okhttp3.FormBody
 import okhttp3.OkHttpClient
@@ -17,9 +18,13 @@ import java.security.SecureRandom
  */
 object GoogleOAuth {
 
-    // Embedded Android OAuth client id. End users do not need to create or load
-    // a client_secret.json file.
-    const val DEFAULT_CLIENT_ID = "543754595532-cp4ua1bkbu3itoh0smpfeo7inlm9c55u.apps.googleusercontent.com"
+    // Embedded Desktop OAuth client (loopback redirect http://localhost).
+    // End users do not need to create or load a client_secret.json file.
+    const val DEFAULT_CLIENT_ID = "543754595532-b2tce0t1afsji2oc4cllu03020eqods6.apps.googleusercontent.com"
+
+    // Filled from GOOGLE_CLIENT_SECRET (CI) or local.properties. It is never
+    // written in the source tree.
+    val DEFAULT_CLIENT_SECRET: String get() = BuildConfig.GOOGLE_CLIENT_SECRET
 
     const val SCOPE = "https://www.googleapis.com/auth/youtube"
 
