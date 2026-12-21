@@ -553,8 +553,11 @@ class MonitorService : Service() {
         if (wakeLock?.isHeld == true) return
         val pm = getSystemService(PowerManager::class.java)
         @Suppress("DEPRECATION")
+        // Keep the screen on too: on Android 14/15 a MediaProjection session is
+        // stopped when the screen locks, so a partial wake lock is not enough for
+        // long lives.
         val lock = pm.newWakeLock(
-            PowerManager.PARTIAL_WAKE_LOCK or PowerManager.ACQUIRE_CAUSES_WAKEUP,
+            PowerManager.FULL_WAKE_LOCK or PowerManager.ACQUIRE_CAUSES_WAKEUP,
             "NekoRecord::monitor"
         )
         lock.setReferenceCounted(false)
