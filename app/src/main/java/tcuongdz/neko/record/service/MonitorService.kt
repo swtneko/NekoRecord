@@ -383,15 +383,19 @@ class MonitorService : Service() {
         if (recorded != null && recorded.exists()) {
             // Give the encoder a moment to finish writing the MP4 container.
             delay(500)
-            val location = s.recordingLocationUri
-            if (location.isNotBlank()) {
-                runCatching { saveRecordingToLocation(recorded, Uri.parse(location)) }
-                    .onSuccess { log("Đã lưu video vào vị trí đã chọn") }
-                    .onFailure { log("Không lưu được vào vị trí đã chọn: ${it.message}") }
+            if (isSharedRecordingFile(recorded)) {
+                log("Video đã lưu tại /storage/emulated/0/Movies/NekoRecord")
             } else {
-                runCatching { saveRecordingToDefault(recorded) }
-                    .onSuccess { log("Đã lưu video vào /storage/emulated/0/Movies/NekoRecord") }
-                    .onFailure { log("Không lưu được vào thư mục mặc định: ${it.message}") }
+                val location = s.recordingLocationUri
+                if (location.isNotBlank()) {
+                    runCatching { saveRecordingToLocation(recorded, Uri.parse(location)) }
+                        .onSuccess { log("Đã lưu video vào vị trí đã chọn") }
+                        .onFailure { log("Không lưu được vào vị trí đã chọn: ${it.message}") }
+                } else {
+                    runCatching { saveRecordingToDefault(recorded) }
+                        .onSuccess { log("Đã lưu video vào /storage/emulated/0/Movies/NekoRecord") }
+                        .onFailure { log("Không lưu được vào thư mục mặc định: ${it.message}") }
+                }
             }
         }
 
@@ -581,16 +585,20 @@ class MonitorService : Service() {
         val recorded = recordedFile
         recordedFile = null
         if (recorded != null && recorded.exists()) {
-            runCatching {
-                val s = repo.current
-                if (s.recordingLocationUri.isNotBlank()) {
-                    saveRecordingToLocation(recorded, Uri.parse(s.recordingLocationUri))
-                    log("Đã lưu video vào vị trí đã chọn")
-                } else {
-                    saveRecordingToDefault(recorded)
-                    log("Đã lưu video vào /storage/emulated/0/Movies/NekoRecord")
-                }
-            }.onFailure { log("Không lưu được video: ${it.message}") }
+            if (isSharedRecordingFile(recorded)) {
+                log("Video đã lưu tại /storage/emulated/0/Movies/NekoRecord")
+            } else {
+                runCatching {
+                    val s = repo.current
+                    if (s.recordingLocationUri.isNotBlank()) {
+                        saveRecordingToLocation(recorded, Uri.parse(s.recordingLocationUri))
+                        log("Đã lưu video vào vị trí đã chọn")
+                    } else {
+                        saveRecordingToDefault(recorded)
+                        log("Đã lưu video vào /storage/emulated/0/Movies/NekoRecord")
+                    }
+                }.onFailure { log("Không lưu được video: ${it.message}") }
+            }
         }
         MonitorBus.setProjection(false)
         runCatching { if (wakeLock?.isHeld == true) wakeLock?.release() }
@@ -659,6 +667,13 @@ class MonitorService : Service() {
                 }.onFailure { log("Không khôi phục được ${file.name}: ${it.message}") }
             }
         }
+    }
+
+    private fun isSharedRecordingFile(file: File): Boolean {
+        return runCatching {
+            val publicDir = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MOVIES), "NekoRecord")
+            file.canonicalPath.startsWith(publicDir.canonicalPath)
+        }.getOrDefault(false)
     }
 
     private fun log(message: String) {

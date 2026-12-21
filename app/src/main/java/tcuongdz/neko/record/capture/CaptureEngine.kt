@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import android.media.MediaCodecInfo
+import android.os.Build
 import android.os.Environment
 import android.os.Handler
 import android.os.Looper
@@ -227,9 +228,20 @@ class CaptureEngine(
     }
 
     private fun newRecordFile(): File {
-        val dir = context.getExternalFilesDir(Environment.DIRECTORY_MOVIES) ?: context.filesDir
-        val out = File(dir, "NekoRecord")
-        if (!out.exists()) out.mkdirs()
-        return File(out, "live_${System.currentTimeMillis()}.mp4")
+        // On Android 11+ we can only write to the shared Movies folder when the
+        // user has granted "All files access" (MANAGE_EXTERNAL_STORAGE). With that
+        // permission the file is saved straight to /storage/emulated/0/Movies/NekoRecord
+        // and stays accessible after a crash. Otherwise fall back to the app-private
+        // folder and copy the file out when the live ends.
+        val canWriteShared = Build.VERSION.SDK_INT < Build.VERSION_CODES.R ||
+            Environment.isExternalStorageManager()
+        val dir = if (canWriteShared) {
+            File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MOVIES), "NekoRecord")
+        } else {
+            val base = context.getExternalFilesDir(Environment.DIRECTORY_MOVIES) ?: context.filesDir
+            File(base, "NekoRecord")
+        }
+        if (!dir.exists()) dir.mkdirs()
+        return File(dir, "live_${System.currentTimeMillis()}.mp4")
     }
 }

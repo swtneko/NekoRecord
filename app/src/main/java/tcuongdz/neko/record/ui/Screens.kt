@@ -69,7 +69,10 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import android.content.Context
+import android.content.Intent
+import android.net.Uri
 import android.os.Build
+import android.os.Environment
 import android.os.PowerManager
 import android.provider.Settings as SystemSettings
 import androidx.core.content.ContextCompat
@@ -175,7 +178,8 @@ private data class Permissions(
     val battery: Boolean,
     val notifications: Boolean,
     val shizuku: Boolean,
-    val captureReady: Boolean
+    val captureReady: Boolean,
+    val allFilesAccess: Boolean
 )
 
 private fun readPermissions(context: Context): Permissions {
@@ -189,12 +193,16 @@ private fun readPermissions(context: Context): Permissions {
     val shizukuGranted = runCatching {
         Shizuku.pingBinder() && Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED
     }.getOrDefault(false)
+    val allFilesAccess = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+        Environment.isExternalStorageManager()
+    } else true
     return Permissions(
         overlay = overlay,
         battery = battery,
         notifications = notifications,
         shizuku = shizukuGranted,
-        captureReady = MonitorBus.state.value.hasProjection
+        captureReady = MonitorBus.state.value.hasProjection,
+        allFilesAccess = allFilesAccess
     )
 }
 
@@ -283,6 +291,30 @@ private fun MonitorTab(
             OutlinedButton(onClick = onShizukuPermission, modifier = Modifier.fillMaxWidth()) {
                 Text("Cấp quyền Shizuku (để restart máy)")
             }
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && !permissions.allFilesAccess) {
+            val context = LocalContext.current
+            OutlinedButton(
+                onClick = {
+                    runCatching {
+                        context.startActivity(
+                            Intent(SystemSettings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION).apply {
+                                data = Uri.parse("package:${context.packageName}")
+                            }
+                        )
+                    }.onFailure {
+                        runCatching {
+                            context.startActivity(Intent(SystemSettings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION))
+                        }
+                    }
+                },
+                modifier = Modifier.fillMaxWidth()
+            ) { Text("Cấp quyền truy cập tất cả file (lưu video thẳng vào Movies)") }
+            Text(
+                "Bật 'Cho phép quản lý tất cả file' cho NekoRecord, rồi quay lại app.",
+                fontSize = 12.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
         }
 
         Text(
