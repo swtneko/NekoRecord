@@ -8,6 +8,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
+import android.graphics.BitmapFactory
 import android.graphics.PixelFormat
 import android.hardware.display.DisplayManager
 import android.hardware.display.VirtualDisplay
@@ -15,6 +16,7 @@ import android.media.ImageReader
 import android.media.projection.MediaProjection
 import android.media.projection.MediaProjectionManager
 import android.net.ConnectivityManager
+import android.net.Uri
 import android.os.Build
 import android.os.Handler
 import android.os.IBinder
@@ -23,6 +25,7 @@ import android.os.PowerManager
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
+import androidx.documentfile.provider.DocumentFile
 import androidx.core.content.IntentCompat
 import tcuongdz.neko.record.App
 import tcuongdz.neko.record.R
@@ -50,6 +53,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import okhttp3.OkHttpClient
+import java.io.File
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 
@@ -78,6 +82,7 @@ class MonitorService : Service() {
     private var consentResultCode = 0
     private var consentData: Intent? = null
     private var consentUsed = false
+    private var recordedFile: File? = null
 
     private var wakeLock: PowerManager.WakeLock? = null
 
@@ -296,6 +301,7 @@ class MonitorService : Service() {
         // One consent gives one capture session.
         consentUsed = true
         consentData = null
+        recordedFile = recordPath?.let { File(it) }
 
         if (recordPath != null) log("MP4 file: $recordPath")
 
@@ -360,6 +366,17 @@ class MonitorService : Service() {
         engine?.stop()
         engine = null
         streaming = false
+
+        val recorded = recordedFile
+        recordedFile = null
+        if (recorded != null && recorded.exists()) {
+            val location = s.recordingLocationUri
+            if (location.isNotBlank()) {
+                runCatching { saveRecordingToLocation(recorded, Uri.parse(location)) }
+                    .onSuccess { log("Đã lưu video vào vị trí đã chọn") }
+                    .onFailure { log("Không lưu được vào vị trí đã chọn: ${it.message}") }
+            }
+        }
 
         if (s.streamMode == StreamMode.YOUTUBE) {
             runCatching { ytSession.finish(s) }
@@ -473,8 +490,10 @@ class MonitorService : Service() {
             Intent(this, MonitorService::class.java).setAction(ACTION_STOP),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )
+        val logo = runCatching { BitmapFactory.decodeResource(resources, R.drawable.ic_launcher_logo) }.getOrNull()
         return NotificationCompat.Builder(this, App.CHANNEL_MONITOR)
             .setSmallIcon(R.drawable.ic_stat_guard)
+            .setLargeIcon(logo)
             .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
             .setContentTitle("NekoRecord")
             .setContentText(text)
@@ -539,6 +558,7 @@ class MonitorService : Service() {
         engine?.stop()
         engine = null
         streaming = false
+        recordedFile = null
         MonitorBus.setProjection(false)
         runCatching { if (wakeLock?.isHeld == true) wakeLock?.release() }
         wakeLock = null
@@ -550,6 +570,17 @@ class MonitorService : Service() {
         MonitorBus.setRunning(false)
         ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
         stopSelf()
+    }
+
+    private fun saveRecordingToLocation(file: File, treeUri: Uri) {
+        val tree = DocumentFile.fromTreeUri(this, treeUri)
+            ?: error("Không mở được thư mục")
+        val doc = tree.createFile("video/mp4", file.name)
+            ?: error("Không tạo được file trong thư mục")
+        contentResolver.openOutputStream(doc.uri)?.use { out ->
+            file.inputStream().use { it.copyTo(out) }
+        } ?: error("Không mở được luồng ghi")
+        file.delete()
     }
 
     private fun log(message: String) {

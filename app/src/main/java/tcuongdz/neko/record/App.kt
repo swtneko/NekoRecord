@@ -11,7 +11,7 @@ class App : Application() {
         val nm = getSystemService(NotificationManager::class.java)
         val channel = NotificationChannel(
             CHANNEL_MONITOR,
-            "Live monitor",
+            "NekoRecord",
             NotificationManager.IMPORTANCE_LOW
         ).apply {
             description = "Shows the monitor state"
@@ -26,7 +26,7 @@ class App : Application() {
     }
 
     companion object {
-        const val CHANNEL_MONITOR = "monitor"
+        const val CHANNEL_MONITOR = "nekorecord_monitor"
         const val CHANNEL_ALERT = "alert"
     }
 }

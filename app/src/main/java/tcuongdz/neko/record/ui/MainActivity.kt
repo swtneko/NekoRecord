@@ -88,6 +88,20 @@ class MainActivity : ComponentActivity() {
 
     private var pendingStart = false
 
+    private val recordingLocationPicker =
+        registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+            if (uri == null) return@registerForActivityResult
+            runCatching {
+                contentResolver.takePersistableUriPermission(
+                    uri,
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+                )
+            }
+            repo.update { it.copy(recordingLocationUri = uri.toString()) }
+            toast("Đã chọn thư mục lưu video")
+            MonitorBus.log("Recording location set: $uri")
+        }
+
     private val clientSecretPicker =
         registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
             if (uri == null) return@registerForActivityResult
@@ -136,6 +150,7 @@ class MainActivity : ComponentActivity() {
                         onStop = { stopMonitor() },
                         onSignInYouTube = { signInYouTube() },
                         onPickClientSecret = { pickClientSecret() },
+                        onPickRecordingLocation = { pickRecordingLocation() },
                         onOverlayPermission = { openOverlaySettings() },
                         onBatteryPermission = { openBatterySettings() },
                         onShizukuPermission = { requestShizuku() },
@@ -253,6 +268,11 @@ class MainActivity : ComponentActivity() {
     private fun pickClientSecret() {
         runCatching { clientSecretPicker.launch(arrayOf("*/*")) }
             .onFailure { toast("Không mở được bộ chọn file") }
+    }
+
+    private fun pickRecordingLocation() {
+        runCatching { recordingLocationPicker.launch(null) }
+            .onFailure { toast("Không mở được bộ chọn thư mục") }
     }
 
     private fun signInYouTube() {

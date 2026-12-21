@@ -15,5 +15,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "LiveGuard"
+rootProject.name = "NekoRecord"
 include(":app")

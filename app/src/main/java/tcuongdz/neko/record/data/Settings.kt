@@ -61,6 +61,7 @@ data class Settings(
     // ---- output ----
     val streamMode: StreamMode = StreamMode.SCREEN_RECORD,
     val saveRecording: Boolean = true,
+    val recordingLocationUri: String = "",
 
     // custom RTMP
     val rtmpUrl: String = "",

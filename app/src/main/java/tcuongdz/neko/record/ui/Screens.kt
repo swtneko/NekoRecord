@@ -59,6 +59,7 @@ import android.provider.Settings as SystemSettings
 import androidx.core.content.ContextCompat
 import android.content.pm.PackageManager
 import android.Manifest
+import rikka.shizuku.Shizuku
 import tcuongdz.neko.record.data.AudioSource
 import tcuongdz.neko.record.data.EndDetectMode
 import tcuongdz.neko.record.data.Orientation
@@ -80,6 +81,7 @@ fun NekoRecordApp(
     onStop: () -> Unit,
     onSignInYouTube: () -> Unit,
     onPickClientSecret: () -> Unit,
+    onPickRecordingLocation: () -> Unit,
     onOverlayPermission: () -> Unit,
     onBatteryPermission: () -> Unit,
     onShizukuPermission: () -> Unit,
@@ -131,7 +133,7 @@ fun NekoRecordApp(
                 0 -> MonitorTab(settings, onUpdate, onStart, onStop, permissions,
                     onOverlayPermission, onBatteryPermission, onShizukuPermission, onGrantCapture,
                     onTestCapture, onNotificationSettings)
-                1 -> OutputTab(settings, onUpdate)
+                1 -> OutputTab(settings, onUpdate, onPickRecordingLocation)
                 2 -> YouTubeTab(settings, onUpdate, onSignInYouTube, onPickClientSecret)
                 3 -> EndTab(settings, onUpdate)
                 else -> LogTab()
@@ -156,11 +158,14 @@ private fun readPermissions(context: Context): Permissions {
         ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) ==
             PackageManager.PERMISSION_GRANTED
     } else true
+    val shizukuGranted = runCatching {
+        Shizuku.pingBinder() && Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED
+    }.getOrDefault(false)
     return Permissions(
         overlay = overlay,
         battery = battery,
         notifications = notifications,
-        shizuku = false,
+        shizuku = shizukuGranted,
         captureReady = MonitorBus.state.value.hasProjection
     )
 }
@@ -227,23 +232,25 @@ private fun MonitorTab(
         Spacer(Modifier.height(4.dp))
 
         Text("Quyền cần thiết", style = MaterialTheme.typography.titleSmall)
-        OutlinedButton(onClick = onOverlayPermission, modifier = Modifier.fillMaxWidth()) {
-            Text(if (permissions.overlay) "Hiển thị trên ứng dụng khác: ĐÃ CẤP" else "Cấp 'Hiển thị trên ứng dụng khác'")
+        if (!permissions.overlay) {
+            OutlinedButton(onClick = onOverlayPermission, modifier = Modifier.fillMaxWidth()) {
+                Text("Cấp 'Hiển thị trên ứng dụng khác'")
+            }
         }
-        OutlinedButton(onClick = onBatteryPermission, modifier = Modifier.fillMaxWidth()) {
-            Text(if (permissions.battery) "Bỏ tối ưu pin: ĐÃ BẤT" else "Bỏ tối ưu pin")
+        if (!permissions.battery) {
+            OutlinedButton(onClick = onBatteryPermission, modifier = Modifier.fillMaxWidth()) {
+                Text("Bỏ tối ưu pin")
+            }
         }
-        OutlinedButton(onClick = onGrantCapture, modifier = Modifier.fillMaxWidth()) {
-            Text(if (state.hasProjection) "Quay màn hình: ĐÃ CẤP" else "Cấp quyền quay màn hình")
+        if (!permissions.notifications) {
+            OutlinedButton(onClick = onNotificationSettings, modifier = Modifier.fillMaxWidth()) {
+                Text("Bật thông báo cho NekoRecord")
+            }
         }
-        OutlinedButton(onClick = onTestCapture, modifier = Modifier.fillMaxWidth()) {
-            Text("Kiểm tra quay màn hình (4 giây)")
-        }
-        OutlinedButton(onClick = onNotificationSettings, modifier = Modifier.fillMaxWidth()) {
-            Text(if (permissions.notifications) "Thông báo: ĐÃ BẬT" else "Bật thông báo cho NekoRecord")
-        }
-        OutlinedButton(onClick = onShizukuPermission, modifier = Modifier.fillMaxWidth()) {
-            Text("Cấp quyền Shizuku (để restart máy)")
+        if (!permissions.shizuku) {
+            OutlinedButton(onClick = onShizukuPermission, modifier = Modifier.fillMaxWidth()) {
+                Text("Cấp quyền Shizuku (để restart máy)")
+            }
         }
 
         Text(
@@ -410,7 +417,11 @@ private fun UpdateCard() {
 // ------------------------------------------------------------- tab: output
 
 @Composable
-private fun OutputTab(settings: Settings, onUpdate: ((Settings) -> Settings) -> Unit) {
+private fun OutputTab(
+    settings: Settings,
+    onUpdate: ((Settings) -> Settings) -> Unit,
+    onPickRecordingLocation: () -> Unit
+) {
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -429,8 +440,27 @@ private fun OutputTab(settings: Settings, onUpdate: ((Settings) -> Settings) -> 
             onSelect = { mode -> onUpdate { it.copy(streamMode = mode) } }
         )
 
-        SwitchRow("Lưu file MP4 trên máy", "Lưu vào thư mục Movies/NekoRecord", settings.saveRecording) { v ->
+        SwitchRow("Lưu file MP4 trên máy", if (settings.recordingLocationUri.isBlank())
+            "Mặc định: Movies/NekoRecord" else "Lưu vào thư mục đã chọn", settings.saveRecording) { v ->
             onUpdate { it.copy(saveRecording = v) }
+        }
+
+        Text("Vị trí lưu video", fontSize = 12.sp, color = Color(0xFFB0BEC5))
+        Text(
+            if (settings.recordingLocationUri.isBlank()) "Mặc định: Movies/NekoRecord"
+            else settings.recordingLocationUri,
+            fontSize = 12.sp
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(onClick = onPickRecordingLocation, modifier = Modifier.weight(1f)) {
+                Text("Chọn thư mục")
+            }
+            if (settings.recordingLocationUri.isNotBlank()) {
+                OutlinedButton(
+                    onClick = { onUpdate { it.copy(recordingLocationUri = "") } },
+                    modifier = Modifier.weight(1f)
+                ) { Text("Dùng mặc định") }
+            }
         }
 
         if (settings.streamMode == StreamMode.CUSTOM_RTMP) {
