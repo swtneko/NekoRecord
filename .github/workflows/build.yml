@@ -66,6 +66,16 @@ jobs:
         with:
           tag_name: v1.0.${{ github.run_number }}
           name: NekoRecord v1.0.${{ github.run_number }}
-          body: "APK tu dong build tu commit ${{ github.sha }}. Bam Kiem tra cap nhat trong app de cai."
+          body: |
+            NekoRecord v1.0.${{ github.run_number }}
+
+            Tu dong build tu commit `${{ github.sha }}`.
+
+            Thay doi chinh:
+            - Dang nhap Google bang loopback localhost, ho tro file client_secret.json.
+            - Cai dat cap nhat trong app: tu kiem tra ban moi, khong tu tai, giu file APK da tai, xoa sau khi cai.
+            - Cac o nhap thong so cho phep nhap tu do.
+
+            Cach cai: mo app -> tab Theo doi -> Kiem tra cap nhat. Neu da tai xong, bam Cai dat.
           files: app/build/outputs/apk/release/app-release.apk
           make_latest: "true"

@@ -30,6 +30,66 @@ object AppUpdater {
 
     fun currentVersionName(): String = BuildConfig.VERSION_NAME
 
+    fun updateDir(context: Context): File = File(context.filesDir, "update").apply { mkdirs() }
+    fun updateFile(context: Context): File = File(updateDir(context), "nekorecord-update.apk")
+    fun metaFile(context: Context): File = File(updateDir(context), "nekorecord-update.apk.json")
+
+    data class DownloadedUpdate(val info: UpdateInfo, val file: File)
+
+    /** Returns the APK already downloaded but not yet installed, if any. */
+    fun downloadedUpdate(context: Context): DownloadedUpdate? {
+        val file = updateFile(context)
+        val meta = metaFile(context)
+        if (!file.exists() || file.length() < 100_000L) {
+            clearDownloaded(context)
+            return null
+        }
+        if (!meta.exists()) {
+            // Khong biet thuoc ban nao: xoa de tranh tai lai vo ich.
+            clearDownloaded(context)
+            return null
+        }
+        return runCatching {
+            val json = JSONObject(meta.readText())
+            val info = UpdateInfo(
+                json.getInt("versionCode"),
+                json.getString("versionName"),
+                json.optString("apkUrl")
+            )
+            if (info.versionCode <= BuildConfig.VERSION_CODE) {
+                // Da cai xong ban nay (hoac moi hon): don dep.
+                clearDownloaded(context)
+                null
+            } else {
+                DownloadedUpdate(info, file)
+            }
+        }.getOrElse {
+            clearDownloaded(context)
+            null
+        }
+    }
+
+    /** Delete the saved APK and its metadata. */
+    fun clearDownloaded(context: Context) {
+        runCatching { updateFile(context).delete() }
+        runCatching { metaFile(context).delete() }
+        runCatching { File(updateDir(context), "nekorecord-update.apk.part").delete() }
+    }
+
+    /** Call when the app starts: remove the APK if its version is already installed. */
+    fun cleanupIfInstalled(context: Context) {
+        val meta = metaFile(context)
+        if (meta.exists()) {
+            runCatching {
+                val code = JSONObject(meta.readText()).getInt("versionCode")
+                if (code <= BuildConfig.VERSION_CODE) clearDownloaded(context)
+            }.onFailure { clearDownloaded(context) }
+        } else {
+            // Khong co metadata: file cu khong dung duoc, xoa luon.
+            clearDownloaded(context)
+        }
+    }
+
     /** Returns null when this app is already the newest version. */
     suspend fun check(): Result<UpdateInfo?> = withContext(Dispatchers.IO) {
         runCatching {
@@ -70,8 +130,9 @@ object AppUpdater {
     suspend fun download(context: Context, info: UpdateInfo): Result<File> =
         withContext(Dispatchers.IO) {
             runCatching {
-                val dir = File(context.filesDir, "update").apply { mkdirs() }
-                val out = File(dir, "nekorecord-update.apk")
+                clearDownloaded(context)
+                val dir = updateDir(context)
+                val out = updateFile(context)
                 val tmp = File(dir, "nekorecord-update.apk.part")
                 if (tmp.exists()) tmp.delete()
 
@@ -92,6 +153,12 @@ object AppUpdater {
                 if (tmp.length() < 100_000L) error("File tai ve khong hop le")
                 if (out.exists()) out.delete()
                 if (!tmp.renameTo(out)) error("Khong luu duoc file")
+                // Luu metadata de nhan ra ban da tai khi quay lai app.
+                JSONObject().apply {
+                    put("versionCode", info.versionCode)
+                    put("versionName", info.versionName)
+                    put("apkUrl", info.apkUrl)
+                }.let { metaFile(context).writeText(it.toString()) }
                 out
             }
         }

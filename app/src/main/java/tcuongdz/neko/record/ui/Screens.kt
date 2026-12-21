@@ -272,10 +272,54 @@ private fun UpdateCard() {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val current = "Phiên bản: ${AppUpdater.currentVersionName()}"
-    var status by remember { mutableStateOf(current) }
+    var status by remember { mutableStateOf("Đang kiểm tra bản mới…") }
     var update by remember { mutableStateOf<UpdateInfo?>(null) }
     var apkFile by remember { mutableStateOf<java.io.File?>(null) }
     var busy by remember { mutableStateOf(false) }
+    var checked by remember { mutableStateOf(false) }
+
+    // Kiem tra xem da tai APK ma chua cai chua, va tu dong kiem tra ban moi khi mo app/tab.
+    LaunchedEffect(Unit) {
+        // Nap file da tai (neu co) de khong phai tai lai.
+        val downloaded = AppUpdater.downloadedUpdate(context)
+        if (downloaded != null) {
+            update = downloaded.info
+            apkFile = downloaded.file
+            status = "Đã tải xong bản ${downloaded.info.versionName}. Bấm Cài đặt."
+        }
+        // Kiem tra ban moi tren GitHub.
+        busy = true
+        AppUpdater.check()
+            .onSuccess { found ->
+                if (found == null) {
+                    // Da moi nhat: don dep file cu neu con.
+                    if (downloaded != null) AppUpdater.clearDownloaded(context)
+                    update = null
+                    apkFile = null
+                    status = "Bạn đang dùng bản mới nhất"
+                } else {
+                    update = found
+                    val d = AppUpdater.downloadedUpdate(context)
+                    if (d != null && d.info.versionCode == found.versionCode) {
+                        apkFile = d.file
+                        status = "Đã tải xong bản ${found.versionName}. Bấm Cài đặt."
+                    } else {
+                        // File tai ve khong khop ban moi: xoa de tai lai cho dung.
+                        if (d != null) AppUpdater.clearDownloaded(context)
+                        apkFile = null
+                        status = "Có bản mới ${found.versionName}"
+                    }
+                }
+                checked = true
+            }
+            .onFailure { e ->
+                status = if (downloaded != null)
+                    "Đã tải xong bản ${downloaded.info.versionName}. Bấm Cài đặt."
+                else "Không kiểm tra được: ${e.message}"
+                checked = true
+            }
+        busy = false
+    }
 
     Card {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -283,7 +327,8 @@ private fun UpdateCard() {
             Text(status, fontSize = 12.sp, color = Color(0xFFB0BEC5))
 
             val info = update
-            if (info == null) OutlinedButton(
+            if (info == null) {
+                OutlinedButton(
                     enabled = !busy,
                     onClick = {
                         busy = true
@@ -291,17 +336,31 @@ private fun UpdateCard() {
                         scope.launch {
                             AppUpdater.check()
                                 .onSuccess { found ->
-                                    update = found
-                                    status = if (found == null) "Bạn đang dùng bản mới nhất"
-                                    else "Có bản mới ${found.versionName}"
+                                    if (found == null) {
+                                        AppUpdater.clearDownloaded(context)
+                                        update = null
+                                        apkFile = null
+                                        status = "Bạn đang dùng bản mới nhất"
+                                    } else {
+                                        update = found
+                                        val d = AppUpdater.downloadedUpdate(context)
+                                        if (d != null && d.info.versionCode == found.versionCode) {
+                                            apkFile = d.file
+                                            status = "Đã tải xong bản ${found.versionName}. Bấm Cài đặt."
+                                        } else {
+                                            if (d != null) AppUpdater.clearDownloaded(context)
+                                            apkFile = null
+                                            status = "Có bản mới ${found.versionName}"
+                                        }
+                                    }
                                 }
                                 .onFailure { status = "Không kiểm tra được: ${it.message}" }
                             busy = false
                         }
                     },
                     modifier = Modifier.fillMaxWidth()
-                ) { Text(if (busy) "Đang kiểm tra…" else "Kiểm tra cập nhật") }
-            else if (apkFile == null) Button(
+                ) { Text(if (busy) "Đang kiểm tra…" else "Kiểm tra lại") }
+            } else if (apkFile == null) Button(
                     enabled = !busy,
                     onClick = {
                         busy = true
@@ -336,6 +395,7 @@ private fun UpdateCard() {
                     ) { Text("Cài đặt bản ${info.versionName}") }
                     OutlinedButton(
                         onClick = {
+                            AppUpdater.clearDownloaded(context)
                             update = null
                             apkFile = null
                             status = current

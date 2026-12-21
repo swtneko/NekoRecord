@@ -32,6 +32,7 @@ import tcuongdz.neko.record.oauth.GoogleClientSecret
 import tcuongdz.neko.record.oauth.GoogleOAuth
 import tcuongdz.neko.record.oauth.LoopbackServer
 import tcuongdz.neko.record.service.MonitorBus
+import tcuongdz.neko.record.update.AppUpdater
 import tcuongdz.neko.record.service.MonitorService
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -118,6 +119,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         repo = SettingsRepository(this)
+        AppUpdater.cleanupIfInstalled(this)
         runCatching { Shizuku.addRequestPermissionResultListener(shizukuListener) }
         enableEdgeToEdge()
 
