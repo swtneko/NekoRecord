@@ -67,24 +67,24 @@ private val DarkColorScheme = darkColorScheme(
     outlineVariant = Color(0xFF514347)
 )
 
-// Material 3 shape tokens. Chips, text fields and menus use the small token,
-// cards the medium one, so not every control turns into a pill.
+// The Material 3 shape scale: 4, 8, 12, 16 and 28 dp corners.
+// Components use it through MaterialTheme.shapes, so a control keeps the
+// shape that Material gives it (chips and text fields are not pills).
 val NekoShapes = Shapes(
     extraSmall = RoundedCornerShape(4.dp),
     small = RoundedCornerShape(8.dp),
     medium = RoundedCornerShape(12.dp),
-    large = RoundedCornerShape(20.dp),
+    large = RoundedCornerShape(16.dp),
     extraLarge = RoundedCornerShape(28.dp)
 )
 
 @Composable
 fun NekoRecordTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
-    dynamicColor: Boolean = true,
     content: @Composable () -> Unit
 ) {
     val colorScheme = when {
-        dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
             val context = LocalContext.current
             if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
         }
