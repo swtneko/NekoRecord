@@ -44,6 +44,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -113,6 +114,7 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Path
@@ -130,6 +132,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
 import rikka.shizuku.Shizuku
 import tcuongdz.neko.record.data.AudioSource
 import tcuongdz.neko.record.data.EndDetectMode
@@ -166,6 +169,7 @@ fun NekoRecordApp(
 ) {
     val state by MonitorBus.state.collectAsStateWithLifecycle()
     var tab by rememberSaveable { mutableIntStateOf(0) }
+    val scrollStates = remember { List(5) { ScrollState(0) } }
     val context = LocalContext.current
     val targets = LocalTutorialTargets.current
 
@@ -331,14 +335,16 @@ fun NekoRecordApp(
                         0 -> MonitorTab(
                             settings, onUpdate, onStart, onStop, permissions,
                             onOverlayPermission, onBatteryPermission, onShizukuPermission,
-                            onGrantCapture, onTestCapture, onNotificationSettings
+                            onGrantCapture, onTestCapture, onNotificationSettings,
+                            scrollState = scrollStates[0]
                         )
-                        1 -> OutputTab(settings, onUpdate)
-                        2 -> EndTab(settings, onUpdate)
+                        1 -> OutputTab(settings, onUpdate, scrollState = scrollStates[1])
+                        2 -> EndTab(settings, onUpdate, scrollState = scrollStates[2])
                         3 -> LogTab()
                         else -> SettingsTab(
                             settings, onUpdate, onSignInYouTube, onPickTokenFile,
                             onPickRecordingLocation,
+                            scrollState = scrollStates[4],
                             onStartTutorial = {
                                 tutorialStep = 0
                                 tutorialActive = true
@@ -377,7 +383,26 @@ fun NekoRecordApp(
             val step = tutorialSteps.getOrElse(tutorialStep) { tutorialSteps.last() }
             val rect = targetRects[step.targetKey]
             val density = LocalDensity.current
+            val configuration = LocalConfiguration.current
+            val screenHeightPx = with(density) { configuration.screenHeightDp.dp.toPx() }
             val highlightColor = MaterialTheme.colorScheme.primary
+            // Put the note card opposite the target so it never covers it.
+            val cardAtTop = rect != null && rect.center.y > screenHeightPx / 2f
+            val targetTab = step.tab ?: tab
+            // Auto-scroll the underlying tab so the highlighted target is visible.
+            LaunchedEffect(tutorialActive, tutorialStep, rect, cardAtTop) {
+                val r = rect ?: return@LaunchedEffect
+                val ss = scrollStates.getOrElse(targetTab) { scrollStates.getOrElse(0) { ScrollState(0) } }
+                delay(120)
+                val topSafePx = if (cardAtTop) with(density) { 232.dp.toPx() } else with(density) { 96.dp.toPx() }
+                val bottomSafePx = if (cardAtTop) screenHeightPx - with(density) { 24.dp.toPx() } else screenHeightPx - with(density) { 232.dp.toPx() }
+                val delta = when {
+                    r.top < topSafePx -> topSafePx - r.top
+                    r.bottom > bottomSafePx -> r.bottom - bottomSafePx
+                    else -> 0f
+                }
+                if (delta != 0f) ss.animateScrollBy(delta)
+            }
             Box(Modifier.fillMaxSize()) {
                 Canvas(Modifier.fillMaxSize()) {
                     val path = Path().apply {
@@ -396,10 +421,17 @@ fun NekoRecordApp(
                     }
                 }
                 Surface(
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .padding(16.dp)
-                        .fillMaxWidth(),
+                    modifier = if (cardAtTop) {
+                        Modifier
+                            .align(Alignment.TopCenter)
+                            .padding(16.dp)
+                            .fillMaxWidth()
+                    } else {
+                        Modifier
+                            .align(Alignment.BottomCenter)
+                            .padding(16.dp)
+                            .fillMaxWidth()
+                    },
                     shape = MaterialTheme.shapes.large,
                     color = MaterialTheme.colorScheme.surface,
                     tonalElevation = 6.dp
@@ -454,11 +486,14 @@ fun NekoRecordApp(
 
 // A tab body: one column, 16dp side margins, 24dp between sections.
 @Composable
-private fun TabContent(content: @Composable ColumnScope.() -> Unit) {
+private fun TabContent(
+    scrollState: ScrollState = rememberScrollState(),
+    content: @Composable ColumnScope.() -> Unit
+) {
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .verticalScroll(rememberScrollState())
+            .verticalScroll(scrollState)
             .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 32.dp),
         verticalArrangement = Arrangement.spacedBy(24.dp),
         content = content
@@ -694,7 +729,8 @@ private fun MonitorTab(
     onShizukuPermission: () -> Unit,
     onGrantCapture: () -> Unit,
     onTestCapture: () -> Unit,
-    onNotificationSettings: () -> Unit
+    onNotificationSettings: () -> Unit,
+    scrollState: ScrollState = rememberScrollState()
 ) {
     val state by MonitorBus.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
@@ -703,26 +739,19 @@ private fun MonitorTab(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .verticalScroll(rememberScrollState())
+            .verticalScroll(scrollState)
             .padding(horizontal = 16.dp, vertical = 16.dp),
         verticalArrangement = Arrangement.spacedBy(24.dp)
     ) {
-        // Hero status card, full width.
+        // Hero status card, full width, single consistent color.
         Card(
-            colors = CardDefaults.cardColors(containerColor = Color.Transparent),
+            colors = CardDefaults.cardColors(
+                containerColor = MaterialTheme.colorScheme.primaryContainer
+            ),
             shape = MaterialTheme.shapes.extraLarge,
             elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
             modifier = Modifier
                 .fillMaxWidth()
-                .background(
-                    brush = Brush.linearGradient(
-                        listOf(
-                            MaterialTheme.colorScheme.primaryContainer,
-                            MaterialTheme.colorScheme.secondaryContainer
-                        )
-                    ),
-                    shape = MaterialTheme.shapes.extraLarge
-                )
                 .onGloballyPositioned { targets["home.status"] = it.boundsInRoot() }
         ) {
             Column(
@@ -1089,9 +1118,13 @@ private fun UpdateSectionContent(
 // ------------------------------------------------------------- tab: output
 
 @Composable
-private fun OutputTab(settings: Settings, onUpdate: ((Settings) -> Settings) -> Unit) {
+private fun OutputTab(
+    settings: Settings,
+    onUpdate: ((Settings) -> Settings) -> Unit,
+    scrollState: ScrollState = rememberScrollState()
+) {
     val targets = LocalTutorialTargets.current
-    TabContent {
+    TabContent(scrollState = scrollState) {
         Section(
             "Cách phát",
             "Chọn nơi gửi hình và tiếng.",
@@ -1156,9 +1189,13 @@ private fun OutputTab(settings: Settings, onUpdate: ((Settings) -> Settings) -> 
 }
 
 @Composable
-private fun EndTab(settings: Settings, onUpdate: ((Settings) -> Settings) -> Unit) {
+private fun EndTab(
+    settings: Settings,
+    onUpdate: ((Settings) -> Settings) -> Unit,
+    scrollState: ScrollState = rememberScrollState()
+) {
     val targets = LocalTutorialTargets.current
-    TabContent {
+    TabContent(scrollState = scrollState) {
         Section(
             "Cách biết live đã hết",
             modifier = Modifier.onGloballyPositioned { targets["end.mode"] = it.boundsInRoot() }
@@ -1421,6 +1458,7 @@ private fun SettingsTab(
     onSignInYouTube: () -> Unit,
     onPickTokenFile: () -> Unit,
     onPickRecordingLocation: () -> Unit,
+    scrollState: ScrollState = rememberScrollState(),
     onStartTutorial: () -> Unit = {}
 ) {
     val targets = LocalTutorialTargets.current
@@ -1428,7 +1466,7 @@ private fun SettingsTab(
 
     BackHandler(enabled = section != null) { section = null }
 
-    TabContent {
+    TabContent(scrollState = scrollState) {
         if (section == null) {
             Card(
                 colors = CardDefaults.cardColors(
