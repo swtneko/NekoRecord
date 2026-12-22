@@ -106,6 +106,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -258,6 +259,7 @@ fun NekoRecordApp(
             if (tab == 0) {
                 ExtendedFloatingActionButton(
                     onClick = if (state.running) onStop else onStart,
+                    shape = MaterialTheme.shapes.extraLarge,
                     icon = {
                         Icon(
                             if (state.running) Icons.Rounded.Stop else Icons.Rounded.PlayArrow,
@@ -375,6 +377,7 @@ fun NekoRecordApp(
             val step = tutorialSteps.getOrElse(tutorialStep) { tutorialSteps.last() }
             val rect = targetRects[step.targetKey]
             val density = LocalDensity.current
+            val highlightColor = MaterialTheme.colorScheme.primary
             Box(Modifier.fillMaxSize()) {
                 Canvas(Modifier.fillMaxSize()) {
                     val path = Path().apply {
@@ -382,13 +385,13 @@ fun NekoRecordApp(
                         rect?.let { addRect(it) }
                         fillType = PathFillType.EvenOdd
                     }
-                    drawPath(path, Color.Black.copy(alpha = 0.55f))
+                    drawPath(path, Color.Black.copy(alpha = 0.62f))
                     rect?.let { r ->
                         drawRect(
-                            color = Color.White,
+                            color = highlightColor,
                             topLeft = r.topLeft,
                             size = r.size,
-                            style = androidx.compose.ui.graphics.drawscope.Stroke(width = 2f)
+                            style = androidx.compose.ui.graphics.drawscope.Stroke(width = 3.dp.toPx())
                         )
                     }
                 }
@@ -403,10 +406,19 @@ fun NekoRecordApp(
                 ) {
                     Column(
                         modifier = Modifier.padding(20.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
+                        Text(
+                            "Bước ${tutorialStep + 1}/${tutorialSteps.size}",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.primary
+                        )
                         Text(step.title, style = MaterialTheme.typography.titleMedium)
                         Text(step.text, style = MaterialTheme.typography.bodyMedium)
+                        LinearProgressIndicator(
+                            progress = { (tutorialStep + 1f) / tutorialSteps.size },
+                            modifier = Modifier.fillMaxWidth()
+                        )
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)
@@ -415,6 +427,9 @@ fun NekoRecordApp(
                                 tutorialActive = false
                                 onUpdate { it.copy(tutorialSeen = true) }
                             }) { Text("Bỏ qua") }
+                            if (tutorialStep > 0) {
+                                OutlinedButton(onClick = { tutorialStep-- }) { Text("Quay lại") }
+                            }
                             Button(onClick = {
                                 if (tutorialStep >= tutorialSteps.lastIndex) {
                                     tutorialActive = false
@@ -481,7 +496,7 @@ private fun Section(
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surfaceContainerLow
         ),
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
         shape = MaterialTheme.shapes.large,
         modifier = modifier
     ) {
@@ -498,9 +513,10 @@ private fun Section(
 }
 
 @Composable
-private fun RowDivider(inset: Dp = 40.dp) {
+private fun RowDivider(inset: Dp = 56.dp) {
     HorizontalDivider(
         modifier = Modifier.padding(start = inset),
+        thickness = 1.dp,
         color = MaterialTheme.colorScheme.outlineVariant
     )
 }
@@ -688,15 +704,25 @@ private fun MonitorTab(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
+            .padding(horizontal = 16.dp, vertical = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(24.dp)
     ) {
         // Hero status card, full width.
         Card(
-            colors = CardDefaults.cardColors(
-                containerColor = MaterialTheme.colorScheme.primaryContainer
-            ),
+            colors = CardDefaults.cardColors(containerColor = Color.Transparent),
             shape = MaterialTheme.shapes.extraLarge,
+            elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
             modifier = Modifier
                 .fillMaxWidth()
+                .background(
+                    brush = Brush.linearGradient(
+                        listOf(
+                            MaterialTheme.colorScheme.primaryContainer,
+                            MaterialTheme.colorScheme.secondaryContainer
+                        )
+                    ),
+                    shape = MaterialTheme.shapes.extraLarge
+                )
                 .onGloballyPositioned { targets["home.status"] = it.boundsInRoot() }
         ) {
             Column(
@@ -753,10 +779,6 @@ private fun MonitorTab(
             }
         }
 
-        Column(
-            modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 24.dp, bottom = 32.dp),
-            verticalArrangement = Arrangement.spacedBy(24.dp)
-        ) {
         Section(
             "Quyền cần thiết",
             "App cần các quyền này để chạy ổn định.",
@@ -844,7 +866,6 @@ private fun MonitorTab(
         Section("Cập nhật ứng dụng") {
             UpdateSectionContent(settings, onUpdate)
         }
-        } // inner column
     } // outer column
 }
 
@@ -1405,19 +1426,20 @@ private fun SettingsTab(
                 colors = CardDefaults.cardColors(
                     containerColor = MaterialTheme.colorScheme.surfaceContainerLow
                 ),
+                elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
                 shape = MaterialTheme.shapes.large,
                 modifier = Modifier.fillMaxWidth()
             ) {
-                ListRow(
-                    title = "Hướng dẫn sử dụng",
-                    supporting = "Cách dùng NekoRecord",
-                    leadingIcon = Icons.Rounded.Info,
-                    trailing = { Icon(Icons.Rounded.ChevronRight, contentDescription = null) },
-                    onClick = { onStartTutorial() },
-                    modifier = Modifier
-                        .padding(horizontal = 20.dp)
-                        .onGloballyPositioned { targets["settings.tutorial"] = it.boundsInRoot() }
-                )
+                Column(modifier = Modifier.padding(20.dp)) {
+                    ListRow(
+                        title = "Hướng dẫn sử dụng",
+                        supporting = "Xem lại cách dùng NekoRecord",
+                        leadingIcon = Icons.Rounded.Info,
+                        trailing = { Icon(Icons.Rounded.ChevronRight, contentDescription = null) },
+                        onClick = { onStartTutorial() },
+                        modifier = Modifier.onGloballyPositioned { targets["settings.tutorial"] = it.boundsInRoot() }
+                    )
+                }
             }
 
             Section(

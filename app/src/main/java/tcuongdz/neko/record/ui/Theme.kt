@@ -18,64 +18,62 @@ import androidx.compose.ui.unit.dp
 // Brand palette in Material 3 roles. Used when dynamic color is not available
 // (Android 11 and older), so the app keeps a full, readable color system.
 private val LightColorScheme = lightColorScheme(
-    primary = Color(0xFFB9003F),
+    primary = Color(0xFF1A73E8),
     onPrimary = Color(0xFFFFFFFF),
-    primaryContainer = Color(0xFFFFD9E1),
-    onPrimaryContainer = Color(0xFF3F0015),
-    secondary = Color(0xFF74565F),
+    primaryContainer = Color(0xFFD3E3FD),
+    onPrimaryContainer = Color(0xFF001D36),
+    secondary = Color(0xFF00639B),
     onSecondary = Color(0xFFFFFFFF),
-    secondaryContainer = Color(0xFFFFD9E2),
-    onSecondaryContainer = Color(0xFF2B151C),
-    tertiary = Color(0xFF7C5635),
+    secondaryContainer = Color(0xFFC2E7FF),
+    onSecondaryContainer = Color(0xFF001E2F),
+    tertiary = Color(0xFF6750A4),
     onTertiary = Color(0xFFFFFFFF),
-    tertiaryContainer = Color(0xFFFFDCC1),
-    onTertiaryContainer = Color(0xFF2E1500),
-    error = Color(0xFFBA1A1A),
+    tertiaryContainer = Color(0xFFE8DEF8),
+    onTertiaryContainer = Color(0xFF21005D),
+    error = Color(0xFFB3261E),
     onError = Color(0xFFFFFFFF),
-    background = Color(0xFFFFFBFF),
-    onBackground = Color(0xFF201A1B),
-    surface = Color(0xFFFFFBFF),
-    onSurface = Color(0xFF201A1B),
-    surfaceVariant = Color(0xFFF2DDE2),
-    onSurfaceVariant = Color(0xFF514347),
-    outline = Color(0xFF837377),
-    outlineVariant = Color(0xFFD5C2C6)
+    background = Color(0xFFFDFBFF),
+    onBackground = Color(0xFF1A1C1E),
+    surface = Color(0xFFFDFBFF),
+    onSurface = Color(0xFF1A1C1E),
+    surfaceVariant = Color(0xFFE1E2EC),
+    onSurfaceVariant = Color(0xFF444746),
+    outline = Color(0xFF747775),
+    outlineVariant = Color(0xFFC4C7C5)
 )
 
 private val DarkColorScheme = darkColorScheme(
-    primary = Color(0xFFFFB1C4),
-    onPrimary = Color(0xFF66002A),
-    primaryContainer = Color(0xFF99003C),
-    onPrimaryContainer = Color(0xFFFFD9E1),
-    secondary = Color(0xFFE3BDC6),
-    onSecondary = Color(0xFF422931),
-    secondaryContainer = Color(0xFF5A3F47),
-    onSecondaryContainer = Color(0xFFFFD9E2),
-    tertiary = Color(0xFFEFBD94),
-    onTertiary = Color(0xFF48290C),
-    tertiaryContainer = Color(0xFF653E1E),
-    onTertiaryContainer = Color(0xFFFFDCC1),
-    error = Color(0xFFFFB4AB),
-    onError = Color(0xFF690005),
-    background = Color(0xFF201A1B),
-    onBackground = Color(0xFFECE0E1),
-    surface = Color(0xFF201A1B),
-    onSurface = Color(0xFFECE0E1),
-    surfaceVariant = Color(0xFF514347),
-    onSurfaceVariant = Color(0xFFD5C2C6),
-    outline = Color(0xFF9E8C90),
-    outlineVariant = Color(0xFF514347)
+    primary = Color(0xFFA8C7FA),
+    onPrimary = Color(0xFF003063),
+    primaryContainer = Color(0xFF004A77),
+    onPrimaryContainer = Color(0xFFD3E3FD),
+    secondary = Color(0xFF9CCAFF),
+    onSecondary = Color(0xFF003354),
+    secondaryContainer = Color(0xFF004A77),
+    onSecondaryContainer = Color(0xFFC2E7FF),
+    tertiary = Color(0xFFD0BCFF),
+    onTertiary = Color(0xFF381E72),
+    tertiaryContainer = Color(0xFF4F378B),
+    onTertiaryContainer = Color(0xFFE8DEF8),
+    error = Color(0xFFF2B8B5),
+    onError = Color(0xFF601410),
+    background = Color(0xFF131314),
+    onBackground = Color(0xFFE3E3E3),
+    surface = Color(0xFF131314),
+    onSurface = Color(0xFFE3E3E3),
+    surfaceVariant = Color(0xFF444746),
+    onSurfaceVariant = Color(0xFFC4C7C5),
+    outline = Color(0xFF8E918F),
+    outlineVariant = Color(0xFF444746)
 )
 
-// The Material 3 shape scale: 4, 8, 12, 16 and 28 dp corners.
-// Components use it through MaterialTheme.shapes, so a control keeps the
-// shape that Material gives it (chips and text fields are not pills).
+// The Material 3 shape scale, tuned for a soft Pixel/Gemini look.
 val NekoShapes = Shapes(
     extraSmall = RoundedCornerShape(8.dp),
     small = RoundedCornerShape(12.dp),
     medium = RoundedCornerShape(16.dp),
     large = RoundedCornerShape(24.dp),
-    extraLarge = RoundedCornerShape(32.dp)
+    extraLarge = RoundedCornerShape(28.dp)
 )
 
 @Composable
