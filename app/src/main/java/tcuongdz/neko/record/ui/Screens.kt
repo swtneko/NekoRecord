@@ -194,6 +194,20 @@ fun NekoRecordApp(
             onStart()
         }
     }
+    val tutorialSteps = remember {
+        listOf(
+            TutorialStep("home.status", "Trang chủ", "Đây là trạng thái hiện tại và nút Bắt đầu/Dừng. Bấm nút để bắt đầu theo dõi.", 0),
+            TutorialStep("nav", "Thanh điều hướng", "5 tab: Trang chủ, Phát, Kết thúc, Log, Cài đặt. Chạm để chuyển tab.", 0),
+            TutorialStep("home.permissions", "Quyền cần thiết", "Cấp các quyền này để app chạy ổn định.", 0),
+            TutorialStep("home.source", "Nguồn", "Nhập tài khoản TikTok cần theo dõi và chu kỳ kiểm tra.", 0),
+            TutorialStep("output.mode", "Phát", "Chọn nơi gửi hình và tiếng: quay màn hình, RTMP riêng, YouTube.", 1),
+            TutorialStep("end.mode", "Kết thúc", "Chọn cách biết live đã hết và restart máy sau khi dừng.", 2),
+            TutorialStep("log", "Log", "Xem log hoạt động của app ở đây.", 3),
+            TutorialStep("settings.list", "Cài đặt", "Mở các mục: quay video, livestream, YouTube, cập nhật, bóng nổi.", 4),
+            TutorialStep("settings.tutorial", "Hướng dẫn", "Bạn có thể xem lại hướng dẫn bất cứ lúc nào ở đây.", 4)
+        )
+    }
+
     LaunchedEffect(tutorialActive, tutorialStep) {
         if (tutorialActive && tutorialStep in tutorialSteps.indices) {
             tutorialSteps[tutorialStep].tab?.let { tab = it }
@@ -212,20 +226,6 @@ fun NekoRecordApp(
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O)
             !android.animation.ValueAnimator.areAnimatorsEnabled()
         else false
-    }
-
-    val tutorialSteps = remember {
-        listOf(
-            TutorialStep("home.status", "Trang chủ", "Đây là trạng thái hiện tại và nút Bắt đầu/Dừng. Bấm nút để bắt đầu theo dõi.", 0),
-            TutorialStep("nav", "Thanh điều hướng", "5 tab: Trang chủ, Phát, Kết thúc, Log, Cài đặt. Chạm để chuyển tab.", 0),
-            TutorialStep("home.permissions", "Quyền cần thiết", "Cấp các quyền này để app chạy ổn định.", 0),
-            TutorialStep("home.source", "Nguồn", "Nhập tài khoản TikTok cần theo dõi và chu kỳ kiểm tra.", 0),
-            TutorialStep("output.mode", "Phát", "Chọn nơi gửi hình và tiếng: quay màn hình, RTMP riêng, YouTube.", 1),
-            TutorialStep("end.mode", "Kết thúc", "Chọn cách biết live đã hết và restart máy sau khi dừng.", 2),
-            TutorialStep("log", "Log", "Xem log hoạt động của app ở đây.", 3),
-            TutorialStep("settings.list", "Cài đặt", "Mở các mục: quay video, livestream, YouTube, cập nhật, bóng nổi.", 4),
-            TutorialStep("settings.tutorial", "Hướng dẫn", "Bạn có thể xem lại hướng dẫn bất cứ lúc nào ở đây.", 4)
-        )
     }
 
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior(
@@ -343,6 +343,7 @@ fun NekoRecordApp(
                 }
             }
         }
+    }
 
         // Tutorial prompt on first launch.
         if (showTutorialPrompt) {
