@@ -12,15 +12,8 @@ import android.provider.Settings as SystemSettings
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
@@ -50,6 +43,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -106,10 +100,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -198,57 +189,16 @@ fun NekoRecordApp(
         Triple(4, Icons.Filled.Settings, "Cài đặt")
     )
 
-    val aurora = rememberInfiniteTransition(label = "aurora")
-    val drift by aurora.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(16000, easing = LinearEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "drift"
-    )
-    val accentPrimary = MaterialTheme.colorScheme.primary
-    val accentSecondary = MaterialTheme.colorScheme.secondary
-    val accentTertiary = MaterialTheme.colorScheme.tertiary
+    val reducedMotion = remember {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O)
+            !android.animation.ValueAnimator.areAnimatorsEnabled()
+        else false
+    }
 
     Box(
         modifier = Modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.surface)
-            .drawBehind {
-                val radius = size.maxDimension * 0.85f
-                val topCenter = Offset(size.width * (0.10f + 0.80f * drift), -size.height * 0.05f)
-                drawCircle(
-                    brush = Brush.radialGradient(
-                        colors = listOf(accentPrimary.copy(alpha = 0.22f), Color.Transparent),
-                        center = topCenter,
-                        radius = radius
-                    ),
-                    radius = radius,
-                    center = topCenter
-                )
-                val bottomCenter = Offset(size.width * (0.95f - 0.80f * drift), size.height * 1.02f)
-                drawCircle(
-                    brush = Brush.radialGradient(
-                        colors = listOf(accentTertiary.copy(alpha = 0.18f), Color.Transparent),
-                        center = bottomCenter,
-                        radius = radius
-                    ),
-                    radius = radius,
-                    center = bottomCenter
-                )
-                val middle = Offset(size.width * 0.5f, size.height * (0.35f + 0.3f * drift))
-                drawCircle(
-                    brush = Brush.radialGradient(
-                        colors = listOf(accentSecondary.copy(alpha = 0.10f), Color.Transparent),
-                        center = middle,
-                        radius = radius * 0.7f
-                    ),
-                    radius = radius * 0.7f,
-                    center = middle
-                )
-            }
     ) {
         Scaffold(
             containerColor = Color.Transparent,
@@ -261,8 +211,8 @@ fun NekoRecordApp(
                     title = {
                         Text(
                             "NekoRecord",
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 20.sp
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.Bold
                         )
                     },
                     actions = {
@@ -290,16 +240,20 @@ fun NekoRecordApp(
             AnimatedContent(
                 targetState = tab,
                 transitionSpec = {
-                    val forward = targetState > initialState
-                    (
-                        slideInHorizontally(tween(320)) { width ->
-                            if (forward) width / 7 else -width / 7
-                        } + fadeIn(tween(260))
-                        ).togetherWith(
-                        slideOutHorizontally(tween(220)) { width ->
-                            if (forward) -width / 7 else width / 7
-                        } + fadeOut(tween(160))
-                    )
+                    if (reducedMotion) {
+                        fadeIn(tween(120)).togetherWith(fadeOut(tween(90)))
+                    } else {
+                        val forward = targetState > initialState
+                        (
+                            slideInHorizontally(tween(300)) { width ->
+                                if (forward) width / 7 else -width / 7
+                            } + fadeIn(tween(240))
+                            ).togetherWith(
+                            slideOutHorizontally(tween(200)) { width ->
+                                if (forward) -width / 7 else width / 7
+                            } + fadeOut(tween(140))
+                        )
+                    }
                 },
                 modifier = Modifier.fillMaxSize(),
                 label = "tab"
@@ -307,8 +261,16 @@ fun NekoRecordApp(
                 Column(
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(padding)
+                        .padding(padding),
+                    horizontalAlignment = Alignment.CenterHorizontally
                 ) {
+                    // Keep the content readable on tablets and wide windows.
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .widthIn(max = 720.dp)
+                            .fillMaxWidth()
+                    ) {
                     when (current) {
                         0 -> MonitorTab(
                             settings, onUpdate, onStart, onStop, permissions,
@@ -322,6 +284,7 @@ fun NekoRecordApp(
                             settings, onUpdate, onSignInYouTube, onPickTokenFile,
                             onPickRecordingLocation
                         )
+                    }
                     }
                 }
             }
@@ -339,20 +302,11 @@ private fun NekoCard(
 ) {
     Card(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(28.dp),
+        shape = RoundedCornerShape(16.dp),
         colors = CardDefaults.cardColors(containerColor = container)
     ) {
-        val appear = remember { Animatable(0f) }
-        LaunchedEffect(Unit) {
-            appear.animateTo(1f, tween(420, easing = FastOutSlowInEasing))
-        }
         Column(
-            modifier = Modifier
-                .graphicsLayer {
-                    alpha = appear.value
-                    translationY = (1f - appear.value) * 36f
-                }
-                .padding(18.dp),
+            modifier = Modifier.padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
             content = content
         )
@@ -376,50 +330,19 @@ private fun SectionHeader(title: String, subtitle: String? = null) {
 @Composable
 private fun StatusPill(phase: Phase) {
     val color = statusColor(phase)
-    val active = phase == Phase.LIVE || phase == Phase.OPENING || phase == Phase.WAITING
-    val transition = rememberInfiniteTransition(label = "pill")
-    val beat by transition.animateFloat(
-        initialValue = 0.55f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(950, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "beat"
-    )
-    val container by androidx.compose.animation.animateColorAsState(
-        targetValue = color.copy(alpha = 0.14f + 0.10f * (if (active) beat else 0f)),
-        animationSpec = tween(300),
-        label = "pill-color"
-    )
     Surface(
         shape = RoundedCornerShape(100.dp),
-        color = container
+        color = color.copy(alpha = 0.14f)
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            Box(contentAlignment = Alignment.Center) {
-                if (active) {
-                    Box(
-                        Modifier
-                            .size(8.dp)
-                            .graphicsLayer {
-                                scaleX = 1f + beat * 0.9f
-                                scaleY = 1f + beat * 0.9f
-                                alpha = 1.05f - beat
-                            }
-                            .clip(CircleShape)
-                            .background(color)
-                    )
-                }
-                Box(Modifier.size(8.dp).clip(CircleShape).background(color))
-            }
+            Box(Modifier.size(8.dp).clip(CircleShape).background(color))
             Text(
                 statusText(phase),
-                fontSize = 12.sp,
+                style = MaterialTheme.typography.labelMedium,
                 color = color,
                 fontWeight = FontWeight.Medium
             )
@@ -429,7 +352,11 @@ private fun StatusPill(phase: Phase) {
 
 @Composable
 private fun InfoText(text: String) {
-    Text(text, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Text(
+        text,
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant
+    )
 }
 
 private data class Permissions(
@@ -474,11 +401,16 @@ private fun statusText(phase: Phase): String = when (phase) {
     Phase.REBOOT -> "Đang restart"
 }
 
+// Fixed status colors. They stay readable with every theme, in light and dark.
+private val StatusLiveColor = Color(0xFF1B873B)
+private val StatusWarnColor = Color(0xFFB25300)
+private val StatusInfoColor = Color(0xFF0A6FEB)
+
 @Composable
 private fun statusColor(phase: Phase): Color = when (phase) {
-    Phase.LIVE -> Color(0xFF34C759)
-    Phase.REBOOT, Phase.ENDING -> Color(0xFFFF9F0A)
-    Phase.OPENING -> Color(0xFF0A84FF)
+    Phase.LIVE -> StatusLiveColor
+    Phase.REBOOT, Phase.ENDING -> StatusWarnColor
+    Phase.OPENING -> StatusInfoColor
     else -> MaterialTheme.colorScheme.primary
 }
 
@@ -517,7 +449,7 @@ private fun MonitorTab(
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         Card(
-            shape = RoundedCornerShape(32.dp),
+            shape = RoundedCornerShape(24.dp),
             colors = CardDefaults.cardColors(
                 containerColor = MaterialTheme.colorScheme.primaryContainer
             )
@@ -544,33 +476,7 @@ private fun MonitorTab(
                             color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f)
                         )
                     }
-                    val liveLook = state.phase == Phase.LIVE || state.phase == Phase.OPENING
-                    val heroTransition = rememberInfiniteTransition(label = "hero")
-                    val beat by heroTransition.animateFloat(
-                        initialValue = 0.9f,
-                        targetValue = 1.15f,
-                        animationSpec = infiniteRepeatable(
-                            animation = tween(1100, easing = FastOutSlowInEasing),
-                            repeatMode = RepeatMode.Reverse
-                        ),
-                        label = "hero-beat"
-                    )
                     Box(contentAlignment = Alignment.Center) {
-                        if (liveLook) {
-                            Box(
-                                modifier = Modifier
-                                    .size(56.dp)
-                                    .graphicsLayer {
-                                        scaleX = beat
-                                        scaleY = beat
-                                        alpha = 1.35f - beat
-                                    }
-                                    .clip(CircleShape)
-                                    .background(
-                                        MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.18f)
-                                    )
-                            )
-                        }
                         Box(
                             modifier = Modifier
                                 .size(56.dp)
@@ -744,7 +650,7 @@ private fun PermissionRow(
         Icon(
             if (granted) Icons.Filled.CheckCircle else Icons.Filled.Warning,
             contentDescription = null,
-            tint = if (granted) Color(0xFF34C759) else Color(0xFFFF9F0A),
+            tint = if (granted) StatusLiveColor else StatusWarnColor,
             modifier = Modifier.size(20.dp)
         )
         Text(
@@ -845,7 +751,7 @@ private fun UpdateCard(settings: Settings, onUpdate: ((Settings) -> Settings) ->
                 Icon(
                     Icons.Filled.CheckCircle,
                     contentDescription = null,
-                    tint = Color(0xFF34C759),
+                    tint = StatusLiveColor,
                     modifier = Modifier.size(18.dp)
                 )
             }
@@ -1113,7 +1019,7 @@ private fun LogTab() {
             modifier = Modifier
                 .fillMaxSize()
                 .padding(top = 10.dp),
-            shape = RoundedCornerShape(24.dp),
+            shape = RoundedCornerShape(16.dp),
             colors = CardDefaults.cardColors(
                 containerColor = MaterialTheme.colorScheme.surfaceContainerLow
             )
@@ -1211,8 +1117,12 @@ private fun SwitchRow(
         verticalAlignment = Alignment.CenterVertically
     ) {
         Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
-            Text(label, fontSize = 14.sp)
-            Text(description, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(label, style = MaterialTheme.typography.bodyMedium)
+            Text(
+                description,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
         }
         Switch(checked = checked, onCheckedChange = onChange)
     }
@@ -1234,8 +1144,7 @@ private fun <T> ChipRow(
             FilterChip(
                 selected = value == selected,
                 onClick = { onSelect(value) },
-                label = { Text(label, fontSize = 12.sp) },
-                shape = RoundedCornerShape(100.dp),
+                label = { Text(label, style = MaterialTheme.typography.labelLarge) },
                 colors = FilterChipDefaults.filterChipColors(
                     selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
                     selectedLabelColor = MaterialTheme.colorScheme.onSecondaryContainer
@@ -1315,7 +1224,7 @@ private fun SettingsTab(
                 SettingsEntry(
                     Icons.Filled.Star,
                     "Bóng nổi",
-                    "Nút Live Now trên màn hình"
+                    "Bóng NekoRecord trên màn hình"
                 ) { section = "floating" }
             }
         } else {
@@ -1326,7 +1235,7 @@ private fun SettingsTab(
             ) {
                 Box(
                     modifier = Modifier
-                        .size(44.dp)
+                        .size(48.dp)
                         .clip(CircleShape)
                         .background(MaterialTheme.colorScheme.surfaceContainerHigh)
                         .clickable { section = null },
@@ -1411,7 +1320,7 @@ private fun SettingsTab(
                                 Icons.Filled.CheckCircle,
                                 contentDescription = null,
                                 tint = if (settings.ytRefreshToken.isBlank())
-                                    Color(0xFFFF9F0A) else Color(0xFF34C759),
+                                    StatusWarnColor else StatusLiveColor,
                                 modifier = Modifier.size(18.dp)
                             )
                             Text(
@@ -1520,10 +1429,10 @@ private fun SettingsTab(
                 }
                 "floating" -> {
                     NekoCard {
-                        SectionHeader("Bóng nổi", "Nút LIVE NOW nổi trên màn hình.")
+                        SectionHeader("Bóng nổi", "Bóng NekoRecord nổi trên màn hình.")
                         SwitchRow(
                             "Bật bóng nổi",
-                            "Hiện nút Live Now, Settings, Start trên màn hình",
+                            "Hiện bóng NekoRecord, Settings, Start trên màn hình",
                             settings.floatingBallEnabled
                         ) { v -> onUpdate { it.copy(floatingBallEnabled = v) } }
                         InfoText(
@@ -1551,7 +1460,7 @@ private fun SettingsEntry(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(20.dp))
+            .clip(RoundedCornerShape(12.dp))
             .clickable(onClick = onClick)
             .padding(vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,

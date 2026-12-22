@@ -164,13 +164,19 @@ class FloatingBallService : Service() {
         }
         pill.addView(label)
 
+        // Transparent padding keeps the touch target big without a bigger ball.
+        val touchTarget = FrameLayout(this).apply {
+            setPadding(dp(10), dp(8), dp(10), dp(8))
+            addView(pill)
+        }
+
         var downX = 0f
         var downY = 0f
         var startX = 0
         var startY = 0
         var moved = false
 
-        pill.setOnTouchListener { view, event ->
+        touchTarget.setOnTouchListener { view, event ->
             val lp = params ?: return@setOnTouchListener false
             when (event.action) {
                 MotionEvent.ACTION_DOWN -> {
@@ -198,7 +204,7 @@ class FloatingBallService : Service() {
             }
         }
 
-        return pill
+        return touchTarget
     }
 
     /** Android 12+ theme accent, so the ball matches the app. */
