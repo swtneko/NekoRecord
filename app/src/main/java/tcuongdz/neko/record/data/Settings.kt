@@ -118,7 +118,10 @@ data class Settings(
 
     // ---- app update ----
     val updateCheckIntervalDays: Int = 3,
-    val lastUpdateCheckMillis: Long = 0L
+    val lastUpdateCheckMillis: Long = 0L,
+
+    // ---- tutorial ----
+    val tutorialSeen: Boolean = false
 ) {
     val markers: List<String>
         get() = endMarkers.split("\n").map { it.trim() }.filter { it.isNotEmpty() }

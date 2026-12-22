@@ -12,6 +12,7 @@ class SettingsRepository(context: Context) {
     private val json = Json {
         ignoreUnknownKeys = true
         encodeDefaults = true
+        decodeDefaults = true
     }
 
     private val _state = MutableStateFlow(load())

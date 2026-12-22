@@ -48,22 +48,22 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowBack
-import androidx.compose.material.icons.filled.Article
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.ChevronRight
-import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.List
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.Star
-import androidx.compose.material.icons.filled.StopCircle
-import androidx.compose.material.icons.filled.Stop
-import androidx.compose.material.icons.filled.Videocam
-import androidx.compose.material.icons.filled.Visibility
-import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material.icons.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Article
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.List
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material.icons.rounded.StopCircle
+import androidx.compose.material.icons.rounded.Stop
+import androidx.compose.material.icons.rounded.Videocam
+import androidx.compose.material.icons.rounded.Visibility
+import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExtendedFloatingActionButton
@@ -93,7 +93,10 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -105,7 +108,12 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathFillType
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.KeyboardType
@@ -156,6 +164,12 @@ fun NekoRecordApp(
     val state by MonitorBus.state.collectAsStateWithLifecycle()
     var tab by rememberSaveable { mutableIntStateOf(0) }
     val context = LocalContext.current
+
+    // Tutorial (coach marks) state.
+    var tutorialActive by remember { mutableStateOf(false) }
+    var tutorialStep by remember { mutableIntStateOf(0) }
+    val targetRects = remember { mutableStateMapOf<String, Rect>() }
+    var showTutorialPrompt by remember { mutableStateOf(!settings.tutorialSeen) }
     var resumeTick by remember { mutableIntStateOf(0) }
     val lifecycleOwner = LocalLifecycleOwner.current
 
@@ -180,13 +194,18 @@ fun NekoRecordApp(
             onStart()
         }
     }
+    LaunchedEffect(tutorialActive, tutorialStep) {
+        if (tutorialActive && tutorialStep in tutorialSteps.indices) {
+            tutorialSteps[tutorialStep].tab?.let { tab = it }
+        }
+    }
 
     val navItems = listOf(
-        Triple(0, Icons.Filled.Home, "Trang chủ"),
-        Triple(1, Icons.Filled.Videocam, "Phát"),
-        Triple(2, Icons.Filled.StopCircle, "Kết thúc"),
-        Triple(3, Icons.Filled.Article, "Log"),
-        Triple(4, Icons.Filled.Settings, "Cài đặt")
+        Triple(0, Icons.Rounded.Home, "Trang chủ"),
+        Triple(1, Icons.Rounded.Videocam, "Phát"),
+        Triple(2, Icons.Rounded.StopCircle, "Kết thúc"),
+        Triple(3, Icons.Rounded.Article, "Log"),
+        Triple(4, Icons.Rounded.Settings, "Cài đặt")
     )
 
     val reducedMotion = remember {
@@ -195,10 +214,26 @@ fun NekoRecordApp(
         else false
     }
 
+    val tutorialSteps = remember {
+        listOf(
+            TutorialStep("home.status", "Trang chủ", "Đây là trạng thái hiện tại và nút Bắt đầu/Dừng. Bấm nút để bắt đầu theo dõi.", 0),
+            TutorialStep("nav", "Thanh điều hướng", "5 tab: Trang chủ, Phát, Kết thúc, Log, Cài đặt. Chạm để chuyển tab.", 0),
+            TutorialStep("home.permissions", "Quyền cần thiết", "Cấp các quyền này để app chạy ổn định.", 0),
+            TutorialStep("home.source", "Nguồn", "Nhập tài khoản TikTok cần theo dõi và chu kỳ kiểm tra.", 0),
+            TutorialStep("output.mode", "Phát", "Chọn nơi gửi hình và tiếng: quay màn hình, RTMP riêng, YouTube.", 1),
+            TutorialStep("end.mode", "Kết thúc", "Chọn cách biết live đã hết và restart máy sau khi dừng.", 2),
+            TutorialStep("log", "Log", "Xem log hoạt động của app ở đây.", 3),
+            TutorialStep("settings.list", "Cài đặt", "Mở các mục: quay video, livestream, YouTube, cập nhật, bóng nổi.", 4),
+            TutorialStep("settings.tutorial", "Hướng dẫn", "Bạn có thể xem lại hướng dẫn bất cứ lúc nào ở đây.", 4)
+        )
+    }
+
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior(
         rememberTopAppBarState()
     )
 
+    CompositionLocalProvider(LocalTutorialTargets provides targetRects) {
+    Box(Modifier.fillMaxSize()) {
     Scaffold(
         containerColor = MaterialTheme.colorScheme.surface,
         modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
@@ -222,7 +257,7 @@ fun NekoRecordApp(
                     onClick = if (state.running) onStop else onStart,
                     icon = {
                         Icon(
-                            if (state.running) Icons.Filled.Stop else Icons.Filled.PlayArrow,
+                            if (state.running) Icons.Rounded.Stop else Icons.Rounded.PlayArrow,
                             contentDescription = null
                         )
                     },
@@ -239,7 +274,8 @@ fun NekoRecordApp(
         bottomBar = {
             NavigationBar(
                 containerColor = MaterialTheme.colorScheme.surfaceContainer,
-                tonalElevation = 2.dp
+                tonalElevation = 2.dp,
+                modifier = Modifier.onGloballyPositioned { LocalTutorialTargets.current["nav"] = it.boundsInRoot() }
             ) {
                 navItems.forEach { (index, icon, label) ->
                     NavigationBarItem(
@@ -297,13 +333,102 @@ fun NekoRecordApp(
                         3 -> LogTab()
                         else -> SettingsTab(
                             settings, onUpdate, onSignInYouTube, onPickTokenFile,
-                            onPickRecordingLocation
+                            onPickRecordingLocation,
+                            onStartTutorial = {
+                                tutorialStep = 0
+                                tutorialActive = true
+                            }
                         )
                     }
                 }
             }
         }
-    }
+
+        // Tutorial prompt on first launch.
+        if (showTutorialPrompt) {
+            AlertDialog(
+                onDismissRequest = { },
+                title = { Text("Xem hướng dẫn sử dụng?") },
+                text = { Text("Bạn có muốn xem hướng dẫn nhanh về cách dùng NekoRecord không?") },
+                confirmButton = {
+                    Button(onClick = {
+                        showTutorialPrompt = false
+                        tutorialStep = 0
+                        tutorialActive = true
+                    }) { Text("Có") }
+                },
+                dismissButton = {
+                    OutlinedButton(onClick = {
+                        showTutorialPrompt = false
+                        onUpdate { it.copy(tutorialSeen = true) }
+                    }) { Text("Không") }
+                }
+            )
+        }
+
+        // Coach-mark overlay.
+        if (tutorialActive && tutorialSteps.isNotEmpty()) {
+            val step = tutorialSteps.getOrElse(tutorialStep) { tutorialSteps.last() }
+            val rect = targetRects[step.targetKey]
+            val density = LocalDensity.current
+            Box(Modifier.fillMaxSize()) {
+                Canvas(Modifier.fillMaxSize()) {
+                    val path = Path().apply {
+                        addRect(Rect(0f, 0f, size.width, size.height))
+                        rect?.let { addRect(it) }
+                        fillType = PathFillType.EvenOdd
+                    }
+                    drawPath(path, Color.Black.copy(alpha = 0.55f))
+                    rect?.let { r ->
+                        drawRect(
+                            color = Color.White,
+                            topLeft = r.topLeft,
+                            size = r.size,
+                            style = androidx.compose.ui.graphics.drawscope.Stroke(width = 2.dp.toPx())
+                        )
+                    }
+                }
+                Surface(
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .padding(16.dp)
+                        .fillMaxWidth(),
+                    shape = MaterialTheme.shapes.large,
+                    color = MaterialTheme.colorScheme.surface,
+                    tonalElevation = 6.dp
+                ) {
+                    Column(
+                        modifier = Modifier.padding(20.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(step.title, style = MaterialTheme.typography.titleMedium)
+                        Text(step.text, style = MaterialTheme.typography.bodyMedium)
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)
+                        ) {
+                            TextButton(onClick = {
+                                tutorialActive = false
+                                onUpdate { it.copy(tutorialSeen = true) }
+                            }) { Text("Bỏ qua") }
+                            Button(onClick = {
+                                if (tutorialStep >= tutorialSteps.lastIndex) {
+                                    tutorialActive = false
+                                    onUpdate { it.copy(tutorialSeen = true) }
+                                } else {
+                                    tutorialStep++
+                                }
+                            }) {
+                                Text(if (tutorialStep >= tutorialSteps.lastIndex) "Hoàn thành" else "Tiếp")
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+    } // Box
+    } // CompositionLocalProvider
 }
 
 // ------------------------------------------------------------ layout pieces
@@ -345,6 +470,7 @@ private fun SectionHeader(title: String, subtitle: String? = null) {
 private fun Section(
     title: String,
     subtitle: String? = null,
+    modifier: Modifier = Modifier,
     content: @Composable ColumnScope.() -> Unit
 ) {
     Card(
@@ -352,7 +478,8 @@ private fun Section(
             containerColor = MaterialTheme.colorScheme.surfaceContainerLow
         ),
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-        shape = MaterialTheme.shapes.large
+        shape = MaterialTheme.shapes.large,
+        modifier = modifier
     ) {
         Column(
             modifier = Modifier
@@ -383,10 +510,11 @@ private fun ListRow(
     leadingIcon: ImageVector? = null,
     leadingTint: Color? = null,
     trailing: (@Composable () -> Unit)? = null,
-    onClick: (() -> Unit)? = null
+    onClick: (() -> Unit)? = null,
+    modifier: Modifier = Modifier
 ) {
     Row(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .then(
                 if (onClick != null) Modifier.clickable(onClick = onClick)
@@ -551,14 +679,20 @@ private fun MonitorTab(
     val state by MonitorBus.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
 
-    TabContent {
-        // The one card on this screen: status and the main action belong
-        // together, on one topic.
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+    ) {
+        // Hero status card, full width.
         Card(
             colors = CardDefaults.cardColors(
                 containerColor = MaterialTheme.colorScheme.primaryContainer
             ),
-            shape = MaterialTheme.shapes.extraLarge
+            shape = MaterialTheme.shapes.extraLarge,
+            modifier = Modifier
+                .fillMaxWidth()
+                .onGloballyPositioned { LocalTutorialTargets.current["home.status"] = it.boundsInRoot() }
         ) {
             Column(
                 modifier = Modifier.padding(24.dp),
@@ -569,7 +703,7 @@ private fun MonitorTab(
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Icon(
-                        Icons.Filled.Home,
+                        Icons.Rounded.Home,
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.onPrimaryContainer,
                         modifier = Modifier.size(20.dp)
@@ -607,14 +741,22 @@ private fun MonitorTab(
 
                 Text(
                     if (state.running) "Đang theo dõi. Bấm nút bên dưới để dừng."
-                    else "Bấm nút bên dưới để bắt đầu theo dõi.",
+                    else                 "Bấm nút bên dưới để bắt đầu theo dõi.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onPrimaryContainer
                 )
             }
         }
 
-        Section("Quyền cần thiết", "App cần các quyền này để chạy ổn định.") {
+        Column(
+            modifier = Modifier.padding(horizontal = 16.dp, top = 24.dp, bottom = 32.dp),
+            verticalArrangement = Arrangement.spacedBy(24.dp)
+        ) {
+        Section(
+            "Quyền cần thiết",
+            "App cần các quyền này để chạy ổn định.",
+            modifier = Modifier.onGloballyPositioned { LocalTutorialTargets.current["home.permissions"] = it.boundsInRoot() }
+        ) {
             PermissionRow(
                 "Hiển thị trên ứng dụng khác",
                 permissions.overlay,
@@ -671,7 +813,11 @@ private fun MonitorTab(
             )
         }
 
-        Section("Nguồn", "Tài khoản TikTok cần theo dõi.") {
+        Section(
+            "Nguồn",
+            "Tài khoản TikTok cần theo dõi.",
+            modifier = Modifier.onGloballyPositioned { LocalTutorialTargets.current["home.source"] = it.boundsInRoot() }
+        ) {
             TextFieldRow(
                 "Tài khoản TikTok",
                 settings.tiktokUser,
@@ -693,7 +839,8 @@ private fun MonitorTab(
         Section("Cập nhật ứng dụng") {
             UpdateSectionContent(settings, onUpdate)
         }
-    }
+        } // inner column
+    } // outer column
 }
 
 @Composable
@@ -709,7 +856,7 @@ private fun PermissionRow(
     ListRow(
         title = title,
         supporting = if (granted) "Đã cấp" else "Chưa cấp",
-        leadingIcon = if (granted) Icons.Filled.CheckCircle else Icons.Filled.Warning,
+        leadingIcon = if (granted) Icons.Rounded.CheckCircle else Icons.Rounded.Warning,
         leadingTint = if (granted) StatusLiveColor else StatusWarnColor,
         trailing = trailingAction
     )
@@ -795,7 +942,7 @@ private fun UpdateSectionContent(
             )
             if (checked && !busy && update == null) {
                 Icon(
-                    Icons.Filled.CheckCircle,
+                    Icons.Rounded.CheckCircle,
                     contentDescription = null,
                     tint = StatusLiveColor,
                     modifier = Modifier.size(20.dp)
@@ -910,7 +1057,11 @@ private fun UpdateSectionContent(
 @Composable
 private fun OutputTab(settings: Settings, onUpdate: ((Settings) -> Settings) -> Unit) {
     TabContent {
-        Section("Cách phát", "Chọn nơi gửi hình và tiếng.") {
+        Section(
+            "Cách phát",
+            "Chọn nơi gửi hình và tiếng.",
+            modifier = Modifier.onGloballyPositioned { LocalTutorialTargets.current["output.mode"] = it.boundsInRoot() }
+        ) {
             ChipRow(
                 options = listOf(
                     StreamMode.SCREEN_RECORD to "Quay màn hình",
@@ -960,7 +1111,7 @@ private fun OutputTab(settings: Settings, onUpdate: ((Settings) -> Settings) -> 
                     title = if (settings.ytRefreshToken.isBlank())
                         "Chưa kết nối YouTube" else "Đã kết nối YouTube",
                     leadingIcon = if (settings.ytRefreshToken.isBlank())
-                        Icons.Filled.Warning else Icons.Filled.CheckCircle,
+                        Icons.Rounded.Warning else Icons.Rounded.CheckCircle,
                     leadingTint = if (settings.ytRefreshToken.isBlank())
                         StatusWarnColor else StatusLiveColor
                 )
@@ -972,7 +1123,10 @@ private fun OutputTab(settings: Settings, onUpdate: ((Settings) -> Settings) -> 
 @Composable
 private fun EndTab(settings: Settings, onUpdate: ((Settings) -> Settings) -> Unit) {
     TabContent {
-        Section("Cách biết live đã hết") {
+        Section(
+            "Cách biết live đã hết",
+            modifier = Modifier.onGloballyPositioned { LocalTutorialTargets.current["end.mode"] = it.boundsInRoot() }
+        ) {
             ChipRow(
                 options = listOf(
                     EndDetectMode.OFFLINE_POLL to "Hỏi TikTok",
@@ -1043,7 +1197,11 @@ private fun EndTab(settings: Settings, onUpdate: ((Settings) -> Settings) -> Uni
 @Composable
 private fun LogTab() {
     val state by MonitorBus.state.collectAsStateWithLifecycle()
-    Column(modifier = Modifier.fillMaxSize()) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .onGloballyPositioned { LocalTutorialTargets.current["log"] = it.boundsInRoot() }
+    ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -1068,7 +1226,7 @@ private fun LogTab() {
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Icon(
-                            Icons.Filled.Article,
+                            Icons.Rounded.Article,
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.size(48.dp)
@@ -1225,9 +1383,9 @@ private fun SettingsTab(
     onUpdate: ((Settings) -> Settings) -> Unit,
     onSignInYouTube: () -> Unit,
     onPickTokenFile: () -> Unit,
-    onPickRecordingLocation: () -> Unit
+    onPickRecordingLocation: () -> Unit,
+    onStartTutorial: () -> Unit = {}
 ) {
-    var showTutorial by remember { mutableStateOf(false) }
     var section by rememberSaveable { mutableStateOf<String?>(null) }
 
     BackHandler(enabled = section != null) { section = null }
@@ -1244,51 +1402,57 @@ private fun SettingsTab(
                 ListRow(
                     title = "Hướng dẫn sử dụng",
                     supporting = "Cách dùng NekoRecord",
-                    leadingIcon = Icons.Filled.Info,
-                    trailing = { Icon(Icons.Filled.ChevronRight, contentDescription = null) },
-                    onClick = { showTutorial = true }
+                    leadingIcon = Icons.Rounded.Info,
+                    trailing = { Icon(Icons.Rounded.ChevronRight, contentDescription = null) },
+                    onClick = { onStartTutorial() },
+                    modifier = Modifier
+                        .padding(horizontal = 20.dp)
+                        .onGloballyPositioned { LocalTutorialTargets.current["settings.tutorial"] = it.boundsInRoot() }
                 )
             }
 
-            Section("Chức năng") {
+            Section(
+                "Chức năng",
+                modifier = Modifier.onGloballyPositioned { LocalTutorialTargets.current["settings.list"] = it.boundsInRoot() }
+            ) {
                 ListRow(
                     "Chức năng quay video",
                     "Chất lượng quay, vị trí lưu video",
-                    Icons.Filled.Videocam,
+                    Icons.Rounded.Videocam,
                     onClick = { section = "recording" },
-                    trailing = { Icon(Icons.Filled.ChevronRight, contentDescription = null) }
+                    trailing = { Icon(Icons.Rounded.ChevronRight, contentDescription = null) }
                 )
                 RowDivider()
                 ListRow(
                     "Cài đặt livestream",
                     "Chất lượng livestream",
-                    Icons.Filled.Visibility,
+                    Icons.Rounded.Visibility,
                     onClick = { section = "streaming" },
-                    trailing = { Icon(Icons.Filled.ChevronRight, contentDescription = null) }
+                    trailing = { Icon(Icons.Rounded.ChevronRight, contentDescription = null) }
                 )
                 RowDivider()
                 ListRow(
                     "YouTube",
                     "Đăng nhập Google hoặc nhập file token",
-                    Icons.Filled.PlayArrow,
+                    Icons.Rounded.PlayArrow,
                     onClick = { section = "youtube" },
-                    trailing = { Icon(Icons.Filled.ChevronRight, contentDescription = null) }
+                    trailing = { Icon(Icons.Rounded.ChevronRight, contentDescription = null) }
                 )
                 RowDivider()
                 ListRow(
                     "Cập nhật ứng dụng",
                     "Tự kiểm tra bản mới",
-                    Icons.Filled.Refresh,
+                    Icons.Rounded.Refresh,
                     onClick = { section = "update" },
-                    trailing = { Icon(Icons.Filled.ChevronRight, contentDescription = null) }
+                    trailing = { Icon(Icons.Rounded.ChevronRight, contentDescription = null) }
                 )
                 RowDivider()
                 ListRow(
                     "Bóng nổi",
                     "Bóng NekoRecord trên màn hình",
-                    Icons.Filled.Star,
+                    Icons.Rounded.Star,
                     onClick = { section = "floating" },
-                    trailing = { Icon(Icons.Filled.ChevronRight, contentDescription = null) }
+                    trailing = { Icon(Icons.Rounded.ChevronRight, contentDescription = null) }
                 )
             }
         } else {
@@ -1297,7 +1461,7 @@ private fun SettingsTab(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 IconButton(onClick = { section = null }) {
-                    Icon(Icons.Filled.ArrowBack, contentDescription = "Quay lại")
+                    Icon(Icons.Rounded.ArrowBack, contentDescription = "Quay lại")
                 }
                 Text(
                     when (section) {
@@ -1364,7 +1528,7 @@ private fun SettingsTab(
                             title = if (settings.ytRefreshToken.isBlank())
                                 "Chưa kết nối" else "Đã kết nối Google",
                             leadingIcon = if (settings.ytRefreshToken.isBlank())
-                                Icons.Filled.Warning else Icons.Filled.CheckCircle,
+                                Icons.Rounded.Warning else Icons.Rounded.CheckCircle,
                             leadingTint = if (settings.ytRefreshToken.isBlank())
                                 StatusWarnColor else StatusLiveColor
                         )
@@ -1490,9 +1654,6 @@ private fun SettingsTab(
         }
     }
 
-    if (showTutorial) {
-        TutorialDialog(onDismiss = { showTutorial = false })
-    }
 }
 
 @Composable
@@ -1616,6 +1777,15 @@ private fun QualitySettingsEditor(
         }
     }
 }
+
+val LocalTutorialTargets = compositionLocalOf<MutableMap<String, Rect>> { mutableMapOf() }
+
+private data class TutorialStep(
+    val targetKey: String,
+    val title: String,
+    val text: String,
+    val tab: Int? = null
+)
 
 @Composable
 private fun TutorialDialog(onDismiss: () -> Unit) {
