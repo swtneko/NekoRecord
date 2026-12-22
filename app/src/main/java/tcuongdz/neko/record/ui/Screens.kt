@@ -377,12 +377,20 @@ private fun ListRow(
         horizontalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         leadingIcon?.let {
-            Icon(
-                it,
-                contentDescription = null,
-                tint = leadingTint ?: MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(24.dp)
-            )
+            Surface(
+                shape = MaterialTheme.shapes.small,
+                color = (leadingTint ?: MaterialTheme.colorScheme.primary).copy(alpha = 0.12f),
+                modifier = Modifier.size(40.dp)
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        it,
+                        contentDescription = null,
+                        tint = leadingTint ?: MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(22.dp)
+                    )
+                }
+            }
         }
         Column(
             modifier = Modifier.weight(1f),
@@ -427,7 +435,7 @@ private fun FieldLabel(text: String) {
 // neutral label, so the text always keeps its contrast.
 @Composable
 private fun StatusBadge(phase: Phase) {
-    Surface(shape = MaterialTheme.shapes.small, color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+    Surface(shape = CircleShape, color = MaterialTheme.colorScheme.surfaceContainerHigh) {
         Row(
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
