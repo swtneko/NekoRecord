@@ -754,7 +754,7 @@ private fun MonitorTab(
         }
 
         Column(
-            modifier = Modifier.padding(horizontal = 16.dp, top = 24.dp, bottom = 32.dp),
+            modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 24.dp, bottom = 32.dp),
             verticalArrangement = Arrangement.spacedBy(24.dp)
         ) {
         Section(
