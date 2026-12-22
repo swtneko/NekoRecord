@@ -23,6 +23,7 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -164,6 +165,7 @@ fun NekoRecordApp(
     val state by MonitorBus.state.collectAsStateWithLifecycle()
     var tab by rememberSaveable { mutableIntStateOf(0) }
     val context = LocalContext.current
+    val targets = LocalTutorialTargets.current
 
     // Tutorial (coach marks) state.
     var tutorialActive by remember { mutableStateOf(false) }
@@ -275,7 +277,7 @@ fun NekoRecordApp(
             NavigationBar(
                 containerColor = MaterialTheme.colorScheme.surfaceContainer,
                 tonalElevation = 2.dp,
-                modifier = Modifier.onGloballyPositioned { LocalTutorialTargets.current["nav"] = it.boundsInRoot() }
+                modifier = Modifier.onGloballyPositioned { targets["nav"] = it.boundsInRoot() }
             ) {
                 navItems.forEach { (index, icon, label) ->
                     NavigationBarItem(
@@ -385,7 +387,7 @@ fun NekoRecordApp(
                             color = Color.White,
                             topLeft = r.topLeft,
                             size = r.size,
-                            style = androidx.compose.ui.graphics.drawscope.Stroke(width = 2.dp.toPx())
+                            style = androidx.compose.ui.graphics.drawscope.Stroke(width = 2f)
                         )
                     }
                 }
@@ -679,6 +681,7 @@ private fun MonitorTab(
 ) {
     val state by MonitorBus.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
+    val targets = LocalTutorialTargets.current
 
     Column(
         modifier = Modifier
@@ -693,7 +696,7 @@ private fun MonitorTab(
             shape = MaterialTheme.shapes.extraLarge,
             modifier = Modifier
                 .fillMaxWidth()
-                .onGloballyPositioned { LocalTutorialTargets.current["home.status"] = it.boundsInRoot() }
+                .onGloballyPositioned { targets["home.status"] = it.boundsInRoot() }
         ) {
             Column(
                 modifier = Modifier.padding(24.dp),
@@ -756,7 +759,7 @@ private fun MonitorTab(
         Section(
             "Quyền cần thiết",
             "App cần các quyền này để chạy ổn định.",
-            modifier = Modifier.onGloballyPositioned { LocalTutorialTargets.current["home.permissions"] = it.boundsInRoot() }
+            modifier = Modifier.onGloballyPositioned { targets["home.permissions"] = it.boundsInRoot() }
         ) {
             PermissionRow(
                 "Hiển thị trên ứng dụng khác",
@@ -817,7 +820,7 @@ private fun MonitorTab(
         Section(
             "Nguồn",
             "Tài khoản TikTok cần theo dõi.",
-            modifier = Modifier.onGloballyPositioned { LocalTutorialTargets.current["home.source"] = it.boundsInRoot() }
+            modifier = Modifier.onGloballyPositioned { targets["home.source"] = it.boundsInRoot() }
         ) {
             TextFieldRow(
                 "Tài khoản TikTok",
@@ -1057,11 +1060,12 @@ private fun UpdateSectionContent(
 
 @Composable
 private fun OutputTab(settings: Settings, onUpdate: ((Settings) -> Settings) -> Unit) {
+    val targets = LocalTutorialTargets.current
     TabContent {
         Section(
             "Cách phát",
             "Chọn nơi gửi hình và tiếng.",
-            modifier = Modifier.onGloballyPositioned { LocalTutorialTargets.current["output.mode"] = it.boundsInRoot() }
+            modifier = Modifier.onGloballyPositioned { targets["output.mode"] = it.boundsInRoot() }
         ) {
             ChipRow(
                 options = listOf(
@@ -1123,10 +1127,11 @@ private fun OutputTab(settings: Settings, onUpdate: ((Settings) -> Settings) -> 
 
 @Composable
 private fun EndTab(settings: Settings, onUpdate: ((Settings) -> Settings) -> Unit) {
+    val targets = LocalTutorialTargets.current
     TabContent {
         Section(
             "Cách biết live đã hết",
-            modifier = Modifier.onGloballyPositioned { LocalTutorialTargets.current["end.mode"] = it.boundsInRoot() }
+            modifier = Modifier.onGloballyPositioned { targets["end.mode"] = it.boundsInRoot() }
         ) {
             ChipRow(
                 options = listOf(
@@ -1198,10 +1203,11 @@ private fun EndTab(settings: Settings, onUpdate: ((Settings) -> Settings) -> Uni
 @Composable
 private fun LogTab() {
     val state by MonitorBus.state.collectAsStateWithLifecycle()
+    val targets = LocalTutorialTargets.current
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .onGloballyPositioned { LocalTutorialTargets.current["log"] = it.boundsInRoot() }
+            .onGloballyPositioned { targets["log"] = it.boundsInRoot() }
     ) {
         Row(
             modifier = Modifier
@@ -1387,6 +1393,7 @@ private fun SettingsTab(
     onPickRecordingLocation: () -> Unit,
     onStartTutorial: () -> Unit = {}
 ) {
+    val targets = LocalTutorialTargets.current
     var section by rememberSaveable { mutableStateOf<String?>(null) }
 
     BackHandler(enabled = section != null) { section = null }
@@ -1408,13 +1415,13 @@ private fun SettingsTab(
                     onClick = { onStartTutorial() },
                     modifier = Modifier
                         .padding(horizontal = 20.dp)
-                        .onGloballyPositioned { LocalTutorialTargets.current["settings.tutorial"] = it.boundsInRoot() }
+                        .onGloballyPositioned { targets["settings.tutorial"] = it.boundsInRoot() }
                 )
             }
 
             Section(
                 "Chức năng",
-                modifier = Modifier.onGloballyPositioned { LocalTutorialTargets.current["settings.list"] = it.boundsInRoot() }
+                modifier = Modifier.onGloballyPositioned { targets["settings.list"] = it.boundsInRoot() }
             ) {
                 ListRow(
                     "Chức năng quay video",
