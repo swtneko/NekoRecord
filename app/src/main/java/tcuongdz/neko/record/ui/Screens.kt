@@ -401,7 +401,7 @@ fun NekoRecordApp(
                     r.bottom > bottomSafePx -> r.bottom - bottomSafePx
                     else -> 0f
                 }
-                if (delta != 0f) ss.animateScrollBy(delta)
+                if (delta != 0f) ss.animateScrollTo((ss.value + delta).toInt().coerceAtLeast(0))
             }
             Box(Modifier.fillMaxSize()) {
                 Canvas(Modifier.fillMaxSize()) {
