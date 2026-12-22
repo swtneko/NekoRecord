@@ -150,14 +150,14 @@ class FloatingBallService : Service() {
                 cornerRadius = dp(20).toFloat()
                 setStroke(dp(1), Color.parseColor("#40FFFFFF"))
             }
-            setPadding(dp(10), dp(5), dp(10), dp(5))
-            elevation = dp(3).toFloat()
+            setPadding(dp(8), dp(4), dp(8), dp(4))
+            elevation = dp(2).toFloat()
         }
 
         val label = TextView(this).apply {
             text = "NekoRecord"
             setTextColor(white)
-            textSize = 9f
+            textSize = 8f
             maxLines = 1
             setTypeface(typeface, android.graphics.Typeface.BOLD)
             letterSpacing = 0.03f

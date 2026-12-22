@@ -12,6 +12,8 @@ import android.provider.Settings as SystemSettings
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -47,14 +49,17 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.Article
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.List
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.StopCircle
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material.icons.filled.Visibility
@@ -72,6 +77,7 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
@@ -175,10 +181,10 @@ fun NekoRecordApp(
     }
 
     val navItems = listOf(
-        Triple(0, Icons.Filled.Visibility, "Theo dõi"),
+        Triple(0, Icons.Filled.Home, "Trang chủ"),
         Triple(1, Icons.Filled.Videocam, "Phát"),
-        Triple(2, Icons.Filled.Stop, "Kết thúc"),
-        Triple(3, Icons.Filled.List, "Log"),
+        Triple(2, Icons.Filled.StopCircle, "Kết thúc"),
+        Triple(3, Icons.Filled.Article, "Log"),
         Triple(4, Icons.Filled.Settings, "Cài đặt")
     )
 
@@ -197,10 +203,10 @@ fun NekoRecordApp(
         modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         topBar = {
             LargeTopAppBar(
-                title = { Text("NekoRecord") },
+                title = { Text("NekoRecord", style = MaterialTheme.typography.headlineMedium) },
                 actions = {
                     StatusBadge(state.phase)
-                    Spacer(Modifier.width(16.dp))
+                    Spacer(Modifier.width(12.dp))
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
                     containerColor = MaterialTheme.colorScheme.surface,
@@ -210,14 +216,24 @@ fun NekoRecordApp(
             )
         },
         bottomBar = {
-            NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainer) {
+            NavigationBar(
+                containerColor = MaterialTheme.colorScheme.surfaceContainer,
+                tonalElevation = 2.dp
+            ) {
                 navItems.forEach { (index, icon, label) ->
                     NavigationBarItem(
                         selected = tab == index,
                         onClick = { tab = index },
                         icon = { Icon(icon, contentDescription = null) },
                         label = { Text(label, maxLines = 1) },
-                        alwaysShowLabel = true
+                        alwaysShowLabel = true,
+                        colors = NavigationBarItemDefaults.colors(
+                            selectedIconColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                            selectedTextColor = MaterialTheme.colorScheme.onSurface,
+                            indicatorColor = MaterialTheme.colorScheme.secondaryContainer,
+                            unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                            unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                     )
                 }
             }
@@ -231,13 +247,13 @@ fun NekoRecordApp(
                 } else {
                     val forward = targetState > initialState
                     (
-                        slideInHorizontally(tween(300)) { width ->
-                            if (forward) width / 7 else -width / 7
-                        } + fadeIn(tween(240))
+                        slideInHorizontally(spring(stiffness = Spring.StiffnessMediumLow)) { width ->
+                            if (forward) width / 6 else -width / 6
+                        } + fadeIn(tween(200))
                         ).togetherWith(
-                        slideOutHorizontally(tween(200)) { width ->
-                            if (forward) -width / 7 else width / 7
-                        } + fadeOut(tween(140))
+                        slideOutHorizontally(spring(stiffness = Spring.StiffnessMediumLow)) { width ->
+                            if (forward) -width / 6 else width / 6
+                        } + fadeOut(tween(120))
                     )
                 }
             },
@@ -310,10 +326,22 @@ private fun Section(
     subtitle: String? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {
-    Column(modifier = Modifier.fillMaxWidth()) {
-        SectionHeader(title, subtitle)
-        Spacer(Modifier.height(4.dp))
-        content()
+    Card(
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+        ),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+        shape = MaterialTheme.shapes.large
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            SectionHeader(title, subtitle)
+            content()
+        }
     }
 }
 
@@ -499,31 +527,41 @@ private fun MonitorTab(
         // together, on one topic.
         Card(
             colors = CardDefaults.cardColors(
-                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
-            )
+                containerColor = MaterialTheme.colorScheme.primaryContainer
+            ),
+            shape = MaterialTheme.shapes.extraLarge
         ) {
             Column(
-                modifier = Modifier.padding(20.dp),
+                modifier = Modifier.padding(24.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Icon(
+                        Icons.Filled.Home,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                        modifier = Modifier.size(20.dp)
+                    )
                     Text(
                         "Trạng thái",
                         style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = MaterialTheme.colorScheme.onPrimaryContainer
                     )
+                }
+                Text(
+                    statusText(state.phase),
+                    style = MaterialTheme.typography.headlineLarge,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer
+                )
+                if (state.details.isNotBlank()) {
                     Text(
-                        statusText(state.phase),
-                        style = MaterialTheme.typography.headlineMedium,
-                        color = MaterialTheme.colorScheme.onSurface
+                        state.details,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer
                     )
-                    if (state.details.isNotBlank()) {
-                        Text(
-                            state.details,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
                 }
 
                 AnimatedVisibility(
@@ -534,7 +572,7 @@ private fun MonitorTab(
                     Text(
                         "Bitrate thật: ${state.currentBitrateKbps} kbps",
                         style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = MaterialTheme.colorScheme.onPrimaryContainer
                     )
                 }
 
@@ -1004,12 +1042,30 @@ private fun LogTab() {
         ) {
             if (state.log.isEmpty()) {
                 item {
-                    Text(
-                        "Chưa có hoạt động nào. Log hiện ở đây khi app chạy.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(top = 8.dp)
-                    )
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 48.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(
+                            Icons.Filled.Article,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(48.dp)
+                        )
+                        Text(
+                            "Chưa có hoạt động nào",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            "Log hiện ở đây khi app chạy.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                 }
             }
             items(state.log) { line ->
@@ -1160,13 +1216,21 @@ private fun SettingsTab(
 
     TabContent {
         if (section == null) {
-            ListRow(
-                title = "Hướng dẫn sử dụng",
-                supporting = "Cách dùng NekoRecord",
-                leadingIcon = Icons.Filled.Info,
-                trailing = { Icon(Icons.Filled.ChevronRight, contentDescription = null) },
-                onClick = { showTutorial = true }
-            )
+            Card(
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+                ),
+                shape = MaterialTheme.shapes.large,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                ListRow(
+                    title = "Hướng dẫn sử dụng",
+                    supporting = "Cách dùng NekoRecord",
+                    leadingIcon = Icons.Filled.Info,
+                    trailing = { Icon(Icons.Filled.ChevronRight, contentDescription = null) },
+                    onClick = { showTutorial = true }
+                )
+            }
 
             Section("Chức năng") {
                 ListRow(
