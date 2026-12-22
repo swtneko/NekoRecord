@@ -66,6 +66,7 @@ import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
@@ -214,6 +215,26 @@ fun NekoRecordApp(
                 ),
                 scrollBehavior = scrollBehavior
             )
+        },
+        floatingActionButton = {
+            if (tab == 0) {
+                ExtendedFloatingActionButton(
+                    onClick = if (state.running) onStop else onStart,
+                    icon = {
+                        Icon(
+                            if (state.running) Icons.Filled.Stop else Icons.Filled.PlayArrow,
+                            contentDescription = null
+                        )
+                    },
+                    text = { Text(if (state.running) "Dừng" else "Bắt đầu") },
+                    containerColor = if (state.running)
+                        MaterialTheme.colorScheme.errorContainer
+                    else MaterialTheme.colorScheme.primaryContainer,
+                    contentColor = if (state.running)
+                        MaterialTheme.colorScheme.onErrorContainer
+                    else MaterialTheme.colorScheme.onPrimaryContainer
+                )
+            }
         },
         bottomBar = {
             NavigationBar(
@@ -584,23 +605,12 @@ private fun MonitorTab(
                     )
                 }
 
-                Button(
-                    onClick = if (state.running) onStop else onStart,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 56.dp)
-                ) {
-                    Icon(
-                        if (state.running) Icons.Filled.Stop else Icons.Filled.PlayArrow,
-                        contentDescription = null,
-                        modifier = Modifier.size(20.dp)
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    Text(
-                        if (state.running) "Dừng" else "Bắt đầu theo dõi",
-                        style = MaterialTheme.typography.titleMedium
-                    )
-                }
+                Text(
+                    if (state.running) "Đang theo dõi. Bấm nút bên dưới để dừng."
+                    else "Bấm nút bên dưới để bắt đầu theo dõi.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer
+                )
             }
         }
 
