@@ -17,6 +17,7 @@ local.properties
 # Documentation (not needed for build)
 *.md
 README*
+!README.md
 
 # Website source is maintained in a separate repo
 site/
