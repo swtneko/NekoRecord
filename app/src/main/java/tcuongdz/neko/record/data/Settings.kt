@@ -2,6 +2,16 @@ package tcuongdz.neko.record.data
 
 import kotlinx.serialization.Serializable
 
+/** Look of the app. */
+@Serializable
+enum class AppTheme {
+    /** Material 3, Pixel look with dynamic color. */
+    MATERIAL,
+
+    /** Cute look: cream paper, pastel cards, round font. */
+    CUTE
+}
+
 /** What the app sends the picture to. */
 @Serializable
 enum class StreamMode {
@@ -121,7 +131,10 @@ data class Settings(
     val lastUpdateCheckMillis: Long = 0L,
 
     // ---- tutorial ----
-    val tutorialSeen: Boolean = false
+    val tutorialSeen: Boolean = false,
+
+    // ---- look ----
+    val appTheme: AppTheme = AppTheme.MATERIAL
 ) {
     val markers: List<String>
         get() = endMarkers.split("\n").map { it.trim() }.filter { it.isNotEmpty() }

@@ -25,7 +25,9 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -50,6 +52,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -60,6 +63,7 @@ import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.List
+import androidx.compose.material.icons.rounded.Pets
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Settings
@@ -151,6 +155,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.math.roundToInt
 import rikka.shizuku.Shizuku
+import tcuongdz.neko.record.data.AppTheme
 import tcuongdz.neko.record.data.AudioSource
 import tcuongdz.neko.record.data.EndDetectMode
 import tcuongdz.neko.record.data.Orientation
@@ -227,7 +232,7 @@ fun NekoRecordApp(
             TutorialStep("output.mode", "Phát", "Chọn nơi gửi hình và tiếng: quay màn hình, RTMP riêng, YouTube.", 1),
             TutorialStep("end.mode", "Kết thúc", "Chọn cách biết live đã hết và restart máy sau khi dừng.", 2),
             TutorialStep("log", "Log", "Xem log hoạt động của app ở đây.", 3),
-            TutorialStep("settings.list", "Cài đặt", "Mở các mục: quay video, livestream, YouTube, cập nhật, bóng nổi.", 4),
+            TutorialStep("settings.list", "Cài đặt", "Mở các mục: giao diện, quay video, livestream, YouTube, cập nhật, bóng nổi.", 4),
             TutorialStep("settings.tutorial", "Hướng dẫn", "Bạn có thể xem lại hướng dẫn bất cứ lúc nào ở đây.", 4)
         )
     }
@@ -256,22 +261,43 @@ fun NekoRecordApp(
         rememberTopAppBarState()
     )
 
+    val cute = LocalCuteTheme.current
+
     CompositionLocalProvider(LocalTutorialTargets provides targetRects) {
     Box(Modifier.fillMaxSize()) {
+    if (cute) CuteDots()
     Scaffold(
-        containerColor = MaterialTheme.colorScheme.surface,
+        containerColor = if (cute) Color.Transparent else MaterialTheme.colorScheme.surface,
         modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         topBar = {
             LargeTopAppBar(
-                title = { Text("NekoRecord", style = MaterialTheme.typography.headlineMedium) },
+                title = {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (cute) {
+                            Icon(
+                                Icons.Rounded.Pets,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary
+                            )
+                            Spacer(Modifier.width(8.dp))
+                        }
+                        Text(
+                            "NekoRecord",
+                            style = MaterialTheme.typography.headlineMedium,
+                            color = if (cute) MaterialTheme.colorScheme.primary
+                            else MaterialTheme.colorScheme.onSurface
+                        )
+                    }
+                },
                 modifier = Modifier.onGloballyPositioned { targetRects["appbar"] = it.boundsInRoot() },
                 actions = {
                     StatusBadge(state.phase)
                     Spacer(Modifier.width(12.dp))
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.surface,
-                    scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainer
+                    containerColor = if (cute) Color.Transparent else MaterialTheme.colorScheme.surface,
+                    scrolledContainerColor = if (cute) MaterialTheme.colorScheme.surfaceContainerLow
+                    else MaterialTheme.colorScheme.surfaceContainer
                 ),
                 scrollBehavior = scrollBehavior
             )
@@ -290,6 +316,7 @@ fun NekoRecordApp(
                     text = { Text(if (state.running) "Dừng" else "Bắt đầu") },
                     containerColor = if (state.running)
                         MaterialTheme.colorScheme.errorContainer
+                    else if (cute) MaterialTheme.colorScheme.secondaryContainer
                     else MaterialTheme.colorScheme.primaryContainer,
                     contentColor = if (state.running)
                         MaterialTheme.colorScheme.onErrorContainer
@@ -298,10 +325,19 @@ fun NekoRecordApp(
             }
         },
         bottomBar = {
+            val navShape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
             NavigationBar(
-                containerColor = MaterialTheme.colorScheme.surfaceContainer,
-                tonalElevation = 2.dp,
-                modifier = Modifier.onGloballyPositioned { targetRects["nav"] = it.boundsInRoot() }
+                containerColor = if (cute) MaterialTheme.colorScheme.surfaceContainerLowest
+                else MaterialTheme.colorScheme.surfaceContainer,
+                tonalElevation = if (cute) 0.dp else 2.dp,
+                modifier = Modifier
+                    .then(
+                        if (cute) Modifier
+                            .clip(navShape)
+                            .border(2.dp, MaterialTheme.colorScheme.outlineVariant, navShape)
+                        else Modifier
+                    )
+                    .onGloballyPositioned { targetRects["nav"] = it.boundsInRoot() }
             ) {
                 navItems.forEach { (index, icon, label) ->
                     NavigationBarItem(
@@ -312,7 +348,8 @@ fun NekoRecordApp(
                         alwaysShowLabel = true,
                         colors = NavigationBarItemDefaults.colors(
                             selectedIconColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                            selectedTextColor = MaterialTheme.colorScheme.onSurface,
+                            selectedTextColor = if (cute) MaterialTheme.colorScheme.primary
+                            else MaterialTheme.colorScheme.onSurface,
                             indicatorColor = MaterialTheme.colorScheme.secondaryContainer,
                             unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
                             unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
@@ -566,6 +603,27 @@ fun NekoRecordApp(
 
 // ------------------------------------------------------------ layout pieces
 
+// Cute theme: a soft grid of dots on the cream page, like the web UI.
+@Composable
+private fun CuteDots() {
+    val dotColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.10f)
+    Canvas(Modifier.fillMaxSize()) {
+        val step = 26.dp.toPx()
+        val radius = 1.7.dp.toPx()
+        var y = step / 2f
+        var row = 0
+        while (y < size.height) {
+            var x = step / 2f + if (row % 2 == 1) step / 2f else 0f
+            while (x < size.width) {
+                drawCircle(dotColor, radius = radius, center = Offset(x, y))
+                x += step
+            }
+            y += step
+            row++
+        }
+    }
+}
+
 // A tab body: one column, 16dp side margins, 24dp between sections.
 @Composable
 private fun TabContent(
@@ -609,11 +667,14 @@ private fun Section(
     modifier: Modifier = Modifier,
     content: @Composable ColumnScope.() -> Unit
 ) {
+    val cute = LocalCuteTheme.current
     Card(
         colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+            containerColor = if (cute) MaterialTheme.colorScheme.surfaceContainerLowest
+            else MaterialTheme.colorScheme.surfaceContainerLow
         ),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+        elevation = CardDefaults.cardElevation(defaultElevation = if (cute) 0.dp else 1.dp),
+        border = if (cute) BorderStroke(2.dp, MaterialTheme.colorScheme.outlineVariant) else null,
         shape = MaterialTheme.shapes.large,
         modifier = modifier
     ) {
@@ -826,9 +887,11 @@ private fun MonitorTab(
         verticalArrangement = Arrangement.spacedBy(24.dp)
     ) {
         // Hero status card, full width, single consistent color.
+        val cute = LocalCuteTheme.current
         Card(
             colors = CardDefaults.cardColors(
-                containerColor = MaterialTheme.colorScheme.primaryContainer
+                containerColor = if (cute) MaterialTheme.colorScheme.tertiaryContainer
+                else MaterialTheme.colorScheme.primaryContainer
             ),
             shape = MaterialTheme.shapes.extraLarge,
             elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
@@ -1565,6 +1628,23 @@ private fun SettingsTab(
                         modifier = Modifier.onGloballyPositioned { targets["settings.tutorial"] = it.boundsInRoot() }
                     )
                 }
+            }
+
+            Section("Giao diện", "Chọn kiểu hiển thị của ứng dụng.") {
+                ChipRow(
+                    options = listOf(
+                        AppTheme.MATERIAL to "Pixel",
+                        AppTheme.CUTE to "Cute"
+                    ),
+                    selected = settings.appTheme,
+                    onSelect = { t -> onUpdate { it.copy(appTheme = t) } }
+                )
+                Spacer(Modifier.height(8.dp))
+                InfoText(
+                    if (settings.appTheme == AppTheme.CUTE)
+                        "Giao diện Cute: màu kem, thẻ màu pastel, chữ tròn."
+                    else "Giao diện Pixel: Material 3, màu theo hệ thống."
+                )
             }
 
             Section(

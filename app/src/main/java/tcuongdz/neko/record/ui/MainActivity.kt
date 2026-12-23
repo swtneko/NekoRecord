@@ -175,10 +175,9 @@ class MainActivity : ComponentActivity() {
 
 
         setContent {
-            NekoRecordTheme {
+            val settings by repo.state.collectAsStateWithLifecycle()
+            NekoRecordTheme(appTheme = settings.appTheme) {
                 Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-                    val settings by repo.state.collectAsStateWithLifecycle()
-
                     NekoRecordApp(
                         settings = settings,
                         onUpdate = { block -> repo.update(block) },
