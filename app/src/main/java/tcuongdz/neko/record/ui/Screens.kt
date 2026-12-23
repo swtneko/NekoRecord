@@ -12,6 +12,7 @@ import android.provider.Settings as SystemSettings
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -102,6 +103,7 @@ import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -113,26 +115,38 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathFillType
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.math.abs
+import kotlin.math.roundToInt
 import rikka.shizuku.Shizuku
 import tcuongdz.neko.record.data.AudioSource
 import tcuongdz.neko.record.data.EndDetectMode
@@ -248,6 +262,7 @@ fun NekoRecordApp(
         topBar = {
             LargeTopAppBar(
                 title = { Text("NekoRecord", style = MaterialTheme.typography.headlineMedium) },
+                modifier = Modifier.onGloballyPositioned { targets["appbar"] = it.boundsInRoot() },
                 actions = {
                     StatusBadge(state.phase)
                     Spacer(Modifier.width(12.dp))
@@ -381,98 +396,148 @@ fun NekoRecordApp(
         // Coach-mark overlay.
         if (tutorialActive && tutorialSteps.isNotEmpty()) {
             val step = tutorialSteps.getOrElse(tutorialStep) { tutorialSteps.last() }
-            val rect = targetRects[step.targetKey]
             val density = LocalDensity.current
-            val configuration = LocalConfiguration.current
-            val screenHeightPx = with(density) { configuration.screenHeightDp.dp.toPx() }
+            val margin = with(density) { 16.dp.toPx() }
+            val gap = with(density) { 12.dp.toPx() }
             val highlightColor = MaterialTheme.colorScheme.primary
-            // Put the note card opposite the target so it never covers it.
-            val cardAtTop = rect != null && rect.center.y > screenHeightPx / 2f
-            val targetTab = step.tab ?: tab
-            // Auto-scroll the underlying tab so the highlighted target is visible.
-            LaunchedEffect(tutorialActive, tutorialStep, rect, cardAtTop) {
-                val r = rect ?: return@LaunchedEffect
-                val ss = scrollStates.getOrElse(targetTab) { scrollStates.getOrElse(0) { ScrollState(0) } }
-                delay(120)
-                val topSafePx = if (cardAtTop) with(density) { 232.dp.toPx() } else with(density) { 96.dp.toPx() }
-                val bottomSafePx = if (cardAtTop) screenHeightPx - with(density) { 24.dp.toPx() } else screenHeightPx - with(density) { 232.dp.toPx() }
+
+            var overlayOrigin by remember { mutableStateOf(Offset.Zero) }
+            var overlaySize by remember { mutableStateOf(IntSize.Zero) }
+            var cardHeightPx by remember { mutableIntStateOf(0) }
+            var cardAtTop by remember(tutorialStep) { mutableStateOf<Boolean?>(null) }
+
+            fun toOverlay(r: Rect): Rect = r.translate(-overlayOrigin.x, -overlayOrigin.y)
+            fun overlayRect(key: String): Rect? = targetRects[key]?.let { toOverlay(it) }
+
+            // Keep the highlight and the note card clear of the app bar and the nav bar.
+            fun safeTop(): Float = maxOf(overlayRect("appbar")?.bottom ?: 0f, margin)
+            fun safeBottom(): Float = minOf(
+                overlayRect("nav")?.top ?: overlaySize.height.toFloat(),
+                overlaySize.height.toFloat() - margin
+            ).coerceAtLeast(safeTop() + margin)
+
+            val targetRect = overlayRect(step.targetKey)
+            val showCardAtTop = cardAtTop ?: (
+                targetRect != null &&
+                    targetRect.center.y - safeTop() > safeBottom() - targetRect.center.y
+                )
+
+            // Move the target into the free band next to the card with a smooth scroll.
+            LaunchedEffect(tutorialActive, tutorialStep, overlaySize.width, cardHeightPx > 0) {
+                if (!tutorialActive) return@LaunchedEffect
+                val key = step.targetKey
+                val tabIndex = step.tab ?: 0
+                val scroll = scrollStates.getOrNull(tabIndex)
+                delay(160) // let the tab transition place its content
+                val rect = withTimeoutOrNull(2000L) {
+                    snapshotFlow { overlayRect(key) }.filterNotNull().first()
+                } ?: return@LaunchedEffect
+
+                val top = safeTop()
+                val bottom = safeBottom()
+                val above = rect.center.y - top > bottom - rect.center.y
+                cardAtTop = above
+
+                // Fixed bars cannot scroll, and the log tab has no ScrollState.
+                if (key == "nav" || key == "appbar") return@LaunchedEffect
+                if (scroll == null || scroll.maxValue <= 0) return@LaunchedEffect
+
+                val cardHeight = if (cardHeightPx > 0) cardHeightPx.toFloat()
+                    else with(density) { 200.dp.toPx() }
+                var bandTop = top + margin + if (above) cardHeight + gap else 0f
+                var bandBottom = bottom - margin - if (above) 0f else cardHeight + gap
+                if (bandBottom - bandTop < with(density) { 72.dp.toPx() }) {
+                    // The card and the target do not fit together: keep the whole area.
+                    bandTop = top + margin
+                    bandBottom = bottom - margin
+                }
                 val delta = when {
-                    r.top < topSafePx -> topSafePx - r.top
-                    r.bottom > bottomSafePx -> r.bottom - bottomSafePx
+                    rect.height > bandBottom - bandTop -> rect.top - bandTop
+                    rect.top < bandTop -> rect.top - bandTop
+                    rect.bottom > bandBottom -> rect.bottom - bandBottom
                     else -> 0f
                 }
-                if (delta != 0f) ss.animateScrollTo((ss.value + delta).toInt().coerceAtLeast(0))
+                if (abs(delta) > 1f) {
+                    val goal = (scroll.value + delta).roundToInt().coerceIn(0, scroll.maxValue)
+                    scroll.animateScrollTo(goal, animationSpec = tween(420, easing = FastOutSlowInEasing))
+                    delay(120)
+                }
             }
-            Box(Modifier.fillMaxSize()) {
+
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .onGloballyPositioned {
+                        overlayOrigin = it.positionInRoot()
+                        overlaySize = it.size
+                    }
+            ) {
                 Canvas(Modifier.fillMaxSize()) {
+                    val pad = 6.dp.toPx()
+                    val radius = CornerRadius(18.dp.toPx())
+                    val hole = targetRect?.let { r ->
+                        Rect(r.left - pad, r.top - pad, r.right + pad, r.bottom + pad)
+                            .intersect(Rect(0f, 0f, size.width, size.height))
+                    }
                     val path = Path().apply {
                         addRect(Rect(0f, 0f, size.width, size.height))
-                        rect?.let { addRect(it) }
+                        hole?.let { addRoundRect(RoundRect(it, radius)) }
                         fillType = PathFillType.EvenOdd
                     }
                     drawPath(path, Color.Black.copy(alpha = 0.62f))
-                    rect?.let { r ->
-                        drawRect(
+                    hole?.let { h ->
+                        drawRoundRect(
                             color = highlightColor,
-                            topLeft = r.topLeft,
-                            size = r.size,
-                            style = androidx.compose.ui.graphics.drawscope.Stroke(width = 3.dp.toPx())
+                            topLeft = h.topLeft,
+                            size = h.size,
+                            cornerRadius = radius,
+                            style = Stroke(width = 2.dp.toPx())
                         )
                     }
                 }
-                Surface(
-                    modifier = if (cardAtTop) {
-                        Modifier
-                            .align(Alignment.TopCenter)
-                            .padding(16.dp)
-                            .fillMaxWidth()
-                    } else {
-                        Modifier
-                            .align(Alignment.BottomCenter)
-                            .padding(16.dp)
-                            .fillMaxWidth()
-                    },
-                    shape = MaterialTheme.shapes.large,
-                    color = MaterialTheme.colorScheme.surface,
-                    tonalElevation = 6.dp
-                ) {
-                    Column(
-                        modifier = Modifier.padding(20.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Text(
-                            "Bước ${tutorialStep + 1}/${tutorialSteps.size}",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.primary
-                        )
-                        Text(step.title, style = MaterialTheme.typography.titleMedium)
-                        Text(step.text, style = MaterialTheme.typography.bodyMedium)
-                        LinearProgressIndicator(
-                            progress = { (tutorialStep + 1f) / tutorialSteps.size },
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)
-                        ) {
-                            TextButton(onClick = {
+
+                val noteCard: @Composable () -> Unit = {
+                    CoachMarkCard(
+                        step = step,
+                        index = tutorialStep,
+                        total = tutorialSteps.size,
+                        onBack = { tutorialStep-- },
+                        onSkip = {
+                            tutorialActive = false
+                            onUpdate { it.copy(tutorialSeen = true) }
+                        },
+                        onNext = {
+                            if (tutorialStep >= tutorialSteps.lastIndex) {
                                 tutorialActive = false
                                 onUpdate { it.copy(tutorialSeen = true) }
-                            }) { Text("Bỏ qua") }
-                            if (tutorialStep > 0) {
-                                OutlinedButton(onClick = { tutorialStep-- }) { Text("Quay lại") }
+                            } else {
+                                tutorialStep++
                             }
-                            Button(onClick = {
-                                if (tutorialStep >= tutorialSteps.lastIndex) {
-                                    tutorialActive = false
-                                    onUpdate { it.copy(tutorialSeen = true) }
-                                } else {
-                                    tutorialStep++
+                        },
+                        modifier = Modifier.onSizeChanged { cardHeightPx = it.height }
+                    )
+                }
+
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(horizontal = 16.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Spacer(Modifier.height(with(density) { (safeTop() + margin).toDp() }))
+                    if (showCardAtTop) {
+                        noteCard()
+                        Spacer(Modifier.weight(1f))
+                    } else {
+                        Spacer(Modifier.weight(1f))
+                        noteCard()
+                        Spacer(
+                            Modifier.height(
+                                with(density) {
+                                    ((overlaySize.height - safeBottom()).coerceAtLeast(0f) + margin).toDp()
                                 }
-                            }) {
-                                Text(if (tutorialStep >= tutorialSteps.lastIndex) "Hoàn thành" else "Tiếp")
-                            }
-                        }
+                            )
+                        )
                     }
                 }
             }
@@ -1271,14 +1336,11 @@ private fun EndTab(
 private fun LogTab() {
     val state by MonitorBus.state.collectAsStateWithLifecycle()
     val targets = LocalTutorialTargets.current
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .onGloballyPositioned { targets["log"] = it.boundsInRoot() }
-    ) {
+    Column(modifier = Modifier.fillMaxSize()) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
+                .onGloballyPositioned { targets["log"] = it.boundsInRoot() }
                 .padding(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 4.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
@@ -1863,6 +1925,55 @@ private data class TutorialStep(
     val text: String,
     val tab: Int? = null
 )
+
+@Composable
+private fun CoachMarkCard(
+    step: TutorialStep,
+    index: Int,
+    total: Int,
+    onBack: () -> Unit,
+    onSkip: () -> Unit,
+    onNext: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        modifier = modifier
+            .widthIn(max = 480.dp)
+            .fillMaxWidth(),
+        shape = MaterialTheme.shapes.large,
+        color = MaterialTheme.colorScheme.surface,
+        tonalElevation = 6.dp
+    ) {
+        Column(
+            modifier = Modifier.padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Text(
+                "Bước ${index + 1}/$total",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.primary
+            )
+            Text(step.title, style = MaterialTheme.typography.titleMedium)
+            Text(step.text, style = MaterialTheme.typography.bodyMedium)
+            LinearProgressIndicator(
+                progress = { (index + 1f) / total },
+                modifier = Modifier.fillMaxWidth()
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)
+            ) {
+                TextButton(onClick = onSkip) { Text("Bỏ qua") }
+                if (index > 0) {
+                    OutlinedButton(onClick = onBack) { Text("Quay lại") }
+                }
+                Button(onClick = onNext) {
+                    Text(if (index >= total - 1) "Hoàn thành" else "Tiếp")
+                }
+            }
+        }
+    }
+}
 
 @Composable
 private fun TutorialDialog(onDismiss: () -> Unit) {
