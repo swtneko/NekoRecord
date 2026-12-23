@@ -2136,102 +2136,74 @@ fun CuteStatusCard(
             }
         }
 
-        // Bento stat chips (.chip.mt + .chip.pk)
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .cuteStaggerIn(1)
-                    .cuteChipFloat(0)
-                    .cuteJelly(
-                        radius = 26.dp,
-                        fill = p.mt,
-                        borderColor = p.mtLine,
-                        shadowColor = p.mtJelly,
-                        borderWidth = 2.dp,
-                        shadow = 4.dp
-                    )
-                    .padding(horizontal = 16.dp, vertical = 14.dp)
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(42.dp)
-                        .cuteJelly(
-                            radius = 15.dp,
-                            fill = p.card,
-                            borderColor = p.mtLine,
-                            shadowColor = Color(0x0D000000),
-                            borderWidth = 2.dp,
-                            shadow = 3.dp
-                        ),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Image(
-                        painterResource(R.drawable.cute_ic_bolt),
-                        contentDescription = null,
-                        modifier = Modifier.size(26.dp)
-                    )
-                }
-                Spacer(Modifier.height(8.dp))
-                Text(
-                    "Đang chạy",
-                    style = MaterialTheme.typography.labelLarge.copy(fontSize = 13.5.sp),
-                    color = p.mtInk.copy(alpha = 0.9f)
+        // One status box, like the Material theme. Idle is gray, running is
+        // green, live is red.
+        val statFill: Color
+        val statLine: Color
+        val statInk: Color
+        val statShadow: Color
+        when (phase) {
+            Phase.LIVE -> {
+                statFill = p.pk
+                statLine = p.pkLine
+                statInk = p.pkInk
+                statShadow = p.pkJelly
+            }
+            Phase.IDLE -> {
+                statFill = p.jelly
+                statLine = p.line
+                statInk = p.tx2
+                statShadow = p.line
+            }
+            else -> {
+                statFill = p.mt
+                statLine = p.mtLine
+                statInk = p.mtInk
+                statShadow = p.mtJelly
+            }
+        }
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .cuteStaggerIn(1)
+                .cuteJelly(
+                    radius = 26.dp,
+                    fill = statFill,
+                    borderColor = statLine,
+                    shadowColor = statShadow,
+                    borderWidth = 2.dp,
+                    shadow = 4.dp
                 )
-                CutePopNumber(
-                    text = if (running) "1" else "0",
-                    color = p.mtInk
+                .padding(horizontal = 18.dp, vertical = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                CuteLiveDot(phase = phase, color = statInk, size = 9.dp)
+                Text(
+                    "Trạng thái",
+                    style = MaterialTheme.typography.labelLarge.copy(fontSize = 13.5.sp),
+                    color = statInk.copy(alpha = 0.9f)
                 )
             }
-
-            Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .cuteStaggerIn(2)
-                    .cuteChipFloat(1)
-                    .cuteJelly(
-                        radius = 26.dp,
-                        fill = p.pk,
-                        borderColor = p.pkLine,
-                        shadowColor = p.pkJelly,
-                        borderWidth = 2.dp,
-                        shadow = 4.dp
-                    )
-                    .padding(horizontal = 16.dp, vertical = 14.dp)
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(42.dp)
-                        .cuteJelly(
-                            radius = 15.dp,
-                            fill = p.card,
-                            borderColor = p.pkLine,
-                            shadowColor = Color(0x0D000000),
-                            borderWidth = 2.dp,
-                            shadow = 3.dp
-                        ),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Image(
-                        painterResource(R.drawable.cute_ic_live),
-                        contentDescription = null,
-                        modifier = Modifier
-                            .size(26.dp)
-                            .cuteLiveWave(isLive)
-                    )
-                }
-                Spacer(Modifier.height(8.dp))
+            CutePopNumber(
+                text = cutePhaseText(phase),
+                color = statInk
+            )
+            Text(
+                if (details.isNotBlank()) details
+                else if (running) "Đang theo dõi. Bấm Dừng khi muốn nghỉ."
+                else "Bấm Bắt đầu để theo dõi.",
+                style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.5.sp),
+                color = statInk.copy(alpha = 0.85f)
+            )
+            if (bitrateKbps > 0) {
                 Text(
-                    if (bitrateKbps > 0) "Bitrate" else "Đang LIVE",
-                    style = MaterialTheme.typography.labelLarge.copy(fontSize = 13.5.sp),
-                    color = p.pkInk.copy(alpha = 0.9f)
-                )
-                CutePopNumber(
-                    text = if (bitrateKbps > 0) "$bitrateKbps" else if (isLive) "1" else "0",
-                    color = p.pkInk
+                    "Bitrate thật: $bitrateKbps kbps",
+                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.5.sp),
+                    color = statInk.copy(alpha = 0.85f)
                 )
             }
         }
