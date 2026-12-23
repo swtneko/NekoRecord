@@ -4,6 +4,7 @@ import android.Manifest
 import android.app.Activity
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.content.res.Configuration
 import android.media.projection.MediaProjectionManager
 import android.net.Uri
 import android.os.Build
@@ -15,6 +16,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.foundation.layout.fillMaxSize
@@ -27,6 +29,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
 import tcuongdz.neko.record.data.AudioSource
+import tcuongdz.neko.record.data.DisplayMode
 import tcuongdz.neko.record.data.Settings
 import tcuongdz.neko.record.data.SettingsRepository
 import tcuongdz.neko.record.oauth.GoogleOAuth
@@ -170,13 +173,34 @@ class MainActivity : ComponentActivity() {
             repo.state.collect { s ->
                 if (s.floatingBallEnabled) FloatingBallService.start(this@MainActivity)
                 else FloatingBallService.stop(this@MainActivity)
+                // Keep the status bar icons readable in a forced light/dark mode.
+                val dark = when (s.displayMode) {
+                    DisplayMode.LIGHT -> false
+                    DisplayMode.DARK -> true
+                    DisplayMode.SYSTEM ->
+                        (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
+                            Configuration.UI_MODE_NIGHT_YES
+                }
+                androidx.core.view.WindowCompat
+                    .getInsetsController(window, window.decorView)
+                    .apply {
+                        isAppearanceLightStatusBars = !dark
+                        isAppearanceLightNavigationBars = !dark
+                    }
             }
         }
 
 
         setContent {
             val settings by repo.state.collectAsStateWithLifecycle()
-            NekoRecordTheme(appTheme = settings.appTheme) {
+            NekoRecordTheme(
+                appTheme = settings.appTheme,
+                darkTheme = when (settings.displayMode) {
+                    DisplayMode.LIGHT -> false
+                    DisplayMode.DARK -> true
+                    DisplayMode.SYSTEM -> isSystemInDarkTheme()
+                }
+            ) {
                 Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                     NekoRecordApp(
                         settings = settings,

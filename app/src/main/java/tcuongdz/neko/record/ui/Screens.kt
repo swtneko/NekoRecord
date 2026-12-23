@@ -63,6 +63,7 @@ import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.List
+import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Pets
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
@@ -90,9 +91,11 @@ import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBarDefaults
@@ -157,6 +160,7 @@ import kotlin.math.roundToInt
 import rikka.shizuku.Shizuku
 import tcuongdz.neko.record.data.AppTheme
 import tcuongdz.neko.record.data.AudioSource
+import tcuongdz.neko.record.data.DisplayMode
 import tcuongdz.neko.record.data.EndDetectMode
 import tcuongdz.neko.record.data.Orientation
 import tcuongdz.neko.record.data.QualitySettings
@@ -265,45 +269,40 @@ fun NekoRecordApp(
 
     CompositionLocalProvider(LocalTutorialTargets provides targetRects) {
     Box(Modifier.fillMaxSize()) {
-    if (cute) CuteDots()
+    if (cute) CuteBackground()
     Scaffold(
         containerColor = if (cute) Color.Transparent else MaterialTheme.colorScheme.surface,
         modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         topBar = {
-            LargeTopAppBar(
-                title = {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        if (cute) {
-                            Icon(
-                                Icons.Rounded.Pets,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary
-                            )
-                            Spacer(Modifier.width(8.dp))
-                        }
+            if (cute) {
+                CuteHeader(
+                    state.phase,
+                    Modifier.onGloballyPositioned { targetRects["appbar"] = it.boundsInRoot() }
+                )
+            } else {
+                LargeTopAppBar(
+                    title = {
                         Text(
                             "NekoRecord",
                             style = MaterialTheme.typography.headlineMedium,
-                            color = if (cute) MaterialTheme.colorScheme.primary
-                            else MaterialTheme.colorScheme.onSurface
+                            color = MaterialTheme.colorScheme.onSurface
                         )
-                    }
-                },
-                modifier = Modifier.onGloballyPositioned { targetRects["appbar"] = it.boundsInRoot() },
-                actions = {
-                    StatusBadge(state.phase)
-                    Spacer(Modifier.width(12.dp))
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = if (cute) Color.Transparent else MaterialTheme.colorScheme.surface,
-                    scrolledContainerColor = if (cute) MaterialTheme.colorScheme.surfaceContainerLow
-                    else MaterialTheme.colorScheme.surfaceContainer
-                ),
-                scrollBehavior = scrollBehavior
-            )
+                    },
+                    modifier = Modifier.onGloballyPositioned { targetRects["appbar"] = it.boundsInRoot() },
+                    actions = {
+                        StatusBadge(state.phase)
+                        Spacer(Modifier.width(12.dp))
+                    },
+                    colors = TopAppBarDefaults.topAppBarColors(
+                        containerColor = MaterialTheme.colorScheme.surface,
+                        scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainer
+                    ),
+                    scrollBehavior = scrollBehavior
+                )
+            }
         },
         floatingActionButton = {
-            if (tab == 0) {
+            if (!cute && tab == 0) {
                 ExtendedFloatingActionButton(
                     onClick = if (state.running) onStop else onStart,
                     shape = MaterialTheme.shapes.extraLarge,
@@ -325,36 +324,35 @@ fun NekoRecordApp(
             }
         },
         bottomBar = {
-            val navShape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
-            NavigationBar(
-                containerColor = if (cute) MaterialTheme.colorScheme.surfaceContainerLowest
-                else MaterialTheme.colorScheme.surfaceContainer,
-                tonalElevation = if (cute) 0.dp else 2.dp,
-                modifier = Modifier
-                    .then(
-                        if (cute) Modifier
-                            .clip(navShape)
-                            .border(2.dp, MaterialTheme.colorScheme.outlineVariant, navShape)
-                        else Modifier
-                    )
-                    .onGloballyPositioned { targetRects["nav"] = it.boundsInRoot() }
-            ) {
-                navItems.forEach { (index, icon, label) ->
-                    NavigationBarItem(
-                        selected = tab == index,
-                        onClick = { tab = index },
-                        icon = { Icon(icon, contentDescription = null) },
-                        label = { Text(label, maxLines = 1) },
-                        alwaysShowLabel = true,
-                        colors = NavigationBarItemDefaults.colors(
-                            selectedIconColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                            selectedTextColor = if (cute) MaterialTheme.colorScheme.primary
-                            else MaterialTheme.colorScheme.onSurface,
-                            indicatorColor = MaterialTheme.colorScheme.secondaryContainer,
-                            unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                            unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
+            if (cute) {
+                CuteDock(
+                    items = navItems.map { CuteNavItem(it.second, it.third) },
+                    selected = tab,
+                    onSelect = { tab = it },
+                    modifier = Modifier.onGloballyPositioned { targetRects["nav"] = it.boundsInRoot() }
+                )
+            } else {
+                NavigationBar(
+                    containerColor = MaterialTheme.colorScheme.surfaceContainer,
+                    tonalElevation = 2.dp,
+                    modifier = Modifier.onGloballyPositioned { targetRects["nav"] = it.boundsInRoot() }
+                ) {
+                    navItems.forEach { (index, icon, label) ->
+                        NavigationBarItem(
+                            selected = tab == index,
+                            onClick = { tab = index },
+                            icon = { Icon(icon, contentDescription = null) },
+                            label = { Text(label, maxLines = 1) },
+                            alwaysShowLabel = true,
+                            colors = NavigationBarItemDefaults.colors(
+                                selectedIconColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                                selectedTextColor = MaterialTheme.colorScheme.onSurface,
+                                indicatorColor = MaterialTheme.colorScheme.secondaryContainer,
+                                unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
                         )
-                    )
+                    }
                 }
             }
         }
@@ -613,27 +611,6 @@ fun NekoRecordApp(
 
 // ------------------------------------------------------------ layout pieces
 
-// Cute theme: a soft grid of dots on the cream page, like the web UI.
-@Composable
-private fun CuteDots() {
-    val dotColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.10f)
-    Canvas(Modifier.fillMaxSize()) {
-        val step = 26.dp.toPx()
-        val radius = 1.7.dp.toPx()
-        var y = step / 2f
-        var row = 0
-        while (y < size.height) {
-            var x = step / 2f + if (row % 2 == 1) step / 2f else 0f
-            while (x < size.width) {
-                drawCircle(dotColor, radius = radius, center = Offset(x, y))
-                x += step
-            }
-            y += step
-            row++
-        }
-    }
-}
-
 // A tab body: one column, 16dp side margins, 24dp between sections.
 @Composable
 private fun TabContent(
@@ -677,14 +654,15 @@ private fun Section(
     modifier: Modifier = Modifier,
     content: @Composable ColumnScope.() -> Unit
 ) {
-    val cute = LocalCuteTheme.current
+    if (LocalCuteTheme.current) {
+        CuteSectionCard(title, subtitle, modifier) { content() }
+        return
+    }
     Card(
         colors = CardDefaults.cardColors(
-            containerColor = if (cute) MaterialTheme.colorScheme.surfaceContainerLowest
-            else MaterialTheme.colorScheme.surfaceContainerLow
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
         ),
-        elevation = CardDefaults.cardElevation(defaultElevation = if (cute) 0.dp else 1.dp),
-        border = if (cute) BorderStroke(2.dp, MaterialTheme.colorScheme.outlineVariant) else null,
+        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
         shape = MaterialTheme.shapes.large,
         modifier = modifier
     ) {
@@ -721,6 +699,10 @@ private fun ListRow(
     onClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
+    if (LocalCuteTheme.current) {
+        CuteListRow(title, supporting, leadingIcon, onClick, trailing, modifier)
+        return
+    }
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -896,12 +878,25 @@ private fun MonitorTab(
             .padding(horizontal = 16.dp, vertical = 16.dp),
         verticalArrangement = Arrangement.spacedBy(24.dp)
     ) {
-        // Hero status card, full width, single consistent color.
         val cute = LocalCuteTheme.current
+        if (cute) {
+            CuteStatusCard(
+                phase = state.phase,
+                details = state.details,
+                bitrateKbps = state.currentBitrateKbps,
+                running = state.running,
+                onStart = onStart,
+                onStop = onStop,
+                modifier = Modifier.onGloballyPositioned {
+                    targets["home.status"] = it.boundsInRoot()
+                }
+            )
+        }
+        if (!cute) {
+        // Hero status card, full width, single consistent color.
         Card(
             colors = CardDefaults.cardColors(
-                containerColor = if (cute) MaterialTheme.colorScheme.tertiaryContainer
-                else MaterialTheme.colorScheme.primaryContainer
+                containerColor = MaterialTheme.colorScheme.primaryContainer
             ),
             shape = MaterialTheme.shapes.extraLarge,
             elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
@@ -969,6 +964,7 @@ private fun MonitorTab(
                     color = MaterialTheme.colorScheme.onPrimaryContainer
                 )
             }
+        }
         }
 
         Section(
@@ -1471,13 +1467,32 @@ private fun LogTab() {
                 }
             }
             items(state.log) { line ->
-                Text(
-                    text = line,
-                    style = MaterialTheme.typography.bodySmall,
-                    fontFamily = FontFamily.Monospace,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(vertical = 3.dp)
-                )
+                if (LocalCuteTheme.current) {
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerLowest,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 3.dp)
+                    ) {
+                        Text(
+                            text = line,
+                            style = MaterialTheme.typography.bodySmall,
+                            fontFamily = FontFamily.Monospace,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)
+                        )
+                    }
+                } else {
+                    Text(
+                        text = line,
+                        style = MaterialTheme.typography.bodySmall,
+                        fontFamily = FontFamily.Monospace,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(vertical = 3.dp)
+                    )
+                }
             }
         }
     }
@@ -1494,6 +1509,7 @@ private fun TextFieldRow(
     password: Boolean = false,
     singleLine: Boolean = true
 ) {
+    val cute = LocalCuteTheme.current
     OutlinedTextField(
         value = value,
         onValueChange = onChange,
@@ -1502,6 +1518,13 @@ private fun TextFieldRow(
         singleLine = singleLine,
         minLines = if (singleLine) 1 else 4,
         visualTransformation = if (password) PasswordVisualTransformation() else VisualTransformation.None,
+        shape = if (cute) RoundedCornerShape(18.dp) else OutlinedTextFieldDefaults.shape,
+        colors = if (cute) OutlinedTextFieldDefaults.colors(
+            focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+            focusedBorderColor = MaterialTheme.colorScheme.primary,
+            unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant
+        ) else OutlinedTextFieldDefaults.colors(),
         modifier = Modifier.fillMaxWidth()
     )
 }
@@ -1530,6 +1553,14 @@ private fun NumberRow(label: String, value: Int, onChange: (Int) -> Unit) {
         },
         label = { Text(label) },
         singleLine = true,
+        shape = if (LocalCuteTheme.current) RoundedCornerShape(18.dp)
+        else OutlinedTextFieldDefaults.shape,
+        colors = if (LocalCuteTheme.current) OutlinedTextFieldDefaults.colors(
+            focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+            focusedBorderColor = MaterialTheme.colorScheme.primary,
+            unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant
+        ) else OutlinedTextFieldDefaults.colors(),
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
         modifier = Modifier
             .fillMaxWidth()
@@ -1551,9 +1582,18 @@ private fun SwitchRow(
     checked: Boolean,
     onChange: (Boolean) -> Unit
 ) {
+    val cute = LocalCuteTheme.current
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .then(
+                if (cute) Modifier
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(MaterialTheme.colorScheme.surfaceContainerLow)
+                    .border(2.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(18.dp))
+                    .padding(horizontal = 12.dp)
+                else Modifier
+            )
             .toggleable(value = checked, role = Role.Switch, onValueChange = onChange)
             .heightIn(min = 56.dp)
             .padding(vertical = 10.dp),
@@ -1571,11 +1611,19 @@ private fun SwitchRow(
             )
             Text(
                 description,
-                style = MaterialTheme.typography.bodyMedium,
+                style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
-        Switch(checked = checked, onCheckedChange = null)
+        Switch(
+            checked = checked,
+            onCheckedChange = null,
+            colors = if (cute) SwitchDefaults.colors(
+                checkedThumbColor = MaterialTheme.colorScheme.onPrimary,
+                checkedTrackColor = MaterialTheme.colorScheme.primary,
+                checkedBorderColor = MaterialTheme.colorScheme.primary
+            ) else SwitchDefaults.colors()
+        )
     }
 }
 
@@ -1585,6 +1633,10 @@ private fun <T> ChipRow(
     selected: T,
     onSelect: (T) -> Unit
 ) {
+    if (LocalCuteTheme.current) {
+        CutePillRow(options, selected, onSelect)
+        return
+    }
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -1614,53 +1666,57 @@ private fun SettingsTab(
     onStartTutorial: () -> Unit = {}
 ) {
     val targets = LocalTutorialTargets.current
+    val context = LocalContext.current
     var section by rememberSaveable { mutableStateOf<String?>(null) }
+    var restartAsk by rememberSaveable { mutableStateOf(false) }
 
     BackHandler(enabled = section != null) { section = null }
 
     TabContent(scrollState = scrollState) {
         if (section == null) {
-            Card(
-                colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow
-                ),
-                elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
-                shape = MaterialTheme.shapes.large,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(modifier = Modifier.padding(20.dp)) {
-                    ListRow(
-                        title = "Hướng dẫn sử dụng",
-                        supporting = "Xem lại cách dùng NekoRecord",
-                        leadingIcon = Icons.Rounded.Info,
-                        trailing = { Icon(Icons.Rounded.ChevronRight, contentDescription = null) },
-                        onClick = { onStartTutorial() },
-                        modifier = Modifier.onGloballyPositioned { targets["settings.tutorial"] = it.boundsInRoot() }
-                    )
-                }
+            val tutorialRow: @Composable () -> Unit = {
+                ListRow(
+                    title = "Hướng dẫn sử dụng",
+                    supporting = "Xem lại cách dùng NekoRecord",
+                    leadingIcon = Icons.Rounded.Info,
+                    trailing = { Icon(Icons.Rounded.ChevronRight, contentDescription = null) },
+                    onClick = { onStartTutorial() },
+                    modifier = Modifier.onGloballyPositioned {
+                        targets["settings.tutorial"] = it.boundsInRoot()
+                    }
+                )
             }
-
-            Section("Giao diện", "Chọn kiểu hiển thị của ứng dụng.") {
-                ChipRow(
-                    options = listOf(
-                        AppTheme.MATERIAL to "Pixel",
-                        AppTheme.CUTE to "Cute"
+            if (LocalCuteTheme.current) {
+                CuteSectionCard("Hướng dẫn", "Xem lại cách dùng NekoRecord") {
+                    tutorialRow()
+                }
+            } else {
+                Card(
+                    colors = CardDefaults.cardColors(
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow
                     ),
-                    selected = settings.appTheme,
-                    onSelect = { t -> onUpdate { it.copy(appTheme = t) } }
-                )
-                Spacer(Modifier.height(8.dp))
-                InfoText(
-                    if (settings.appTheme == AppTheme.CUTE)
-                        "Giao diện Cute: màu kem, thẻ màu pastel, chữ tròn."
-                    else "Giao diện Pixel: Material 3, màu theo hệ thống."
-                )
+                    elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+                    shape = MaterialTheme.shapes.large,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(modifier = Modifier.padding(20.dp)) {
+                        tutorialRow()
+                    }
+                }
             }
 
             Section(
                 "Chức năng",
                 modifier = Modifier.onGloballyPositioned { targets["settings.list"] = it.boundsInRoot() }
             ) {
+                ListRow(
+                    "Giao diện",
+                    "Chế độ sáng/tối và theme",
+                    Icons.Rounded.Palette,
+                    onClick = { section = "appearance" },
+                    trailing = { Icon(Icons.Rounded.ChevronRight, contentDescription = null) }
+                )
+                RowDivider()
                 ListRow(
                     "Chức năng quay video",
                     "Chất lượng quay, vị trí lưu video",
@@ -1711,6 +1767,7 @@ private fun SettingsTab(
                 }
                 Text(
                     when (section) {
+                        "appearance" -> "Giao diện"
                         "recording" -> "Chức năng quay video"
                         "streaming" -> "Cài đặt livestream"
                         "youtube" -> "YouTube"
@@ -1724,6 +1781,46 @@ private fun SettingsTab(
             }
 
             when (section) {
+                "appearance" -> {
+                    Section("Chế độ hiển thị", "Sáng, tối hoặc theo hệ thống.") {
+                        ChipRow(
+                            options = listOf(
+                                DisplayMode.SYSTEM to "Theo hệ thống",
+                                DisplayMode.LIGHT to "Sáng",
+                                DisplayMode.DARK to "Tối"
+                            ),
+                            selected = settings.displayMode,
+                            onSelect = { mode -> onUpdate { it.copy(displayMode = mode) } }
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        InfoText(
+                            when (settings.displayMode) {
+                                DisplayMode.SYSTEM -> "App theo cài đặt sáng/tối của máy."
+                                DisplayMode.LIGHT -> "App luôn dùng nền sáng."
+                                DisplayMode.DARK -> "App luôn dùng nền tối."
+                            }
+                        )
+                    }
+                    Section("Theme", "Đổi theme cần khởi động lại ứng dụng.") {
+                        ChipRow(
+                            options = listOf(
+                                AppTheme.MATERIAL to "Material 3",
+                                AppTheme.CUTE to "Cute"
+                            ),
+                            selected = settings.appTheme,
+                            onSelect = { theme ->
+                                onUpdate { it.copy(appTheme = theme) }
+                                restartAsk = true
+                            }
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        InfoText(
+                            if (settings.appTheme == AppTheme.CUTE)
+                                "Cute: nền kem chấm bi, thẻ pastel, chữ tròn, thanh tab nổi."
+                            else "Material 3: kiểu Pixel, màu theo hệ thống."
+                        )
+                    }
+                }
                 "recording" -> {
                     Section("Chất lượng quay video (lưu máy)") {
                         QualitySettingsEditor(
@@ -1900,6 +1997,35 @@ private fun SettingsTab(
         }
     }
 
+    if (restartAsk) {
+        AlertDialog(
+            onDismissRequest = { restartAsk = false },
+            title = { Text("Khởi động lại ứng dụng?") },
+            text = { Text("Giao diện mới chỉ hiện sau khi app khởi động lại.") },
+            confirmButton = {
+                Button(onClick = {
+                    restartAsk = false
+                    restartApp(context)
+                }) { Text("Khởi động lại") }
+            },
+            dismissButton = {
+                OutlinedButton(onClick = { restartAsk = false }) { Text("Để sau") }
+            }
+        )
+    }
+}
+
+// Relaunch the app so a new theme takes effect.
+private fun restartApp(context: Context) {
+    val intent = context.packageManager.getLaunchIntentForPackage(context.packageName) ?: return
+    intent.addFlags(
+        Intent.FLAG_ACTIVITY_CLEAR_TOP or
+            Intent.FLAG_ACTIVITY_NEW_TASK or
+            Intent.FLAG_ACTIVITY_CLEAR_TASK
+    )
+    context.startActivity(intent)
+    (context as? android.app.Activity)?.finishAffinity()
+    Runtime.getRuntime().exit(0)
 }
 
 @Composable

@@ -2,7 +2,7 @@ package tcuongdz.neko.record.data
 
 import kotlinx.serialization.Serializable
 
-/** Look of the app. */
+/** Look of the app. A theme change needs an app restart. */
 @Serializable
 enum class AppTheme {
     /** Material 3, Pixel look with dynamic color. */
@@ -10,6 +10,19 @@ enum class AppTheme {
 
     /** Cute look: cream paper, pastel cards, round font. */
     CUTE
+}
+
+/** Light or dark look. */
+@Serializable
+enum class DisplayMode {
+    /** Follow the phone setting. */
+    SYSTEM,
+
+    /** Always light. */
+    LIGHT,
+
+    /** Always dark. */
+    DARK
 }
 
 /** What the app sends the picture to. */
@@ -134,7 +147,8 @@ data class Settings(
     val tutorialSeen: Boolean = false,
 
     // ---- look ----
-    val appTheme: AppTheme = AppTheme.MATERIAL
+    val appTheme: AppTheme = AppTheme.MATERIAL,
+    val displayMode: DisplayMode = DisplayMode.SYSTEM
 ) {
     val markers: List<String>
         get() = endMarkers.split("\n").map { it.trim() }.filter { it.isNotEmpty() }
