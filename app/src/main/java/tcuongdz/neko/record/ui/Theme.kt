@@ -151,6 +151,17 @@ val NekoShapes = Shapes(
     extraLarge = RoundedCornerShape(28.dp)
 )
 
+// One spacing scale for the Material screens. Screens use these values instead
+// of raw dp, so margins and gaps match on every screen.
+object NekoSpacing {
+    val xs = 4.dp
+    val sm = 8.dp
+    val md = 12.dp
+    val lg = 16.dp
+    val xl = 24.dp
+    val xxl = 32.dp
+}
+
 // The cute scale: much rounder, like the web UI.
 val CuteShapes = Shapes(
     extraSmall = RoundedCornerShape(12.dp),

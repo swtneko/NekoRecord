@@ -23,6 +23,8 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
@@ -48,6 +50,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -104,6 +107,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberTopAppBarState
 import androidx.compose.runtime.Composable
@@ -149,6 +153,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
@@ -202,6 +207,9 @@ fun NekoRecordApp(
 ) {
     val state by MonitorBus.state.collectAsStateWithLifecycle()
     var tab by rememberSaveable { mutableIntStateOf(0) }
+    // Sub-screen open inside Settings. Its title and back arrow live in the app
+    // bar, so the state stays here with the rest of the navigation.
+    var settingsSection by rememberSaveable { mutableStateOf<String?>(null) }
     val scrollStates = remember { List(5) { ScrollState(0) } }
     val context = LocalContext.current
 
@@ -227,6 +235,9 @@ fun NekoRecordApp(
             tab = requestedTab
             onTabRequestHandled()
         }
+    }
+    LaunchedEffect(tab) {
+        if (tab != 4) settingsSection = null
     }
     LaunchedEffect(autoStart, resumeTick) {
         if (autoStart && lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
@@ -299,6 +310,27 @@ fun NekoRecordApp(
                     state.phase,
                     Modifier.onGloballyPositioned { targetRects["appbar"] = it.boundsInRoot() }
                 )
+            } else if (tab == 4 && settingsSection != null) {
+                // Sub screen of Settings: small app bar with a back arrow.
+                TopAppBar(
+                    title = {
+                        Text(
+                            settingsSectionTitle(settingsSection),
+                            style = MaterialTheme.typography.titleLarge,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    },
+                    navigationIcon = {
+                        IconButton(onClick = { settingsSection = null }) {
+                            Icon(Icons.Rounded.ArrowBack, contentDescription = "Quay lại")
+                        }
+                    },
+                    colors = TopAppBarDefaults.topAppBarColors(
+                        containerColor = MaterialTheme.colorScheme.surface
+                    ),
+                    modifier = Modifier.onGloballyPositioned { targetRects["appbar"] = it.boundsInRoot() }
+                )
             } else {
                 LargeTopAppBar(
                     title = {
@@ -361,7 +393,21 @@ fun NekoRecordApp(
                             selected = tab == index,
                             onClick = { tab = index },
                             icon = { Icon(icon, contentDescription = null) },
-                            label = { Text(label, maxLines = 1) },
+                            label = {
+                                // Five tabs on a narrow phone leave little room:
+                                // measure the label whole so "Trang chủ" keeps
+                                // its last word instead of turning into "Trang".
+                                Text(
+                                    label,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    modifier = Modifier.wrapContentWidth(
+                                        Alignment.CenterHorizontally,
+                                        unbounded = true
+                                    )
+                                )
+                            },
                             alwaysShowLabel = true,
                             colors = NavigationBarItemDefaults.colors(
                                 selectedIconColor = MaterialTheme.colorScheme.onSecondaryContainer,
@@ -381,6 +427,17 @@ fun NekoRecordApp(
             transitionSpec = {
                 if (reducedMotion) {
                     fadeIn(tween(120)).togetherWith(fadeOut(tween(90)))
+                } else if (cute) {
+                    // Squash-and-stretch "nhún" like the web page, only for the cute theme.
+                    (scaleIn(
+                        initialScale = 0.86f,
+                        animationSpec = spring(stiffness = Spring.StiffnessMediumLow)
+                    ) + fadeIn(tween(180))).togetherWith(
+                        scaleOut(
+                            targetScale = 1.06f,
+                            animationSpec = spring(stiffness = Spring.StiffnessMediumLow)
+                        ) + fadeOut(tween(140))
+                    )
                 } else {
                     val forward = targetState > initialState
                     (
@@ -416,6 +473,8 @@ fun NekoRecordApp(
                             settings, onUpdate, onSignInYouTube, onPickTokenFile,
                             onPickRecordingLocation,
                             scrollState = scrollStates[4],
+                            section = settingsSection,
+                            onSectionChange = { settingsSection = it },
                             onStartTutorial = {
                                 tutorialStep = 0
                                 tutorialActive = true
@@ -640,15 +699,20 @@ private fun TabContent(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(scrollState)
-            .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 32.dp),
-        verticalArrangement = Arrangement.spacedBy(24.dp),
+            .padding(
+                start = NekoSpacing.lg,
+                end = NekoSpacing.lg,
+                top = NekoSpacing.sm,
+                bottom = NekoSpacing.xxl
+            ),
+        verticalArrangement = Arrangement.spacedBy(NekoSpacing.xl),
         content = content
     )
 }
 
 @Composable
 private fun SectionHeader(title: String, subtitle: String? = null) {
-    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(NekoSpacing.xs)) {
         Text(
             title,
             style = MaterialTheme.typography.titleMedium,
@@ -684,11 +748,11 @@ private fun Section(
         shape = MaterialTheme.shapes.medium,
         modifier = modifier
     ) {
-        Column(
+                    Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp)
+                .padding(NekoSpacing.lg),
+            verticalArrangement = Arrangement.spacedBy(NekoSpacing.xs)
         ) {
             SectionHeader(title, subtitle)
             content()
@@ -899,54 +963,48 @@ private fun MonitorTab(
             )
         }
         if (!cute) {
-        // Hero status card, full width, single consistent color.
+        // Filled card: one surface tone, no shadow, the same corner radius as
+        // the rest of the Material theme.
         Card(
             colors = CardDefaults.cardColors(
-                containerColor = MaterialTheme.colorScheme.primaryContainer
+                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
             ),
+            elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
             shape = MaterialTheme.shapes.large,
             modifier = Modifier
                 .fillMaxWidth()
                 .onGloballyPositioned { targets["home.status"] = it.boundsInRoot() }
         ) {
             Column(
-                modifier = Modifier.padding(24.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp)
+                modifier = Modifier.padding(NekoSpacing.xl),
+                verticalArrangement = Arrangement.spacedBy(NekoSpacing.lg)
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    horizontalArrangement = Arrangement.spacedBy(NekoSpacing.sm)
                 ) {
-                    Surface(
-                        shape = MaterialTheme.shapes.medium,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.12f),
-                        modifier = Modifier.size(40.dp)
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                Icons.Rounded.Home,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                                modifier = Modifier.size(22.dp)
-                            )
-                        }
-                    }
+                    Box(
+                        Modifier
+                            .size(8.dp)
+                            .clip(CircleShape)
+                            .background(statusColor(state.phase))
+                    )
                     Text(
                         "Trạng thái",
                         style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
                 Text(
                     statusText(state.phase),
                     style = MaterialTheme.typography.headlineLarge,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer
+                    color = MaterialTheme.colorScheme.onSurface
                 )
                 if (state.details.isNotBlank()) {
                     Text(
                         state.details,
                         style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
 
@@ -958,15 +1016,17 @@ private fun MonitorTab(
                     Text(
                         "Bitrate thật: ${state.currentBitrateKbps} kbps",
                         style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
+
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
                 Text(
                     if (state.running) "Đang theo dõi. Bấm nút bên dưới để dừng."
                     else                 "Bấm nút bên dưới để bắt đầu theo dõi.",
                     style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
         }
@@ -1427,41 +1487,67 @@ private fun EndTab(
 private fun LogTab() {
     val state by MonitorBus.state.collectAsStateWithLifecycle()
     val targets = LocalTutorialTargets.current
-    Column(modifier = Modifier.fillMaxSize()) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .onGloballyPositioned { targets["log"] = it.boundsInRoot() }
-                .padding(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 4.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text("Log", style = MaterialTheme.typography.titleMedium)
-            TextButton(onClick = { MonitorBus.clearLog() }) { Text("Xoá") }
+    val cute = LocalCuteTheme.current
+    val lines = state.log
+    LazyColumn(
+        modifier = Modifier
+            .fillMaxSize()
+            .onGloballyPositioned { targets["log"] = it.boundsInRoot() },
+        contentPadding = PaddingValues(
+            start = NekoSpacing.lg,
+            end = NekoSpacing.lg,
+            top = NekoSpacing.md,
+            bottom = NekoSpacing.xxl
+        ),
+        verticalArrangement = Arrangement.spacedBy(NekoSpacing.xs)
+    ) {
+        item(key = "header") {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = NekoSpacing.sm),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(NekoSpacing.sm)
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        "Log",
+                        style = MaterialTheme.typography.titleLarge,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        if (lines.isEmpty()) "Chưa có hoạt động"
+                        else "${lines.size} dòng hoạt động",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                TextButton(
+                    onClick = { MonitorBus.clearLog() },
+                    enabled = lines.isNotEmpty()
+                ) { Text("Xoá") }
+            }
         }
-        LazyColumn(
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)
-        ) {
-            if (state.log.isEmpty()) {
-                item {
+        if (lines.isEmpty()) {
+            item(key = "empty") {
+                Surface(
+                    shape = MaterialTheme.shapes.medium,
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
                     Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(top = 48.dp),
+                        modifier = Modifier.padding(
+                            vertical = NekoSpacing.xxl,
+                            horizontal = NekoSpacing.xl
+                        ),
                         horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                        verticalArrangement = Arrangement.spacedBy(NekoSpacing.sm)
                     ) {
                         Icon(
                             Icons.Rounded.Article,
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(48.dp)
-                        )
-                        Text(
-                            "Chưa có hoạt động nào",
-                            style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.onSurface
+                            modifier = Modifier.size(40.dp)
                         )
                         Text(
                             "Log hiện ở đây khi app chạy.",
@@ -1471,18 +1557,27 @@ private fun LogTab() {
                     }
                 }
             }
-            items(state.log) { line ->
-                if (LocalCuteTheme.current) {
-                    CuteLogLine(line)
-                } else {
-                    Text(
-                        text = line,
-                        style = MaterialTheme.typography.bodySmall,
-                        fontFamily = FontFamily.Monospace,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(vertical = 3.dp)
-                    )
-                }
+        }
+        items(lines) { line ->
+            if (cute) {
+                CuteLogLine(line)
+            } else {
+                Text(
+                    text = line,
+                    style = MaterialTheme.typography.bodySmall,
+                    fontFamily = FontFamily.Monospace,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(
+                            MaterialTheme.colorScheme.surfaceContainerLow,
+                            MaterialTheme.shapes.small
+                        )
+                        .padding(
+                            horizontal = NekoSpacing.md,
+                            vertical = NekoSpacing.sm
+                        )
+                )
             }
         }
     }
@@ -1649,12 +1744,13 @@ private fun SettingsTab(
     onPickTokenFile: () -> Unit,
     onPickRecordingLocation: () -> Unit,
     scrollState: ScrollState = rememberScrollState(),
+    section: String? = null,
+    onSectionChange: (String?) -> Unit = {},
     onStartTutorial: () -> Unit = {}
 ) {
     val targets = LocalTutorialTargets.current
-    var section by rememberSaveable { mutableStateOf<String?>(null) }
 
-    BackHandler(enabled = section != null) { section = null }
+    BackHandler(enabled = section != null) { onSectionChange(null) }
 
     TabContent(scrollState = scrollState) {
         if (section == null) {
@@ -1686,7 +1782,7 @@ private fun SettingsTab(
                     "Giao diện",
                     "Chế độ sáng/tối và theme",
                     Icons.Rounded.Palette,
-                    onClick = { section = "appearance" },
+                    onClick = { onSectionChange("appearance") },
                     trailing = { Icon(Icons.Rounded.ChevronRight, contentDescription = null) }
                 )
                 RowDivider()
@@ -1694,7 +1790,7 @@ private fun SettingsTab(
                     "Chức năng quay video",
                     "Chất lượng quay, vị trí lưu video",
                     Icons.Rounded.Videocam,
-                    onClick = { section = "recording" },
+                    onClick = { onSectionChange("recording") },
                     trailing = { Icon(Icons.Rounded.ChevronRight, contentDescription = null) }
                 )
                 RowDivider()
@@ -1702,7 +1798,7 @@ private fun SettingsTab(
                     "Cài đặt livestream",
                     "Chất lượng livestream",
                     Icons.Rounded.Visibility,
-                    onClick = { section = "streaming" },
+                    onClick = { onSectionChange("streaming") },
                     trailing = { Icon(Icons.Rounded.ChevronRight, contentDescription = null) }
                 )
                 RowDivider()
@@ -1710,7 +1806,7 @@ private fun SettingsTab(
                     "YouTube",
                     "Đăng nhập Google hoặc nhập file token",
                     Icons.Rounded.PlayArrow,
-                    onClick = { section = "youtube" },
+                    onClick = { onSectionChange("youtube") },
                     trailing = { Icon(Icons.Rounded.ChevronRight, contentDescription = null) }
                 )
                 RowDivider()
@@ -1718,7 +1814,7 @@ private fun SettingsTab(
                     "Cập nhật ứng dụng",
                     "Tự kiểm tra bản mới",
                     Icons.Rounded.Refresh,
-                    onClick = { section = "update" },
+                    onClick = { onSectionChange("update") },
                     trailing = { Icon(Icons.Rounded.ChevronRight, contentDescription = null) }
                 )
                 RowDivider()
@@ -1726,33 +1822,11 @@ private fun SettingsTab(
                     "Bóng nổi",
                     "Bóng NekoRecord trên màn hình",
                     Icons.Rounded.Star,
-                    onClick = { section = "floating" },
+                    onClick = { onSectionChange("floating") },
                     trailing = { Icon(Icons.Rounded.ChevronRight, contentDescription = null) }
                 )
             }
         } else {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                IconButton(onClick = { section = null }) {
-                    Icon(Icons.Rounded.ArrowBack, contentDescription = "Quay lại")
-                }
-                Text(
-                    when (section) {
-                        "appearance" -> "Giao diện"
-                        "recording" -> "Chức năng quay video"
-                        "streaming" -> "Cài đặt livestream"
-                        "youtube" -> "YouTube"
-                        "update" -> "Cập nhật ứng dụng"
-                        "floating" -> "Bóng nổi"
-                        else -> "Cài đặt"
-                    },
-                    style = MaterialTheme.typography.titleLarge,
-                    modifier = Modifier.padding(start = 4.dp)
-                )
-            }
-
             when (section) {
                 "appearance" -> {
                     Section("Chế độ hiển thị", "Sáng, tối hoặc theo hệ thống.") {
@@ -2091,6 +2165,16 @@ private fun QualitySettingsEditor(
             }
         }
     }
+}
+
+private fun settingsSectionTitle(section: String?): String = when (section) {
+    "appearance" -> "Giao diện"
+    "recording" -> "Chức năng quay video"
+    "streaming" -> "Cài đặt livestream"
+    "youtube" -> "YouTube"
+    "update" -> "Cập nhật ứng dụng"
+    "floating" -> "Bóng nổi"
+    else -> "Cài đặt"
 }
 
 val LocalTutorialTargets = compositionLocalOf<MutableMap<String, Rect>> { mutableMapOf() }

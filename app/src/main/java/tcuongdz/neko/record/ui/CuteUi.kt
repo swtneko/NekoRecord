@@ -7,6 +7,7 @@ import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.keyframes
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
@@ -31,6 +32,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
@@ -332,7 +334,7 @@ fun CuteSticker(
     }
 }
 
-// The web switch: mint track, white thumb that pops a heart when it turns on.
+// The web switch: mint track, white thumb that slides right and pops a heart.
 @Composable
 fun CuteSwitch(
     checked: Boolean,
@@ -343,14 +345,12 @@ fun CuteSwitch(
     val width = 58.dp
     val height = 32.dp
     val thumb = 26.dp
-    val travel = with(LocalDensity.current) { (width - thumb - 2.dp).toPx() }
-    val slide = remember { Animatable(if (checked) travel else 0f) }
-    LaunchedEffect(checked) {
-        slide.animateTo(
-            if (checked) travel else 0f,
-            spring(dampingRatio = 0.5f, stiffness = Spring.StiffnessMediumLow)
-        )
-    }
+    val maxOffset = width - thumb - 4.dp
+    val offset by animateDpAsState(
+        targetValue = if (checked) maxOffset else 0.dp,
+        animationSpec = spring(dampingRatio = 0.5f, stiffness = Spring.StiffnessMediumLow),
+        label = "cuteSwitchThumb"
+    )
     val track = if (checked) scheme.secondary else scheme.surfaceVariant
     val line = if (checked) scheme.secondary else scheme.outlineVariant
     Box(
@@ -363,15 +363,15 @@ fun CuteSwitch(
         Box(
             modifier = Modifier
                 .padding(start = 2.dp)
+                .offset(x = offset)
+                .size(thumb)
                 .cuteJelly(
                     radius = thumb / 2,
                     fill = Color.White,
                     borderColor = line,
                     shadow = 0.dp,
                     borderWidth = 2.dp
-                )
-                                    .size(thumb)
-                .offsetPx { slide.value },
+                ),
             contentAlignment = Alignment.Center
         ) {
             if (checked) {
@@ -385,9 +385,6 @@ fun CuteSwitch(
         }
     }
 }
-
-private fun Modifier.offsetPx(offset: () -> Float): Modifier =
-    this.graphicsLayer { translationX = offset() }
 
 // ------------------------------- page chrome
 
@@ -506,6 +503,8 @@ fun CuteDock(
 ) {
     val scheme = MaterialTheme.colorScheme
     val shape = RoundedCornerShape(32.dp)
+    // Only the icon that was tapped should hop, so the trigger carries its index.
+    var hopIndex by remember { mutableIntStateOf(-1) }
     var hopTick by remember { mutableIntStateOf(0) }
     Row(
         modifier = modifier
@@ -530,10 +529,11 @@ fun CuteDock(
                     .weight(1f)
                     .clip(RoundedCornerShape(99.dp))
                     .background(if (on) scheme.primaryContainer else Color.Transparent)
-                    .clickable(
+                                            .clickable(
                         interactionSource = pressSource,
                         indication = LocalIndication.current,
                         onClick = {
+                            hopIndex = index
                             hopTick++
                             onSelect(index)
                         }
@@ -548,7 +548,7 @@ fun CuteDock(
                     tint = if (on) scheme.primary else scheme.onSurfaceVariant,
                     modifier = Modifier
                         .size(26.dp)
-                        .cuteDockHop(hopTick)
+                        .cuteDockHop(if (index == hopIndex) hopTick else 0)
                 )
                 Text(
                     item.label,
