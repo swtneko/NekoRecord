@@ -1,3 +1,5 @@
+@file:OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+
 package tcuongdz.neko.record.ui
 
 import android.Manifest
@@ -58,6 +60,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Article
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Home
@@ -80,11 +83,14 @@ import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LargeTopAppBar
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -309,7 +315,7 @@ fun NekoRecordApp(
             if (!cute && tab == 0) {
                 ExtendedFloatingActionButton(
                     onClick = if (state.running) onStop else onStart,
-                    shape = MaterialTheme.shapes.extraLarge,
+                    shape = MaterialTheme.shapes.large,
                     icon = {
                         Icon(
                             if (state.running) Icons.Rounded.Stop else Icons.Rounded.PlayArrow,
@@ -319,7 +325,6 @@ fun NekoRecordApp(
                     text = { Text(if (state.running) "Dừng" else "Bắt đầu") },
                     containerColor = if (state.running)
                         MaterialTheme.colorScheme.errorContainer
-                    else if (cute) MaterialTheme.colorScheme.secondaryContainer
                     else MaterialTheme.colorScheme.primaryContainer,
                     contentColor = if (state.running)
                         MaterialTheme.colorScheme.onErrorContainer
@@ -338,7 +343,7 @@ fun NekoRecordApp(
             } else {
                 NavigationBar(
                     containerColor = MaterialTheme.colorScheme.surfaceContainer,
-                    tonalElevation = 2.dp,
+                    tonalElevation = 0.dp,
                     modifier = Modifier.onGloballyPositioned { targetRects["nav"] = it.boundsInRoot() }
                 ) {
                     navItems.forEach { (index, icon, label) ->
@@ -666,14 +671,13 @@ private fun Section(
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surfaceContainerLow
         ),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
-        shape = MaterialTheme.shapes.large,
+        shape = MaterialTheme.shapes.medium,
         modifier = modifier
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(20.dp),
+                .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             SectionHeader(title, subtitle)
@@ -707,53 +711,41 @@ private fun ListRow(
         CuteListRow(title, supporting, leadingIcon, onClick, trailing, modifier)
         return
     }
-    Row(
+    ListItem(
         modifier = modifier
             .fillMaxWidth()
-            .then(
-                if (onClick != null) Modifier.clickable(onClick = onClick)
-                else Modifier
-            )
-            .heightIn(min = 56.dp)
-            .padding(vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(16.dp)
-    ) {
-        leadingIcon?.let {
-            Surface(
-                shape = MaterialTheme.shapes.medium,
-                color = (leadingTint ?: MaterialTheme.colorScheme.primary).copy(alpha = 0.12f),
-                modifier = Modifier.size(40.dp)
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        it,
-                        contentDescription = null,
-                        tint = leadingTint ?: MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(22.dp)
-                    )
-                }
-            }
-        }
-        Column(
-            modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(2.dp)
-        ) {
-            Text(
-                title,
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onSurface
-            )
-            supporting?.let {
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
+        headlineContent = { Text(title, style = MaterialTheme.typography.bodyLarge) },
+        supportingContent = if (supporting != null) {
+            {
                 Text(
-                    it,
+                    supporting,
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
-        }
-        trailing?.invoke()
-    }
+        } else null,
+        leadingContent = if (leadingIcon != null) {
+            {
+                Surface(
+                    shape = CircleShape,
+                    color = (leadingTint ?: MaterialTheme.colorScheme.primary).copy(alpha = 0.12f),
+                    modifier = Modifier.size(40.dp)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            leadingIcon,
+                            contentDescription = null,
+                            tint = leadingTint ?: MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(22.dp)
+                        )
+                    }
+                }
+            }
+        } else null,
+        trailingContent = trailing,
+        colors = ListItemDefaults.colors(containerColor = Color.Transparent)
+    )
 }
 
 @Composable
@@ -902,8 +894,7 @@ private fun MonitorTab(
             colors = CardDefaults.cardColors(
                 containerColor = MaterialTheme.colorScheme.primaryContainer
             ),
-            shape = MaterialTheme.shapes.extraLarge,
-            elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+            shape = MaterialTheme.shapes.large,
             modifier = Modifier
                 .fillMaxWidth()
                 .onGloballyPositioned { targets["home.status"] = it.boundsInRoot() }
@@ -1587,7 +1578,7 @@ private fun SwitchRow(
     onChange: (Boolean) -> Unit
 ) {
     val cute = LocalCuteTheme.current
-    Row(
+    ListItem(
         modifier = Modifier
             .fillMaxWidth()
             .then(
@@ -1598,37 +1589,28 @@ private fun SwitchRow(
                     .padding(horizontal = 12.dp)
                 else Modifier
             )
-            .toggleable(value = checked, role = Role.Switch, onValueChange = onChange)
-            .heightIn(min = 56.dp)
-            .padding(vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(16.dp)
-    ) {
-        Column(
-            modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(2.dp)
-        ) {
-            Text(
-                label,
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onSurface
-            )
+            .toggleable(value = checked, role = Role.Switch, onValueChange = onChange),
+        headlineContent = { Text(label, style = MaterialTheme.typography.bodyLarge) },
+        supportingContent = {
             Text(
                 description,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
-        }
-        Switch(
-            checked = checked,
-            onCheckedChange = null,
-            colors = if (cute) SwitchDefaults.colors(
-                checkedThumbColor = MaterialTheme.colorScheme.onPrimary,
-                checkedTrackColor = MaterialTheme.colorScheme.primary,
-                checkedBorderColor = MaterialTheme.colorScheme.primary
-            ) else SwitchDefaults.colors()
-        )
-    }
+        },
+        trailingContent = {
+            Switch(
+                checked = checked,
+                onCheckedChange = null,
+                colors = if (cute) SwitchDefaults.colors(
+                    checkedThumbColor = MaterialTheme.colorScheme.onPrimary,
+                    checkedTrackColor = MaterialTheme.colorScheme.primary,
+                    checkedBorderColor = MaterialTheme.colorScheme.primary
+                ) else SwitchDefaults.colors()
+            )
+        },
+        colors = ListItemDefaults.colors(containerColor = Color.Transparent)
+    )
 }
 
 @Composable
@@ -1651,7 +1633,16 @@ private fun <T> ChipRow(
             FilterChip(
                 selected = value == selected,
                 onClick = { onSelect(value) },
-                label = { Text(label) }
+                label = { Text(label) },
+                leadingIcon = if (value == selected) {
+                    {
+                        Icon(
+                            Icons.Rounded.Check,
+                            contentDescription = null,
+                            modifier = Modifier.size(FilterChipDefaults.IconSize)
+                        )
+                    }
+                } else null
             )
         }
     }
@@ -1693,18 +1684,7 @@ private fun SettingsTab(
                     tutorialRow()
                 }
             } else {
-                Card(
-                    colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow
-                    ),
-                    elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
-                    shape = MaterialTheme.shapes.large,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(modifier = Modifier.padding(20.dp)) {
-                        tutorialRow()
-                    }
-                }
+                Section("Hướng dẫn", "Xem lại cách dùng NekoRecord") { tutorialRow() }
             }
 
             Section(

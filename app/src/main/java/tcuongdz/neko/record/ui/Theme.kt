@@ -140,12 +140,12 @@ private val CuteDarkColorScheme = darkColorScheme(
     surfaceContainerHighest = Color(0xFF46392F)
 )
 
-// The Material 3 shape scale, tuned for a soft Pixel/Gemini look.
+// The Material 3 shape scale, at the spec values: 4 / 8 / 12 / 16 / 28.
 val NekoShapes = Shapes(
-    extraSmall = RoundedCornerShape(8.dp),
-    small = RoundedCornerShape(12.dp),
-    medium = RoundedCornerShape(16.dp),
-    large = RoundedCornerShape(24.dp),
+    extraSmall = RoundedCornerShape(4.dp),
+    small = RoundedCornerShape(8.dp),
+    medium = RoundedCornerShape(12.dp),
+    large = RoundedCornerShape(16.dp),
     extraLarge = RoundedCornerShape(28.dp)
 )
 
