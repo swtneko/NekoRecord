@@ -129,19 +129,19 @@ fun Modifier.cuteBreathe(enabled: Boolean = true): Modifier {
 // nekoJump: one happy squash-and-stretch jump for the mascot.
 class CuteHopper internal constructor(
     private val enabled: Boolean,
-    private val lift: Animatable<Float, AnimationVector1D>,
-    private val scaleX: Animatable<Float, AnimationVector1D>,
-    private val scaleY: Animatable<Float, AnimationVector1D>,
-    private val tilt: Animatable<Float, AnimationVector1D>,
+    private val liftAnim: Animatable<Float, AnimationVector1D>,
+    private val sxAnim: Animatable<Float, AnimationVector1D>,
+    private val syAnim: Animatable<Float, AnimationVector1D>,
+    private val tiltAnim: Animatable<Float, AnimationVector1D>,
     private val upPx: Float,
     private val downPx: Float,
     private val scope: CoroutineScope
 ) {
     val modifier: Modifier = Modifier.graphicsLayer {
-        translationY = lift.value
-        this.scaleX = scaleX.value
-        this.scaleY = scaleY.value
-        rotationZ = tilt.value
+        translationY = liftAnim.value
+        scaleX = sxAnim.value
+        scaleY = syAnim.value
+        rotationZ = tiltAnim.value
         transformOrigin = TransformOrigin(0.5f, 1f)
     }
 
@@ -149,10 +149,10 @@ class CuteHopper internal constructor(
         if (!enabled) return
         scope.launch {
             coroutineScope {
-                launch { lift.animateTo(0f, jumpLift()) }
-                launch { scaleX.animateTo(1f, jumpScaleX()) }
-                launch { scaleY.animateTo(1f, jumpScaleY()) }
-                launch { tilt.animateTo(0f, jumpTilt()) }
+                launch { liftAnim.animateTo(0f, jumpLift()) }
+                launch { sxAnim.animateTo(1f, jumpScaleX()) }
+                launch { syAnim.animateTo(1f, jumpScaleY()) }
+                launch { tiltAnim.animateTo(0f, jumpTilt()) }
             }
         }
     }
@@ -293,7 +293,7 @@ fun Modifier.cuteJelly(
 fun CuteSticker(
     iconRes: Int,
     tint: Color,
-    size: Dp = 44.dp,
+    boxSize: Dp = 44.dp,
     iconSize: Dp = 26.dp,
     modifier: Modifier = Modifier,
     floating: Boolean = true
@@ -301,9 +301,9 @@ fun CuteSticker(
     Box(
         modifier = modifier
             .cuteFloat(floating)
-            .size(size)
+            .size(boxSize)
             .cuteJelly(
-                radius = size * 0.36f,
+                radius = boxSize * 0.36f,
                 fill = tint,
                 borderColor = MaterialTheme.colorScheme.outlineVariant,
                 shadow = 3.dp,
@@ -582,7 +582,7 @@ fun CuteSectionCard(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            CuteSticker(sticker.iconRes, sticker.tint, size = 40.dp, iconSize = 24.dp)
+            CuteSticker(sticker.iconRes, sticker.tint, boxSize = 40.dp, iconSize = 24.dp)
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     title,
