@@ -471,44 +471,54 @@ fun NekoRecordApp(
                 }
             }
 
-            // Scroll the highlight into the free band, so the card never sits on it.
+            // Jump straight to the highlight. No slow scroll through the page.
             LaunchedEffect(tutorialStep, overlaySize.height, cardHeightPx > 0) {
                 if (!tutorialActive) return@LaunchedEffect
                 val key = step.targetKey
-                val scroll = scrollStates.getOrNull(step.tab ?: 0)
                 delay(320) // let the tab change finish placing its content
                 withTimeoutOrNull(900L) { snapshotFlow { cardHeightPx }.first { it > 0 } }
                 // The bars are fixed: never scroll the page for them.
-                if (key == "nav" || key == "appbar") return@LaunchedEffect
-                val scrollable = scroll != null && withTimeoutOrNull(1200L) {
+                if (key == "nav" || key == "appbar") {
+                    cardAtTop = key == "nav"
+                    return@LaunchedEffect
+                }
+                val scroll = scrollStates.getOrNull(step.tab ?: 0) ?: return@LaunchedEffect
+                // The page may not know its scroll range yet.
+                withTimeoutOrNull(2500L) {
                     snapshotFlow { scroll.maxValue }.first { it > 0 }
-                } != null
+                }
+                if (scroll.maxValue <= 0) delay(250) // one more layout pass
+                val h = (if (cardHeightPx > 0) cardHeightPx else 0).toFloat()
+                    .takeIf { it > 0f } ?: with(density) { 260.dp.toPx() }
+                val rect = withTimeoutOrNull(2000L) {
+                    snapshotFlow { overlayRect(key) }.filterNotNull().first()
+                } ?: return@LaunchedEffect
+                // Put the card on the free side of the target.
+                cardAtTop = rect.center.y > overlaySize.height / 2f
+                delay(60)
 
-                repeat(2) { pass ->
-                    // A fixed bar cannot move: the card side already avoids it.
-                    if (!scrollable || scroll == null) return@LaunchedEffect
-                    val h = (if (cardHeightPx > 0) cardHeightPx else 0).toFloat()
-                        .takeIf { it > 0f } ?: with(density) { 260.dp.toPx() }
+                repeat(3) { pass ->
+                    val r = overlayRect(key) ?: return@LaunchedEffect
                     val top = bandTop(h)
                     val bottom = bandBottom(h)
-                    val rect = withTimeoutOrNull(1600L) {
-                        snapshotFlow { overlayRect(key) }.filterNotNull().first()
-                    } ?: return@LaunchedEffect
-
-                    if (rect.top - pad >= top && rect.bottom + pad <= bottom) {
+                    if (r.top - pad >= top - 0.5f && r.bottom + pad <= bottom + 0.5f) {
                         return@LaunchedEffect
                     }
-                    val delta = when {
-                        rect.height + 2 * pad > bottom - top -> rect.top - top
-                        rect.top - pad < top -> rect.top - pad - top
-                        else -> rect.bottom + pad - bottom
-                    }
+                    val delta = if (cardAtTop) r.top - pad - top else r.bottom + pad - bottom
                     val goal = (scroll.value + delta).roundToInt().coerceIn(0, scroll.maxValue)
-                    // Already at the page edge: the side chosen for this step stands.
-                    if (goal == scroll.value) return@LaunchedEffect
-                    scroll.animateScrollTo(goal, tween(600, easing = FastOutSlowInEasing))
-                    delay(140)
-                    if (pass == 1) return@LaunchedEffect
+                    if (goal == scroll.value) {
+                        // The page may not have measured its range yet: try again.
+                        if (scroll.maxValue <= 0 && pass < 2) {
+                            delay(250)
+                        } else {
+                            return@LaunchedEffect
+                        }
+                    } else {
+                        // Instant: the page lands on the target, it does not slide there.
+                        scroll.scrollTo(goal)
+                        delay(120)
+                        if (pass == 2) return@LaunchedEffect
+                    }
                 }
             }
 
