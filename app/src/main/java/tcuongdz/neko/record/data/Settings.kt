@@ -25,6 +25,26 @@ enum class DisplayMode {
     DARK
 }
 
+/** Color palettes for the Cute theme (copied from NekoAutolive web UI). */
+@Serializable
+enum class CuteColorTheme(val label: String, val swatchHex: Long) {
+    CREAM("Kem Sữa", 0xFFFFE9C7),
+    PEACH("Hồng Đào", 0xFFFFC4BD),
+    MATCHA("Xanh Matcha", 0xFFBFE0A6),
+    TARO("Tím Khoai", 0xFFD5C7F6),
+    BUTTER("Vàng Bơ", 0xFFFFE08A),
+    SODA("Kem Soda", 0xFFB7E1F3),
+    COCOA("Cacao Đêm", 0xFF5A463C)
+}
+
+/** Background patterns for the Cute theme (copied from NekoAutolive web UI). */
+@Serializable
+enum class CutePattern(val label: String) {
+    DOTS("Chấm bi"),
+    GRID("Ô vuông"),
+    NONE("Trơn")
+}
+
 /** What the app sends the picture to. */
 @Serializable
 enum class StreamMode {
@@ -148,7 +168,9 @@ data class Settings(
 
     // ---- look ----
     val appTheme: AppTheme = AppTheme.MATERIAL,
-    val displayMode: DisplayMode = DisplayMode.SYSTEM
+    val displayMode: DisplayMode = DisplayMode.SYSTEM,
+    val cuteColorTheme: CuteColorTheme = CuteColorTheme.CREAM,
+    val cutePattern: CutePattern = CutePattern.DOTS
 ) {
     val markers: List<String>
         get() = endMarkers.split("\n").map { it.trim() }.filter { it.isNotEmpty() }

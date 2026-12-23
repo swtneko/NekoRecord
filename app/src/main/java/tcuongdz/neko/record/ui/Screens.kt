@@ -27,6 +27,7 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
@@ -172,6 +173,8 @@ import rikka.shizuku.Shizuku
 import tcuongdz.neko.record.R
 import tcuongdz.neko.record.data.AppTheme
 import tcuongdz.neko.record.data.AudioSource
+import tcuongdz.neko.record.data.CuteColorTheme
+import tcuongdz.neko.record.data.CutePattern
 import tcuongdz.neko.record.data.DisplayMode
 import tcuongdz.neko.record.data.EndDetectMode
 import tcuongdz.neko.record.data.Orientation
@@ -285,16 +288,30 @@ fun NekoRecordApp(
 
     // Dock items of the Cute theme use the hand-drawn icons of the web page.
     val cuteNavItems = listOf(
-        CuteNavItem(R.drawable.cute_ic_dash, "Trang chủ"),
+        CuteNavItem(R.drawable.cute_ic_dash, "Điều khiển"),
         CuteNavItem(R.drawable.cute_ic_tv, "Phát"),
         CuteNavItem(R.drawable.cute_ic_live, "Kết thúc"),
-        CuteNavItem(R.drawable.cute_ic_book_out, "Log"),
+        CuteNavItem(R.drawable.cute_ic_book_out, "Nhật ký"),
         CuteNavItem(R.drawable.cute_ic_sun_out, "Cài đặt")
     )
 
     val cute = LocalCuteTheme.current
+    val cuteFx = rememberCuteFxController()
+    val cuteScrolled = scrollStates.getOrNull(tab)?.value?.let { it > 16 } == true
+    val cuteTopTitle = if (tab == 4 && settingsSection != null) {
+        settingsSectionTitle(settingsSection)
+    } else when (tab) {
+        0 -> "Điều khiển"
+        1 -> "Phát"
+        2 -> "Kết thúc"
+        3 -> "Nhật ký"
+        else -> "Cài đặt"
+    }
 
-    CompositionLocalProvider(LocalTutorialTargets provides targetRects) {
+    CompositionLocalProvider(
+        LocalTutorialTargets provides targetRects,
+        LocalCuteFx provides cuteFx
+    ) {
     Box(Modifier.fillMaxSize()) {
     if (cute) CuteBackground()
     Scaffold(
@@ -306,9 +323,26 @@ fun NekoRecordApp(
         else Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         topBar = {
             if (cute) {
-                CuteHeader(
-                    state.phase,
-                    Modifier.onGloballyPositioned { targetRects["appbar"] = it.boundsInRoot() }
+                CuteTopBar(
+                    title = cuteTopTitle,
+                    phase = state.phase,
+                    scrolled = cuteScrolled,
+                    showBack = tab == 4 && settingsSection != null,
+                    backLabel = "Cài đặt",
+                    onBack = { settingsSection = null },
+                    onCycleTheme = {
+                        val all = CuteColorTheme.entries
+                        val idx = all.indexOf(settings.cuteColorTheme)
+                        val next = all[(idx + 1) % all.size]
+                        onUpdate {
+                            it.copy(
+                                cuteColorTheme = next,
+                                displayMode = if (next == CuteColorTheme.COCOA) DisplayMode.DARK else DisplayMode.LIGHT
+                            )
+                        }
+                        cuteFx.toast("Màu chủ đề: ${next.label} 🎨", 1500L)
+                    },
+                    modifier = Modifier.onGloballyPositioned { targetRects["appbar"] = it.boundsInRoot() }
                 )
             } else if (tab == 4 && settingsSection != null) {
                 // Sub screen of Settings: small app bar with a back arrow.
@@ -428,15 +462,15 @@ fun NekoRecordApp(
                 if (reducedMotion) {
                     fadeIn(tween(120)).togetherWith(fadeOut(tween(90)))
                 } else if (cute) {
-                    // Squash-and-stretch "nhún" like the web page, only for the cute theme.
-                    (scaleIn(
-                        initialScale = 0.86f,
-                        animationSpec = spring(stiffness = Spring.StiffnessMediumLow)
-                    ) + fadeIn(tween(180))).togetherWith(
-                        scaleOut(
-                            targetScale = 1.06f,
-                            animationSpec = spring(stiffness = Spring.StiffnessMediumLow)
-                        ) + fadeOut(tween(140))
+                    // Exact web viewTransition("tab"): translateY(14px) scale(.96) -> none, 400ms PLUSH
+                    (slideInVertically(
+                        animationSpec = tween(400, easing = CutePlushEase),
+                        initialOffsetY = { (it * 0.03f).toInt().coerceAtLeast(14) }
+                    ) + scaleIn(
+                        initialScale = 0.96f,
+                        animationSpec = tween(400, easing = CutePlushEase)
+                    ) + fadeIn(tween(240, easing = CuteSilkEase))).togetherWith(
+                        fadeOut(tween(120))
                     )
                 } else {
                     val forward = targetState > initialState
@@ -683,6 +717,7 @@ fun NekoRecordApp(
                 }
             }
         }
+        if (cute) CuteFxOverlay(cuteFx)
     } // Box
     } // CompositionLocalProvider
 }
@@ -762,6 +797,10 @@ private fun Section(
 
 @Composable
 private fun RowDivider(inset: Dp = 56.dp) {
+    if (LocalCuteTheme.current) {
+        CuteDashedDivider()
+        return
+    }
     HorizontalDivider(
         modifier = Modifier.padding(start = inset),
         thickness = 1.dp,
@@ -950,6 +989,11 @@ private fun MonitorTab(
     ) {
         val cute = LocalCuteTheme.current
         if (cute) {
+            CutePageHeader(
+                title = "Điều khiển",
+                iconRes = R.drawable.cute_ic_tv,
+                tone = CuteTone.BUTTER
+            )
             CuteStatusCard(
                 phase = state.phase,
                 details = state.details,
@@ -1341,6 +1385,14 @@ private fun OutputTab(
 ) {
     val targets = LocalTutorialTargets.current
     TabContent(scrollState = scrollState) {
+        if (LocalCuteTheme.current) {
+            CutePageHeader(
+                title = "Phát",
+                iconRes = R.drawable.cute_ic_tv,
+                tone = CuteTone.TARO,
+                subtitle = "Chọn nơi gửi hình và tiếng xinh xắn 🌷"
+            )
+        }
         Section(
             "Cách phát",
             "Chọn nơi gửi hình và tiếng.",
@@ -1412,6 +1464,14 @@ private fun EndTab(
 ) {
     val targets = LocalTutorialTargets.current
     TabContent(scrollState = scrollState) {
+        if (LocalCuteTheme.current) {
+            CutePageHeader(
+                title = "Kết thúc",
+                iconRes = R.drawable.cute_ic_live,
+                tone = CuteTone.PINK,
+                subtitle = "Cách biết live đã hết & tự khởi động lại 🔎"
+            )
+        }
         Section(
             "Cách biết live đã hết",
             modifier = Modifier.onGloballyPositioned { targets["end.mode"] = it.boundsInRoot() }
@@ -1489,6 +1549,59 @@ private fun LogTab() {
     val targets = LocalTutorialTargets.current
     val cute = LocalCuteTheme.current
     val lines = state.log
+    if (cute) {
+        val p = LocalCutePalette.current
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .onGloballyPositioned { targets["log"] = it.boundsInRoot() }
+                .padding(horizontal = NekoSpacing.lg, vertical = NekoSpacing.md),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            CutePageHeader(
+                title = "Nhật ký",
+                iconRes = R.drawable.cute_ic_book_out,
+                tone = CuteTone.MINT,
+                subtitle = "Bé ghi lại hết ở đây nè 📒"
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    if (lines.isEmpty()) "Chưa có hoạt động" else "${lines.size} dòng hoạt động",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = p.tx2
+                )
+                CuteTopIconButton(onClick = { MonitorBus.clearLog() }) {
+                    Text(
+                        "Xoá",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = if (lines.isNotEmpty()) p.pkInk else p.tx3
+                    )
+                }
+            }
+            CuteNotebookContainer(modifier = Modifier.heightIn(min = 180.dp)) {
+                if (lines.isEmpty()) {
+                    Text(
+                        "Log hiện ở đây khi app chạy… 🐾",
+                        style = MaterialTheme.typography.bodySmall,
+                        fontFamily = FontFamily.Monospace,
+                        color = p.tx2,
+                        modifier = Modifier.padding(vertical = 8.dp)
+                    )
+                } else {
+                    lines.forEach { line ->
+                        CuteLogLine(line)
+                    }
+                }
+            }
+            Spacer(Modifier.height(NekoSpacing.xxl))
+        }
+        return
+    }
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
@@ -1559,26 +1672,22 @@ private fun LogTab() {
             }
         }
         items(lines) { line ->
-            if (cute) {
-                CuteLogLine(line)
-            } else {
-                Text(
-                    text = line,
-                    style = MaterialTheme.typography.bodySmall,
-                    fontFamily = FontFamily.Monospace,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .background(
-                            MaterialTheme.colorScheme.surfaceContainerLow,
-                            MaterialTheme.shapes.small
-                        )
-                        .padding(
-                            horizontal = NekoSpacing.md,
-                            vertical = NekoSpacing.sm
-                        )
-                )
-            }
+            Text(
+                text = line,
+                style = MaterialTheme.typography.bodySmall,
+                fontFamily = FontFamily.Monospace,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(
+                        MaterialTheme.colorScheme.surfaceContainerLow,
+                        MaterialTheme.shapes.small
+                    )
+                    .padding(
+                        horizontal = NekoSpacing.md,
+                        vertical = NekoSpacing.sm
+                    )
+            )
         }
     }
 }
@@ -1595,6 +1704,7 @@ private fun TextFieldRow(
     singleLine: Boolean = true
 ) {
     val cute = LocalCuteTheme.current
+    val p = LocalCutePalette.current
     OutlinedTextField(
         value = value,
         onValueChange = onChange,
@@ -1603,12 +1713,14 @@ private fun TextFieldRow(
         singleLine = singleLine,
         minLines = if (singleLine) 1 else 4,
         visualTransformation = if (password) PasswordVisualTransformation() else VisualTransformation.None,
-        shape = if (cute) RoundedCornerShape(18.dp) else OutlinedTextFieldDefaults.shape,
+        shape = if (cute) RoundedCornerShape(16.dp) else OutlinedTextFieldDefaults.shape,
         colors = if (cute) OutlinedTextFieldDefaults.colors(
-            focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
-            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
-            focusedBorderColor = MaterialTheme.colorScheme.primary,
-            unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant
+            focusedContainerColor = p.field,
+            unfocusedContainerColor = p.field,
+            focusedBorderColor = p.ac,
+            unfocusedBorderColor = p.line,
+            focusedTextColor = p.tx,
+            unfocusedTextColor = p.tx
         ) else OutlinedTextFieldDefaults.colors(),
         modifier = Modifier.fillMaxWidth()
     )
@@ -1629,6 +1741,8 @@ private fun NumberRow(label: String, value: Int, onChange: (Int) -> Unit) {
             if (fixed != latestValue) latestOnChange(fixed)
         }
     }
+    val cute = LocalCuteTheme.current
+    val p = LocalCutePalette.current
     OutlinedTextField(
         value = text,
         onValueChange = { raw ->
@@ -1638,13 +1752,15 @@ private fun NumberRow(label: String, value: Int, onChange: (Int) -> Unit) {
         },
         label = { Text(label) },
         singleLine = true,
-        shape = if (LocalCuteTheme.current) RoundedCornerShape(18.dp)
+        shape = if (cute) RoundedCornerShape(16.dp)
         else OutlinedTextFieldDefaults.shape,
-        colors = if (LocalCuteTheme.current) OutlinedTextFieldDefaults.colors(
-            focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
-            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
-            focusedBorderColor = MaterialTheme.colorScheme.primary,
-            unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant
+        colors = if (cute) OutlinedTextFieldDefaults.colors(
+            focusedContainerColor = p.field,
+            unfocusedContainerColor = p.field,
+            focusedBorderColor = p.ac,
+            unfocusedBorderColor = p.line,
+            focusedTextColor = p.tx,
+            unfocusedTextColor = p.tx
         ) else OutlinedTextFieldDefaults.colors(),
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
         modifier = Modifier
@@ -1671,14 +1787,7 @@ private fun SwitchRow(
     ListItem(
         modifier = Modifier
             .fillMaxWidth()
-            .then(
-                if (cute) Modifier
-                    .clip(RoundedCornerShape(18.dp))
-                    .background(MaterialTheme.colorScheme.surfaceContainerLow)
-                    .border(2.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(18.dp))
-                    .padding(horizontal = 12.dp)
-                else Modifier
-            )
+            .clip(RoundedCornerShape(14.dp))
             .toggleable(value = checked, role = Role.Switch, onValueChange = onChange),
         headlineContent = { Text(label, style = MaterialTheme.typography.bodyLarge) },
         supportingContent = {
@@ -1754,6 +1863,14 @@ private fun SettingsTab(
 
     TabContent(scrollState = scrollState) {
         if (section == null) {
+            if (LocalCuteTheme.current) {
+                CutePageHeader(
+                    title = "Cài đặt",
+                    iconRes = R.drawable.cute_ic_pal,
+                    tone = CuteTone.PINK,
+                    subtitle = "Chỉnh cho vừa ý bạn nhé ⚙️"
+                )
+            }
             val tutorialRow: @Composable () -> Unit = {
                 ListRow(
                     title = "Hướng dẫn sử dụng",
@@ -1865,6 +1982,34 @@ private fun SettingsTab(
                                 "Cute: nền kem chấm bi, thẻ pastel, chữ tròn, thanh tab nổi."
                             else "Material 3: kiểu Pixel, màu theo hệ thống."
                         )
+                    }
+                    if (settings.appTheme == AppTheme.CUTE) {
+                        Section("Giao diện Cute") {
+                            CuteColorPalettePicker(
+                                selectedTheme = settings.cuteColorTheme,
+                                onSelectTheme = { next ->
+                                    onUpdate {
+                                        it.copy(
+                                            cuteColorTheme = next,
+                                            displayMode = if (next == CuteColorTheme.COCOA) DisplayMode.DARK else DisplayMode.LIGHT
+                                        )
+                                    }
+                                },
+                                selectedPattern = settings.cutePattern,
+                                onSelectPattern = { pat ->
+                                    onUpdate { it.copy(cutePattern = pat) }
+                                },
+                                onReset = {
+                                    onUpdate {
+                                        it.copy(
+                                            cuteColorTheme = CuteColorTheme.CREAM,
+                                            cutePattern = CutePattern.DOTS,
+                                            displayMode = DisplayMode.LIGHT
+                                        )
+                                    }
+                                }
+                            )
+                        }
                     }
                 }
                 "recording" -> {
