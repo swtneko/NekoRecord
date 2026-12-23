@@ -2,9 +2,8 @@ package tcuongdz.neko.record.ui
 
 import android.os.Build
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.keyframes
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
@@ -52,16 +51,17 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
 import tcuongdz.neko.record.service.Phase
-import kotlin.math.PI
 import kotlin.math.abs
-import kotlin.math.sin
 
 // Cute look, like the NekoAutolive web page: cream paper with dots, white
 // sticker cards with a soft border, pastel header chips, round pink buttons
@@ -72,61 +72,64 @@ private fun animatorsAllowed(): Boolean =
         android.animation.ValueAnimator.areAnimatorsEnabled()
     else true
 
-// A slow sticker wobble, like the cat that jiggles on the web page. It stops
-// when the phone turns animations off.
+// A soft hop: the sticker lifts, stretches in the air, then lands with a small
+// squash and a spring, like the cute bobbing on the web page. It stops when
+// the phone turns animations off.
 @Composable
-fun Modifier.cuteWiggle(
-    amplitude: Float = 4f,
-    periodMillis: Int = 900,
-    pauseMillis: Long = 1400L
+fun Modifier.cuteBounce(
+    height: Dp = 5.dp,
+    startDelayMillis: Long = 0L,
+    restMillis: Long = 900L
 ): Modifier {
     if (!remember { animatorsAllowed() }) return this
-    val phase = remember { Animatable(0f) }
+    val rise = with(LocalDensity.current) { height.toPx() }
+    val lift = remember { Animatable(0f) }
     LaunchedEffect(Unit) {
+        if (startDelayMillis > 0L) delay(startDelayMillis)
         while (true) {
-            phase.animateTo(1f, tween(periodMillis, easing = LinearEasing))
-            phase.snapTo(0f)
-            delay(pauseMillis)
+            lift.animateTo(-rise, tween(240, easing = FastOutSlowInEasing))
+            lift.animateTo(
+                0f,
+                spring(dampingRatio = 0.32f, stiffness = Spring.StiffnessMediumLow)
+            )
+            delay(restMillis)
         }
     }
     return graphicsLayer {
-        rotationZ = sin(phase.value * 2f * PI.toFloat()) * amplitude
+        // Up in the air: stretch. Past the floor (spring overshoot): squash.
+        val t = if (rise > 0f) (lift.value / rise).coerceIn(-1.4f, 1.4f) else 0f
+        translationY = lift.value
+        scaleY = 1f - 0.10f * t
+        scaleX = 1f + 0.10f * t
+        // Keep the feet on the floor while it squashes.
+        transformOrigin = TransformOrigin(0.5f, 1f)
     }
 }
 
-// A quick jiggle when the finger presses a button or a pill. The element
-// squashes a little, then springs back with a small shake.
+// A quick press bounce: the element squashes under the finger, then springs
+// back with a small overshoot, like a soft toy.
 @Composable
 private fun Modifier.cutePressJiggle(source: InteractionSource): Modifier {
     if (!remember { animatorsAllowed() }) return this
     val pressed by source.collectIsPressedAsState()
-    val scale = remember { Animatable(1f) }
-    val wobble = remember { Animatable(0f) }
+    val press = remember { Animatable(0f) }
     LaunchedEffect(pressed) {
         if (pressed) {
-            scale.animateTo(0.94f, tween(90))
+            press.animateTo(1f, tween(80))
         } else {
-            scale.animateTo(
-                1f,
-                spring(dampingRatio = 0.4f, stiffness = Spring.StiffnessMediumLow)
-            )
-            wobble.snapTo(0f)
-            wobble.animateTo(
+            press.animateTo(
                 0f,
-                keyframes {
-                    durationMillis = 340
-                    -2.6f at 70
-                    2.6f at 150
-                    -1.4f at 240
-                    0f at 340
-                }
+                spring(dampingRatio = 0.34f, stiffness = Spring.StiffnessMediumLow)
             )
         }
     }
+    val sink = with(LocalDensity.current) { 2.dp.toPx() }
     return graphicsLayer {
-        scaleX = scale.value
-        scaleY = scale.value
-        rotationZ = wobble.value
+        val v = press.value
+        scaleX = 1f + 0.08f * v
+        scaleY = 1f - 0.10f * v
+        translationY = sink * v
+        transformOrigin = TransformOrigin(0.5f, 1f)
     }
 }
 
@@ -168,10 +171,10 @@ fun CuteHeader(phase: Phase, modifier: Modifier = Modifier) {
     ) {
         Box(
             modifier = Modifier
-                .cuteWiggle(amplitude = 5f, periodMillis = 1100, pauseMillis = 1300L)
+                .cuteBounce(height = 5.dp, restMillis = 1300L)
                 .size(46.dp)
-                .background(MaterialTheme.colorScheme.surfaceContainerLowest, CircleShape)
-                .border(2.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape),
+                .background(MaterialTheme.colorScheme.secondaryContainer, CircleShape)
+                .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f), CircleShape),
             contentAlignment = Alignment.Center
         ) {
             Icon(
@@ -203,7 +206,10 @@ fun CuteStatusPill(phase: Phase) {
     Surface(
         shape = CircleShape,
         color = MaterialTheme.colorScheme.surfaceContainerLowest,
-        border = BorderStroke(2.dp, MaterialTheme.colorScheme.outlineVariant)
+        border = BorderStroke(
+            1.dp,
+            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)
+        )
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
@@ -234,14 +240,18 @@ fun CuteDock(
     onSelect: (Int) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val shape = RoundedCornerShape(30.dp)
+    val shape = RoundedCornerShape(32.dp)
     Row(
         modifier = modifier
             .fillMaxWidth()
             .navigationBarsPadding()
             .padding(horizontal = 12.dp, vertical = 8.dp)
             .background(MaterialTheme.colorScheme.surfaceContainerLowest, shape)
-            .border(2.dp, MaterialTheme.colorScheme.outlineVariant, shape)
+            .border(
+                1.dp,
+                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f),
+                shape
+            )
             .padding(horizontal = 6.dp, vertical = 6.dp),
         horizontalArrangement = Arrangement.SpaceEvenly,
         verticalAlignment = Alignment.CenterVertically
@@ -265,6 +275,10 @@ fun CuteDock(
                 Box(
                     modifier = Modifier
                         .size(34.dp)
+                        .then(
+                            if (on) Modifier.cuteBounce(height = 2.5.dp, restMillis = 700L)
+                            else Modifier
+                        )
                         .background(
                             if (on) MaterialTheme.colorScheme.primary else Color.Transparent,
                             CircleShape
@@ -304,12 +318,12 @@ fun CuteSectionCard(
     val scheme = MaterialTheme.colorScheme
     val tints = listOf(scheme.secondaryContainer, scheme.primaryContainer, scheme.tertiaryContainer)
     val tint = tints[abs(title.hashCode()) % tints.size]
-    val shape = RoundedCornerShape(26.dp)
+    val shape = RoundedCornerShape(28.dp)
     Column(
         modifier = modifier
             .fillMaxWidth()
             .background(scheme.surfaceContainerLowest, shape)
-            .border(2.dp, scheme.outlineVariant, shape)
+            .border(1.dp, scheme.outlineVariant.copy(alpha = 0.75f), shape)
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
@@ -412,7 +426,10 @@ fun CuteListRow(
             Box(
                 modifier = Modifier
                     .size(38.dp)
-                    .background(MaterialTheme.colorScheme.primaryContainer, RoundedCornerShape(14.dp)),
+                    .background(
+                        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.75f),
+                        RoundedCornerShape(18.dp)
+                    ),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
@@ -454,13 +471,17 @@ fun CuteBigButton(
     content: Color = MaterialTheme.colorScheme.onPrimary,
     modifier: Modifier = Modifier
 ) {
-    val shape = RoundedCornerShape(22.dp)
+    val shape = RoundedCornerShape(24.dp)
     val pressSource = remember { MutableInteractionSource() }
     Row(
         modifier = modifier
             .fillMaxWidth()
             .background(container, shape)
-            .border(2.dp, MaterialTheme.colorScheme.outlineVariant, shape)
+            .border(
+                1.dp,
+                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
+                shape
+            )
             .cutePressJiggle(pressSource)
             .clickable(
                 interactionSource = pressSource,
@@ -493,12 +514,16 @@ fun CuteStatusCard(
     onStop: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val shape = RoundedCornerShape(30.dp)
+    val shape = RoundedCornerShape(32.dp)
     Column(
         modifier = modifier
             .fillMaxWidth()
             .background(MaterialTheme.colorScheme.tertiaryContainer, shape)
-            .border(2.dp, MaterialTheme.colorScheme.outlineVariant, shape)
+            .border(
+                1.dp,
+                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f),
+                shape
+            )
             .padding(18.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
