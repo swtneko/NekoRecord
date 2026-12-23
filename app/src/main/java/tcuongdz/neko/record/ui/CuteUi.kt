@@ -1,11 +1,22 @@
 package tcuongdz.neko.record.ui
 
+import android.os.Build
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.keyframes
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.InteractionSource
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -33,22 +44,91 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.delay
 import tcuongdz.neko.record.service.Phase
+import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.sin
 
 // Cute look, like the NekoAutolive web page: cream paper with dots, white
 // sticker cards with a soft border, pastel header chips, round pink buttons
 // and a floating pill dock at the bottom.
+
+private fun animatorsAllowed(): Boolean =
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O)
+        android.animation.ValueAnimator.areAnimatorsEnabled()
+    else true
+
+// A slow sticker wobble, like the cat that jiggles on the web page. It stops
+// when the phone turns animations off.
+@Composable
+fun Modifier.cuteWiggle(
+    amplitude: Float = 4f,
+    periodMillis: Int = 900,
+    pauseMillis: Long = 1400L
+): Modifier {
+    if (!remember { animatorsAllowed() }) return this
+    val phase = remember { Animatable(0f) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            phase.animateTo(1f, tween(periodMillis, easing = LinearEasing))
+            phase.snapTo(0f)
+            delay(pauseMillis)
+        }
+    }
+    return graphicsLayer {
+        rotationZ = sin(phase.value * 2f * PI.toFloat()) * amplitude
+    }
+}
+
+// A quick jiggle when the finger presses a button or a pill. The element
+// squashes a little, then springs back with a small shake.
+@Composable
+private fun Modifier.cutePressJiggle(source: InteractionSource): Modifier {
+    if (!remember { animatorsAllowed() }) return this
+    val pressed by source.collectIsPressedAsState()
+    val scale = remember { Animatable(1f) }
+    val wobble = remember { Animatable(0f) }
+    LaunchedEffect(pressed) {
+        if (pressed) {
+            scale.animateTo(0.94f, tween(90))
+        } else {
+            scale.animateTo(
+                1f,
+                spring(dampingRatio = 0.4f, stiffness = Spring.StiffnessMediumLow)
+            )
+            wobble.snapTo(0f)
+            wobble.animateTo(
+                0f,
+                keyframes {
+                    durationMillis = 340
+                    -2.6f at 70
+                    2.6f at 150
+                    -1.4f at 240
+                    0f at 340
+                }
+            )
+        }
+    }
+    return graphicsLayer {
+        scaleX = scale.value
+        scaleY = scale.value
+        rotationZ = wobble.value
+    }
+}
 
 @Composable
 fun CuteBackground(modifier: Modifier = Modifier) {
@@ -60,8 +140,9 @@ fun CuteBackground(modifier: Modifier = Modifier) {
         drawRect(bg)
         drawCircle(blobTop, radius = size.width * 0.62f, center = Offset(size.width * 1.02f, -size.width * 0.10f))
         drawCircle(blobBottom, radius = size.width * 0.55f, center = Offset(-size.width * 0.08f, size.height * 0.98f))
-        val step = 26.dp.toPx()
-        val radius = 1.9.dp.toPx()
+        // Keep the dots sparse: a dense pattern is slow to draw on weak phones.
+        val step = 34.dp.toPx()
+        val radius = 2.dp.toPx()
         var y = step / 2f
         var row = 0
         while (y < size.height) {
@@ -87,8 +168,8 @@ fun CuteHeader(phase: Phase, modifier: Modifier = Modifier) {
     ) {
         Box(
             modifier = Modifier
+                .cuteWiggle(amplitude = 5f, periodMillis = 1100, pauseMillis = 1300L)
                 .size(46.dp)
-                .shadow(3.dp, CircleShape)
                 .background(MaterialTheme.colorScheme.surfaceContainerLowest, CircleShape)
                 .border(2.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape),
             contentAlignment = Alignment.Center
@@ -159,7 +240,6 @@ fun CuteDock(
             .fillMaxWidth()
             .navigationBarsPadding()
             .padding(horizontal = 12.dp, vertical = 8.dp)
-            .shadow(8.dp, shape)
             .background(MaterialTheme.colorScheme.surfaceContainerLowest, shape)
             .border(2.dp, MaterialTheme.colorScheme.outlineVariant, shape)
             .padding(horizontal = 6.dp, vertical = 6.dp),
@@ -168,11 +248,17 @@ fun CuteDock(
     ) {
         items.forEachIndexed { index, item ->
             val on = index == selected
+            val pressSource = remember { MutableInteractionSource() }
             Column(
                 modifier = Modifier
                     .weight(1f)
                     .clip(RoundedCornerShape(24.dp))
-                    .clickable { onSelect(index) }
+                    .clickable(
+                        interactionSource = pressSource,
+                        indication = LocalIndication.current,
+                        onClick = { onSelect(index) }
+                    )
+                    .cutePressJiggle(pressSource)
                     .padding(vertical = 3.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
@@ -222,7 +308,6 @@ fun CuteSectionCard(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .shadow(3.dp, shape)
             .background(scheme.surfaceContainerLowest, shape)
             .border(2.dp, scheme.outlineVariant, shape)
             .padding(16.dp),
@@ -274,6 +359,7 @@ fun <T> CutePillRow(
     ) {
         options.forEach { (value, label) ->
             val on = value == selected
+            val pressSource = remember(value) { MutableInteractionSource() }
             Surface(
                 shape = CircleShape,
                 color = if (on) MaterialTheme.colorScheme.primary
@@ -283,7 +369,13 @@ fun <T> CutePillRow(
                     if (on) MaterialTheme.colorScheme.primary
                     else MaterialTheme.colorScheme.outlineVariant
                 ),
-                modifier = Modifier.clickable { onSelect(value) }
+                modifier = Modifier
+                    .cutePressJiggle(pressSource)
+                    .clickable(
+                        interactionSource = pressSource,
+                        indication = LocalIndication.current,
+                        onClick = { onSelect(value) }
+                    )
             ) {
                 Text(
                     label,
@@ -363,13 +455,18 @@ fun CuteBigButton(
     modifier: Modifier = Modifier
 ) {
     val shape = RoundedCornerShape(22.dp)
+    val pressSource = remember { MutableInteractionSource() }
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .shadow(6.dp, shape)
             .background(container, shape)
             .border(2.dp, MaterialTheme.colorScheme.outlineVariant, shape)
-            .clickable(onClick = onClick)
+            .cutePressJiggle(pressSource)
+            .clickable(
+                interactionSource = pressSource,
+                indication = LocalIndication.current,
+                onClick = onClick
+            )
             .padding(vertical = 14.dp),
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically
@@ -400,7 +497,6 @@ fun CuteStatusCard(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .shadow(5.dp, shape)
             .background(MaterialTheme.colorScheme.tertiaryContainer, shape)
             .border(2.dp, MaterialTheme.colorScheme.outlineVariant, shape)
             .padding(18.dp),

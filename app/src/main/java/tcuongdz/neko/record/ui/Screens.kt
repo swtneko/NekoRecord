@@ -1666,9 +1666,7 @@ private fun SettingsTab(
     onStartTutorial: () -> Unit = {}
 ) {
     val targets = LocalTutorialTargets.current
-    val context = LocalContext.current
     var section by rememberSaveable { mutableStateOf<String?>(null) }
-    var restartAsk by rememberSaveable { mutableStateOf(false) }
 
     BackHandler(enabled = section != null) { section = null }
 
@@ -1801,7 +1799,7 @@ private fun SettingsTab(
                             }
                         )
                     }
-                    Section("Theme", "Đổi theme cần khởi động lại ứng dụng.") {
+                    Section("Theme", "Đổi là thấy ngay, không cần khởi động lại.") {
                         ChipRow(
                             options = listOf(
                                 AppTheme.MATERIAL to "Material 3",
@@ -1810,7 +1808,6 @@ private fun SettingsTab(
                             selected = settings.appTheme,
                             onSelect = { theme ->
                                 onUpdate { it.copy(appTheme = theme) }
-                                restartAsk = true
                             }
                         )
                         Spacer(Modifier.height(8.dp))
@@ -1997,35 +1994,6 @@ private fun SettingsTab(
         }
     }
 
-    if (restartAsk) {
-        AlertDialog(
-            onDismissRequest = { restartAsk = false },
-            title = { Text("Khởi động lại ứng dụng?") },
-            text = { Text("Giao diện mới chỉ hiện sau khi app khởi động lại.") },
-            confirmButton = {
-                Button(onClick = {
-                    restartAsk = false
-                    restartApp(context)
-                }) { Text("Khởi động lại") }
-            },
-            dismissButton = {
-                OutlinedButton(onClick = { restartAsk = false }) { Text("Để sau") }
-            }
-        )
-    }
-}
-
-// Relaunch the app so a new theme takes effect.
-private fun restartApp(context: Context) {
-    val intent = context.packageManager.getLaunchIntentForPackage(context.packageName) ?: return
-    intent.addFlags(
-        Intent.FLAG_ACTIVITY_CLEAR_TOP or
-            Intent.FLAG_ACTIVITY_NEW_TASK or
-            Intent.FLAG_ACTIVITY_CLEAR_TASK
-    )
-    context.startActivity(intent)
-    (context as? android.app.Activity)?.finishAffinity()
-    Runtime.getRuntime().exit(0)
 }
 
 @Composable
