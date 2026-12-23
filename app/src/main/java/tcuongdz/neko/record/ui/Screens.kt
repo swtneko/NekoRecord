@@ -12,7 +12,9 @@ import android.provider.Settings as SystemSettings
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -102,6 +104,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.setValue
@@ -111,6 +114,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.boundsInRoot
@@ -145,7 +149,6 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeoutOrNull
-import kotlin.math.abs
 import kotlin.math.roundToInt
 import rikka.shizuku.Shizuku
 import tcuongdz.neko.record.data.AudioSource
@@ -399,68 +402,80 @@ fun NekoRecordApp(
             val density = LocalDensity.current
             val margin = with(density) { 16.dp.toPx() }
             val gap = with(density) { 12.dp.toPx() }
+            val pad = with(density) { 6.dp.toPx() }
+            val cardSlide = with(density) { 12.dp.toPx() }
             val highlightColor = MaterialTheme.colorScheme.primary
 
             var overlayOrigin by remember { mutableStateOf(Offset.Zero) }
             var overlaySize by remember { mutableStateOf(IntSize.Zero) }
             var cardHeightPx by remember { mutableIntStateOf(0) }
-            var cardAtTop by remember(tutorialStep) { mutableStateOf<Boolean?>(null) }
+            var cardAtTop by remember(tutorialStep) { mutableStateOf(step.targetKey == "nav") }
 
             fun toOverlay(r: Rect): Rect = r.translate(-overlayOrigin.x, -overlayOrigin.y)
             fun overlayRect(key: String): Rect? = targetRects[key]?.let { toOverlay(it) }
 
-            // Keep the highlight and the note card clear of the app bar and the nav bar.
-            fun safeTop(): Float = maxOf(overlayRect("appbar")?.bottom ?: 0f, margin)
-            fun safeBottom(): Float = minOf(
-                overlayRect("nav")?.top ?: overlaySize.height.toFloat(),
-                overlaySize.height.toFloat() - margin
-            ).coerceAtLeast(safeTop() + margin)
+            val barBottom = (overlayRect("appbar")?.bottom ?: 0f).coerceAtLeast(0f)
+            val navTop = overlayRect("nav")?.top ?: overlaySize.height.toFloat()
+            val screenBottom = if (overlaySize.height > 0) overlaySize.height.toFloat() else navTop
 
-            val targetRect = overlayRect(step.targetKey)
-            val showCardAtTop = cardAtTop ?: (
-                targetRect != null &&
-                    targetRect.center.y - safeTop() > safeBottom() - targetRect.center.y
-                )
+            // The band a highlight may use, for the current card side.
+            fun bandTop(h: Float): Float = barBottom + margin + if (cardAtTop) h + gap else 0f
+            fun bandBottom(h: Float): Float = navTop - margin - if (cardAtTop) 0f else h + gap
 
-            // Move the target into the free band next to the card with a smooth scroll.
-            LaunchedEffect(tutorialActive, tutorialStep, overlaySize.width, cardHeightPx > 0) {
+            val targetRect = animatedRect(overlayRect(step.targetKey), tutorialStep)
+
+            // Dim layer fades in, and the note card pops in on each step.
+            val scrim = remember { Animatable(0f) }
+            LaunchedEffect(Unit) { scrim.animateTo(0.6f, tween(220)) }
+            val pop = remember { Animatable(1f) }
+            LaunchedEffect(tutorialActive, tutorialStep) {
+                if (tutorialActive) {
+                    pop.snapTo(0f)
+                    pop.animateTo(1f, tween(240, easing = FastOutSlowInEasing))
+                }
+            }
+
+            // Scroll the highlight into the free band, so the card never sits on it.
+            LaunchedEffect(tutorialStep, overlaySize.height, cardHeightPx > 0) {
                 if (!tutorialActive) return@LaunchedEffect
                 val key = step.targetKey
-                val tabIndex = step.tab ?: 0
-                val scroll = scrollStates.getOrNull(tabIndex)
-                delay(160) // let the tab transition place its content
-                val rect = withTimeoutOrNull(2000L) {
-                    snapshotFlow { overlayRect(key) }.filterNotNull().first()
-                } ?: return@LaunchedEffect
-
-                val top = safeTop()
-                val bottom = safeBottom()
-                val above = rect.center.y - top > bottom - rect.center.y
-                cardAtTop = above
-
-                // Fixed bars cannot scroll, and the log tab has no ScrollState.
+                val scroll = scrollStates.getOrNull(step.tab ?: 0)
+                delay(320) // let the tab change finish placing its content
+                withTimeoutOrNull(900L) { snapshotFlow { cardHeightPx }.first { it > 0 } }
+                // The bars are fixed: never scroll the page for them.
                 if (key == "nav" || key == "appbar") return@LaunchedEffect
-                if (scroll == null || scroll.maxValue <= 0) return@LaunchedEffect
+                val scrollable = scroll != null && withTimeoutOrNull(1200L) {
+                    snapshotFlow { scroll.maxValue }.first { it > 0 }
+                } != null
 
-                val cardHeight = if (cardHeightPx > 0) cardHeightPx.toFloat()
-                    else with(density) { 200.dp.toPx() }
-                var bandTop = top + margin + if (above) cardHeight + gap else 0f
-                var bandBottom = bottom - margin - if (above) 0f else cardHeight + gap
-                if (bandBottom - bandTop < with(density) { 72.dp.toPx() }) {
-                    // The card and the target do not fit together: keep the whole area.
-                    bandTop = top + margin
-                    bandBottom = bottom - margin
-                }
-                val delta = when {
-                    rect.height > bandBottom - bandTop -> rect.top - bandTop
-                    rect.top < bandTop -> rect.top - bandTop
-                    rect.bottom > bandBottom -> rect.bottom - bandBottom
-                    else -> 0f
-                }
-                if (abs(delta) > 1f) {
+                repeat(2) { pass ->
+                    // A fixed bar cannot move: the card side already avoids it.
+                    if (!scrollable || scroll == null) return@LaunchedEffect
+                    val h = (if (cardHeightPx > 0) cardHeightPx else 0).toFloat()
+                        .takeIf { it > 0f } ?: with(density) { 260.dp.toPx() }
+                    val top = bandTop(h)
+                    val bottom = bandBottom(h)
+                    val rect = withTimeoutOrNull(1600L) {
+                        snapshotFlow { overlayRect(key) }.filterNotNull().first()
+                    } ?: return@LaunchedEffect
+
+                    if (rect.top - pad >= top && rect.bottom + pad <= bottom) {
+                        return@LaunchedEffect
+                    }
+                    val delta = when {
+                        rect.height + 2 * pad > bottom - top -> rect.top - top
+                        rect.top - pad < top -> rect.top - pad - top
+                        else -> rect.bottom + pad - bottom
+                    }
                     val goal = (scroll.value + delta).roundToInt().coerceIn(0, scroll.maxValue)
-                    scroll.animateScrollTo(goal, animationSpec = tween(420, easing = FastOutSlowInEasing))
-                    delay(120)
+                    if (goal == scroll.value) {
+                        // Page end reached. Try the other side of the screen.
+                        cardAtTop = !cardAtTop
+                        return@repeat
+                    }
+                    scroll.animateScrollTo(goal, tween(480, easing = FastOutSlowInEasing))
+                    delay(140)
+                    if (pass == 1) return@LaunchedEffect
                 }
             }
 
@@ -473,7 +488,6 @@ fun NekoRecordApp(
                     }
             ) {
                 Canvas(Modifier.fillMaxSize()) {
-                    val pad = 6.dp.toPx()
                     val radius = CornerRadius(18.dp.toPx())
                     val hole = targetRect?.let { r ->
                         Rect(r.left - pad, r.top - pad, r.right + pad, r.bottom + pad)
@@ -484,7 +498,7 @@ fun NekoRecordApp(
                         hole?.let { addRoundRect(RoundRect(it, radius)) }
                         fillType = PathFillType.EvenOdd
                     }
-                    drawPath(path, Color.Black.copy(alpha = 0.62f))
+                    drawPath(path, Color.Black.copy(alpha = scrim.value))
                     hole?.let { h ->
                         drawRoundRect(
                             color = highlightColor,
@@ -496,12 +510,13 @@ fun NekoRecordApp(
                     }
                 }
 
+                val cardProgress = pop.value
                 val noteCard: @Composable () -> Unit = {
                     CoachMarkCard(
                         step = step,
                         index = tutorialStep,
                         total = tutorialSteps.size,
-                        onBack = { tutorialStep-- },
+                        onBack = { if (tutorialStep > 0) tutorialStep-- },
                         onSkip = {
                             tutorialActive = false
                             onUpdate { it.copy(tutorialSeen = true) }
@@ -514,7 +529,14 @@ fun NekoRecordApp(
                                 tutorialStep++
                             }
                         },
-                        modifier = Modifier.onSizeChanged { cardHeightPx = it.height }
+                        modifier = Modifier
+                            .graphicsLayer {
+                                alpha = 0.2f + 0.8f * cardProgress
+                                translationY = (1f - cardProgress) * cardSlide
+                                scaleX = 0.97f + 0.03f * cardProgress
+                                scaleY = 0.97f + 0.03f * cardProgress
+                            }
+                            .onSizeChanged { cardHeightPx = it.height }
                     )
                 }
 
@@ -524,8 +546,8 @@ fun NekoRecordApp(
                         .padding(horizontal = 16.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    Spacer(Modifier.height(with(density) { (safeTop() + margin).toDp() }))
-                    if (showCardAtTop) {
+                    Spacer(Modifier.height(with(density) { (barBottom + margin).toDp() }))
+                    if (cardAtTop) {
                         noteCard()
                         Spacer(Modifier.weight(1f))
                     } else {
@@ -534,7 +556,7 @@ fun NekoRecordApp(
                         Spacer(
                             Modifier.height(
                                 with(density) {
-                                    ((overlaySize.height - safeBottom()).coerceAtLeast(0f) + margin).toDp()
+                                    (screenBottom - (navTop - margin)).coerceAtLeast(0f).toDp()
                                 }
                             )
                         )
@@ -542,7 +564,6 @@ fun NekoRecordApp(
                 }
             }
         }
-
     } // Box
     } // CompositionLocalProvider
 }
@@ -1919,6 +1940,35 @@ private fun QualitySettingsEditor(
 
 val LocalTutorialTargets = compositionLocalOf<MutableMap<String, Rect>> { mutableMapOf() }
 
+// Glide the highlight from the previous target to the next one.
+@Composable
+private fun animatedRect(target: Rect?, key: Any?): Rect? {
+    val progress = remember { Animatable(1f) }
+    var previous by remember { mutableStateOf<Rect?>(null) }
+    var start by remember { mutableStateOf<Rect?>(null) }
+    val latest by rememberUpdatedState(target)
+
+    LaunchedEffect(key, target != null) {
+        val next = latest ?: return@LaunchedEffect
+        start = previous
+        previous = next
+        if (start != null && start != next) {
+            progress.snapTo(0f)
+            progress.animateTo(1f, tween(340, easing = FastOutSlowInEasing))
+        }
+    }
+
+    val to = target ?: return null
+    val from = start
+    val p = progress.value
+    return if (from == null || p >= 1f) to else Rect(
+        from.left + (to.left - from.left) * p,
+        from.top + (to.top - from.top) * p,
+        from.right + (to.right - from.right) * p,
+        from.bottom + (to.bottom - from.bottom) * p
+    )
+}
+
 private data class TutorialStep(
     val targetKey: String,
     val title: String,
@@ -1955,8 +2005,13 @@ private fun CoachMarkCard(
             )
             Text(step.title, style = MaterialTheme.typography.titleMedium)
             Text(step.text, style = MaterialTheme.typography.bodyMedium)
+            val bar by animateFloatAsState(
+                targetValue = (index + 1f) / total,
+                animationSpec = tween(280, easing = FastOutSlowInEasing),
+                label = "tutorialProgress"
+            )
             LinearProgressIndicator(
-                progress = { (index + 1f) / total },
+                progress = { bar },
                 modifier = Modifier.fillMaxWidth()
             )
             Row(
