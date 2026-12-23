@@ -188,7 +188,6 @@ fun NekoRecordApp(
     var tab by rememberSaveable { mutableIntStateOf(0) }
     val scrollStates = remember { List(5) { ScrollState(0) } }
     val context = LocalContext.current
-    val targets = LocalTutorialTargets.current
 
     // Tutorial (coach marks) state.
     var tutorialActive by remember { mutableStateOf(false) }
@@ -265,7 +264,7 @@ fun NekoRecordApp(
         topBar = {
             LargeTopAppBar(
                 title = { Text("NekoRecord", style = MaterialTheme.typography.headlineMedium) },
-                modifier = Modifier.onGloballyPositioned { targets["appbar"] = it.boundsInRoot() },
+                modifier = Modifier.onGloballyPositioned { targetRects["appbar"] = it.boundsInRoot() },
                 actions = {
                     StatusBadge(state.phase)
                     Spacer(Modifier.width(12.dp))
@@ -302,7 +301,7 @@ fun NekoRecordApp(
             NavigationBar(
                 containerColor = MaterialTheme.colorScheme.surfaceContainer,
                 tonalElevation = 2.dp,
-                modifier = Modifier.onGloballyPositioned { targets["nav"] = it.boundsInRoot() }
+                modifier = Modifier.onGloballyPositioned { targetRects["nav"] = it.boundsInRoot() }
             ) {
                 navItems.forEach { (index, icon, label) ->
                     NavigationBarItem(
@@ -468,12 +467,9 @@ fun NekoRecordApp(
                         else -> rect.bottom + pad - bottom
                     }
                     val goal = (scroll.value + delta).roundToInt().coerceIn(0, scroll.maxValue)
-                    if (goal == scroll.value) {
-                        // Page end reached. Try the other side of the screen.
-                        cardAtTop = !cardAtTop
-                        return@repeat
-                    }
-                    scroll.animateScrollTo(goal, tween(480, easing = FastOutSlowInEasing))
+                    // Already at the page edge: the side chosen for this step stands.
+                    if (goal == scroll.value) return@LaunchedEffect
+                    scroll.animateScrollTo(goal, tween(600, easing = FastOutSlowInEasing))
                     delay(140)
                     if (pass == 1) return@LaunchedEffect
                 }
@@ -1987,24 +1983,22 @@ private fun CoachMarkCard(
     modifier: Modifier = Modifier
 ) {
     Surface(
-        modifier = modifier
-            .widthIn(max = 480.dp)
-            .fillMaxWidth(),
+        modifier = modifier.widthIn(max = 300.dp),
         shape = MaterialTheme.shapes.large,
         color = MaterialTheme.colorScheme.surface,
         tonalElevation = 6.dp
     ) {
         Column(
-            modifier = Modifier.padding(20.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             Text(
                 "Bước ${index + 1}/$total",
-                style = MaterialTheme.typography.labelMedium,
+                style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.primary
             )
-            Text(step.title, style = MaterialTheme.typography.titleMedium)
-            Text(step.text, style = MaterialTheme.typography.bodyMedium)
+            Text(step.title, style = MaterialTheme.typography.titleSmall)
+            Text(step.text, style = MaterialTheme.typography.bodySmall)
             val bar by animateFloatAsState(
                 targetValue = (index + 1f) / total,
                 animationSpec = tween(280, easing = FastOutSlowInEasing),
@@ -2012,18 +2006,31 @@ private fun CoachMarkCard(
             )
             LinearProgressIndicator(
                 progress = { bar },
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier.fillMaxWidth().height(3.dp)
             )
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)
+                horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.End)
             ) {
-                TextButton(onClick = onSkip) { Text("Bỏ qua") }
-                if (index > 0) {
-                    OutlinedButton(onClick = onBack) { Text("Quay lại") }
+                TextButton(onClick = onSkip, contentPadding = PaddingValues(horizontal = 8.dp)) {
+                    Text("Bỏ qua", style = MaterialTheme.typography.labelMedium)
                 }
-                Button(onClick = onNext) {
-                    Text(if (index >= total - 1) "Hoàn thành" else "Tiếp")
+                if (index > 0) {
+                    OutlinedButton(
+                        onClick = onBack,
+                        contentPadding = PaddingValues(horizontal = 10.dp)
+                    ) {
+                        Text("Quay lại", style = MaterialTheme.typography.labelMedium)
+                    }
+                }
+                Button(
+                    onClick = onNext,
+                    contentPadding = PaddingValues(horizontal = 12.dp)
+                ) {
+                    Text(
+                        if (index >= total - 1) "Xong" else "Tiếp",
+                        style = MaterialTheme.typography.labelMedium
+                    )
                 }
             }
         }
