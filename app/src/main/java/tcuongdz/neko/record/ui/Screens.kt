@@ -164,6 +164,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.math.roundToInt
 import rikka.shizuku.Shizuku
+import tcuongdz.neko.record.R
 import tcuongdz.neko.record.data.AppTheme
 import tcuongdz.neko.record.data.AudioSource
 import tcuongdz.neko.record.data.DisplayMode
@@ -271,6 +272,15 @@ fun NekoRecordApp(
         rememberTopAppBarState()
     )
 
+    // Dock items of the Cute theme use the hand-drawn icons of the web page.
+    val cuteNavItems = listOf(
+        CuteNavItem(R.drawable.cute_ic_dash, "Trang chủ"),
+        CuteNavItem(R.drawable.cute_ic_tv, "Phát"),
+        CuteNavItem(R.drawable.cute_ic_live, "Kết thúc"),
+        CuteNavItem(R.drawable.cute_ic_book_out, "Log"),
+        CuteNavItem(R.drawable.cute_ic_sun_out, "Cài đặt")
+    )
+
     val cute = LocalCuteTheme.current
 
     CompositionLocalProvider(LocalTutorialTargets provides targetRects) {
@@ -335,7 +345,7 @@ fun NekoRecordApp(
         bottomBar = {
             if (cute) {
                 CuteDock(
-                    items = navItems.map { CuteNavItem(it.second, it.third) },
+                    items = cuteNavItems,
                     selected = tab,
                     onSelect = { tab = it },
                     modifier = Modifier.onGloballyPositioned { targetRects["nav"] = it.boundsInRoot() }
@@ -1599,15 +1609,11 @@ private fun SwitchRow(
             )
         },
         trailingContent = {
-            Switch(
-                checked = checked,
-                onCheckedChange = null,
-                colors = if (cute) SwitchDefaults.colors(
-                    checkedThumbColor = MaterialTheme.colorScheme.onPrimary,
-                    checkedTrackColor = MaterialTheme.colorScheme.primary,
-                    checkedBorderColor = MaterialTheme.colorScheme.primary
-                ) else SwitchDefaults.colors()
-            )
+            if (cute) {
+                CuteSwitch(checked = checked, onChange = onChange)
+            } else {
+                Switch(checked = checked, onCheckedChange = null)
+            }
         },
         colors = ListItemDefaults.colors(containerColor = Color.Transparent)
     )
