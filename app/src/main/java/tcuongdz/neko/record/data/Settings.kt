@@ -101,12 +101,12 @@ data class QualitySettings(
     val videoWidth: Int = 1080,
     val videoHeight: Int = 1920,
     val fps: Int = 30,
-    val bitrateKbps: Int = 2500,
+    val bitrateKbps: Int = 10000,
     val keyframeSeconds: Int = 2,
     val audioSource: AudioSource = AudioSource.INTERNAL,
     val adaptiveBitrate: Boolean = true,
-    val minBitrateKbps: Int = 600,
-    val maxBitrateKbps: Int = 6000
+    val minBitrateKbps: Int = 2000,
+    val maxBitrateKbps: Int = 10000
 )
 
 @Serializable
@@ -127,10 +127,7 @@ data class Settings(
 
     // quality settings (separate for recording and livestream)
     val recordQuality: QualitySettings = QualitySettings(),
-    val streamQuality: QualitySettings = QualitySettings(
-        videoWidth = 1280,
-        videoHeight = 720
-    ),
+    val streamQuality: QualitySettings = QualitySettings(),
 
     // ---- YouTube ----
     val ytClientId: String = "",
@@ -147,9 +144,9 @@ data class Settings(
 
     // ---- end detection ----
     val endMode: EndDetectMode = EndDetectMode.OFFLINE_POLL,
-    val endChecks: Int = 5,
-    val endMarkers: String = "live has ended\nđã kết thúc\nstream ended",
-    val endCheckIntervalSeconds: Int = 5,
+    val endChecks: Int = 3,
+    val endMarkers: String = "LIVE has ended\nPhiên LIVE đã kết thúc",
+    val endCheckIntervalSeconds: Int = 1,
 
     // ---- after the end ----
     val rebootAfterEnd: Boolean = false,

@@ -1500,7 +1500,7 @@ private fun EndTab(
                 )
                 Spacer(Modifier.height(12.dp))
                 NumberRow("Chu kỳ đọc màn hình (giây)", settings.endCheckIntervalSeconds) { v ->
-                    onUpdate { it.copy(endCheckIntervalSeconds = v.coerceIn(2, 60)) }
+                    onUpdate { it.copy(endCheckIntervalSeconds = v.coerceIn(1, 60)) }
                 }
                 Spacer(Modifier.height(8.dp))
                 InfoText(

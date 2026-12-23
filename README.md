@@ -73,7 +73,8 @@ cần đăng nhập. TikTok hay đổi API; nếu một cách hỏng, app thử 
   vào `/storage/emulated/0/Movies/NekoRecord`; nếu không thì ghi tạm trong app rồi
   tự copy sang thư mục đó.
 - `RTMP riêng`: bạn điền URL và stream key. Chỉnh được độ phân giải, FPS,
-  bitrate, keyframe (giây), nguồn âm thanh, và auto bitrate.
+  bitrate, keyframe (giây), nguồn âm thanh, và auto bitrate. Mặc định mới cài:
+  1080x1920, 30 fps, 10000 kbps, âm thanh hệ thống (cho cả quay và live).
 - `YouTube`: xem mục 5.
 
 **Auto bitrate:** app so bitrate thật (RootEncoder báo) với bitrate đặt. Nếu
@@ -82,7 +83,7 @@ bitrate thật thấp hơn 70% trong 3 lần đo, app giảm 20%. Nếu bitrate 
 tốc độ gói tin thật.
 
 **Nhận biết hết live (tab Kết thúc):**
-- `Hỏi TikTok`: sau `N` lần liên tiếp (mặc định 5) TikTok báo offline thì app dừng.
+- `Hỏi TikTok`: sau `N` lần liên tiếp (mặc định 3) TikTok báo offline thì app dừng.
 - `Đọc chữ trên màn hình`: app đọc chữ của khung hình đang phát bằng ML Kit
   (nhận dạng chữ offline của Google). Bạn nhập các cụm chữ báo hết live, mỗi
   dòng một cụm. Sau `N` lần thấy liên tiếp thì dừng.

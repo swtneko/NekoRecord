@@ -245,7 +245,7 @@ class MonitorService : Service() {
                     runCatching { endLive(s) }.onFailure { log("Live stop failed: ${it.message}") }
                     continue
                 }
-                delay(s.endCheckIntervalSeconds.coerceAtLeast(2) * 1000L)
+                delay(s.endCheckIntervalSeconds.coerceAtLeast(1) * 1000L)
             } else {
                 val status = runCatching { checker.check(s.tiktokUser) }
                     .getOrElse { LiveStatus(false, reason = it.message) }
@@ -358,7 +358,7 @@ class MonitorService : Service() {
         if (s.endMode == EndDetectMode.SCREEN_TEXT) {
             val textDetector = ScreenTextDetector(
                 markers = s.markers,
-                intervalMs = s.endCheckIntervalSeconds.coerceAtLeast(2) * 1000L,
+                intervalMs = s.endCheckIntervalSeconds.coerceAtLeast(1) * 1000L,
                 onMatch = { marker ->
                     markerHits.incrementAndGet()
                     log("Text on screen: \"$marker\"")
