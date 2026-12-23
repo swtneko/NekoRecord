@@ -61,6 +61,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -847,6 +848,29 @@ fun CuteStatusCard(
             color = scheme.onTertiaryContainer
         )
     }
+}
+
+// logSlide: a new log line fades in and slides from the left, like the web log.
+@Composable
+fun CuteLogLine(text: String) {
+    val scheme = MaterialTheme.colorScheme
+    val t = remember { Animatable(0f) }
+    LaunchedEffect(Unit) { t.animateTo(1f, tween(280, easing = FastOutSlowInEasing)) }
+    Text(
+        text,
+        style = MaterialTheme.typography.bodySmall,
+        fontFamily = FontFamily.Monospace,
+        color = scheme.onSurface,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 3.dp)
+            .graphicsLayer {
+                alpha = t.value
+                translationX = (1f - t.value) * -10.dp.toPx()
+            }
+            .background(scheme.surfaceContainerHigh, RoundedCornerShape(10.dp))
+            .padding(horizontal = 10.dp, vertical = 6.dp)
+    )
 }
 
 private fun cuteStatusLine(phase: Phase): String = when (phase) {
