@@ -272,7 +272,11 @@ fun NekoRecordApp(
     if (cute) CuteBackground()
     Scaffold(
         containerColor = if (cute) Color.Transparent else MaterialTheme.colorScheme.surface,
-        modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
+        // The Cute theme has a fixed header and no collapsing app bar. Keep the
+        // app-bar scroll link off there: with no top bar to measure it, it eats
+        // every drag and the page cannot scroll.
+        modifier = if (cute) Modifier
+        else Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         topBar = {
             if (cute) {
                 CuteHeader(
