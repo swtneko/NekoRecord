@@ -179,10 +179,12 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             val settings by repo.state.collectAsStateWithLifecycle()
-            val dark = when (settings.displayMode) {
-                DisplayMode.LIGHT -> false
-                DisplayMode.DARK -> true
-                DisplayMode.SYSTEM -> isSystemInDarkTheme()
+            val dark = when {
+                settings.appTheme == tcuongdz.neko.record.data.AppTheme.CUTE &&
+                    settings.cuteColorTheme == tcuongdz.neko.record.data.CuteColorTheme.COCOA -> true
+                settings.displayMode == DisplayMode.LIGHT -> false
+                settings.displayMode == DisplayMode.DARK -> true
+                else -> isSystemInDarkTheme()
             }
             // Keep the status bar icons readable in a forced light/dark mode.
             LaunchedEffect(dark) {
@@ -195,7 +197,9 @@ class MainActivity : ComponentActivity() {
             }
             NekoRecordTheme(
                 appTheme = settings.appTheme,
-                darkTheme = dark
+                darkTheme = dark,
+                cuteColorTheme = settings.cuteColorTheme,
+                cutePattern = settings.cutePattern
             ) {
                 Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                     NekoRecordApp(
