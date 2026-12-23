@@ -112,8 +112,8 @@ Cài đặt chia thành các nhóm (bấm vào từng nhóm để mở):
 - **Phát trực tiếp**: chế độ phát (Quay màn hình / RTMP / YouTube), URL và key
   RTMP.
 - **YouTube**: Client ID, kết nối Google, tiêu đề, mô tả, tên stream key, chế độ
-  riêng tư, auto-start/stop, độ phân giải và FPS cho stream YouTube (lấy từ chất
-  lượng stream).
+  riêng tư, auto-start/stop. Độ phân giải và FPS chỉ hiển thị, lấy từ Cài đặt
+  livestream.
 - **Cập nhật ứng dụng**: tự kiểm tra bản mới, kiểm tra ngay, tải và cài đặt.
 - **Giao diện nổi (Floating ball)**: bật/tắt bóng nổi trên màn hình.
 
@@ -142,9 +142,9 @@ Khi có live, app sẽ:
 - tạo broadcast với tiêu đề, mô tả, chế độ riêng tư, auto-start, auto-stop,
 - gắn stream vào broadcast,
 - phát vào địa chỉ RTMP mà YouTube trả về,
-- độ phân giải và FPS của stream YouTube lấy từ cài đặt chất lượng stream
-  (>=1080 → 1080p, >=720 → 720p, >=480 → 480p, còn lại 240p; >=60 → 60fps,
-  còn lại 30fps),
+- độ phân giải và FPS của stream YouTube lấy từ cài đặt chất lượng livestream
+  (>=2160 → 2160p, >=1440 → 1440p, >=1080 → 1080p, >=720 → 720p, >=480 → 480p,
+  còn lại 240p; >=60 → 60fps, còn lại 30fps),
 - chuyển broadcast sang `live` nếu tắt auto-start, và sang `complete` khi kết thúc.
 
 ---

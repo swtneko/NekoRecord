@@ -2120,25 +2120,11 @@ private fun SettingsTab(
                             onSelect = { v -> onUpdate { it.copy(ytPrivacy = v) } }
                         )
                         Spacer(Modifier.height(16.dp))
-                        FieldLabel("Độ phân giải")
+                        FieldLabel("Độ phân giải & FPS")
                         Spacer(Modifier.height(8.dp))
-                        ChipRow(
-                            options = listOf(
-                                "720p" to "720p",
-                                "1080p" to "1080p",
-                                "480p" to "480p",
-                                "240p" to "240p"
-                            ),
-                            selected = settings.ytResolution,
-                            onSelect = { v -> onUpdate { it.copy(ytResolution = v) } }
-                        )
-                        Spacer(Modifier.height(16.dp))
-                        FieldLabel("FPS")
-                        Spacer(Modifier.height(8.dp))
-                        ChipRow(
-                            options = listOf("30fps" to "30 fps", "60fps" to "60 fps"),
-                            selected = settings.ytFrameRate,
-                            onSelect = { v -> onUpdate { it.copy(ytFrameRate = v) } }
+                        InfoText(
+                            "${settings.streamQuality.videoWidth} x ${settings.streamQuality.videoHeight} px, " +
+                                "${settings.streamQuality.fps} fps. Sửa ở Cài đặt livestream."
                         )
                         Spacer(Modifier.height(8.dp))
                         SwitchRow(
@@ -2223,7 +2209,8 @@ private fun QualitySettingsEditor(
             Triple("480p", 854, 480),
             Triple("720p", 1280, 720),
             Triple("1080p", 1920, 1080),
-            Triple("1440p", 2560, 1440)
+            Triple("1440p", 2560, 1440),
+            Triple("2160p", 3840, 2160)
         )
         val landscape = quality.orientation == Orientation.LANDSCAPE
         val currentPreset = presets.firstOrNull { (_, w, h) ->
@@ -2247,25 +2234,27 @@ private fun QualitySettingsEditor(
                 }
             }
         )
+        InfoText("Mức có sẵn là khung dọc 9:16 (360p = 360 x 640). Nút dưới giữ mức chất lượng và chỉ đổi khung theo tỉ lệ máy.")
         val context = LocalContext.current
         OutlinedButton(
             onClick = {
                 val dm = context.resources.displayMetrics
-                val w = dm.widthPixels.coerceAtLeast(1)
-                val h = dm.heightPixels.coerceAtLeast(1)
-                val shortSide = 1080
-                val longSide = (shortSide * maxOf(w, h) / minOf(w, h)).coerceIn(160, 4096)
-                val portrait = h >= w
+                val screenShort = minOf(dm.widthPixels, dm.heightPixels).coerceAtLeast(1)
+                val screenLong = maxOf(dm.widthPixels, dm.heightPixels).coerceAtLeast(1)
+                // Keep the current quality level (the short side) and only fit the screen ratio.
+                val shortSide = minOf(quality.videoWidth, quality.videoHeight).coerceIn(160, 2160)
+                val longSide = (shortSide.toLong() * screenLong / screenShort)
+                    .toInt().coerceIn(160, 4096)
+                val portrait = quality.orientation == Orientation.PORTRAIT
                 onChange(
                     quality.copy(
-                        orientation = if (portrait) Orientation.PORTRAIT else Orientation.LANDSCAPE,
-                        videoWidth = if (portrait) shortSide else longSide,
-                        videoHeight = if (portrait) longSide else shortSide
+                        videoWidth = (if (portrait) shortSide else longSide) and 1.inv(),
+                        videoHeight = (if (portrait) longSide else shortSide) and 1.inv()
                     )
                 )
             },
             modifier = Modifier.fillMaxWidth()
-        ) { Text("Dùng tỉ lệ máy (tự fetch)") }
+        ) { Text("Dùng tỉ lệ máy (giữ mức chất lượng)") }
         NumberRow("Độ rộng (px)", quality.videoWidth) { v ->
             onChange(quality.copy(videoWidth = v.coerceIn(160, 4096)))
         }

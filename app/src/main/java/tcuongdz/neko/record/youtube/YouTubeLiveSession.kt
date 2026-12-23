@@ -28,6 +28,8 @@ class YouTubeLiveSession(
     private fun youtubeResolution(s: Settings): String {
         val h = s.streamQuality.videoHeight
         return when {
+            h >= 2160 -> "2160p"
+            h >= 1440 -> "1440p"
             h >= 1080 -> "1080p"
             h >= 720 -> "720p"
             h >= 480 -> "480p"

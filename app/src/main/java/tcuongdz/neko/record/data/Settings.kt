@@ -137,10 +137,8 @@ data class Settings(
     val ytDescription: String = "",
     val ytStreamName: String = "nekorecord",
     val ytPrivacy: String = "unlisted",
-    val ytResolution: String = "720p",
     val ytAutoStart: Boolean = true,
     val ytAutoStop: Boolean = true,
-    val ytFrameRate: String = "30fps",
 
     // ---- end detection ----
     val endMode: EndDetectMode = EndDetectMode.OFFLINE_POLL,
