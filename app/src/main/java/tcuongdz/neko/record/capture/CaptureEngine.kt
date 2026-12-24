@@ -287,7 +287,7 @@ class CaptureEngine(
         // selected fps so the stream and the MP4 keep a steady frame rate.
         runCatching { gs.getGlInterface().setForceRender(true, settings.activeQuality.fps.coerceIn(1, 60)) }
 
-        if (settings.watermarkEnabled) startLogo(gs, settings)
+        startLogo(gs, settings)
 
         running = true
         recordPath
@@ -410,20 +410,10 @@ class CaptureEngine(
     private val logoTick = object : Runnable {
         override fun run() {
             val f = logoFilter ?: return
-            // Each cycle: visible for VISIBLE_MS at one corner, hidden for the rest.
-            // Slot 0 shows the logo in the next corner, slot 1 hides it.
-            if (logoStep % 2 == 0) {
-                runCatching {
-                    f.setPosition(corners[(logoStep / 2) % corners.size])
-                    f.alpha = 1f
-                }
-                logoStep++
-                mainHandler.postDelayed(this, LOGO_VISIBLE_MS)
-            } else {
-                runCatching { f.alpha = 0f }
-                logoStep++
-                mainHandler.postDelayed(this, LOGO_HIDDEN_MS)
-            }
+            // The logo is always on screen. It jumps straight to the next corner.
+            logoStep = (logoStep + 1) % corners.size
+            runCatching { f.setPosition(corners[logoStep]) }
+            mainHandler.postDelayed(this, LOGO_STAY_MS)
         }
     }
 
@@ -454,9 +444,9 @@ class CaptureEngine(
             filter.setPosition(TranslateTo.BOTTOM_LEFT)
             filter.alpha = 1f
             logoFilter = filter
-            logoStep = 1 // bottom-left is shown now; next tick hides, then moves on
+            logoStep = 0 // bottom-left first
             mainHandler.removeCallbacks(logoTick)
-            mainHandler.postDelayed(logoTick, LOGO_VISIBLE_MS)
+            mainHandler.postDelayed(logoTick, LOGO_STAY_MS)
         }.onFailure {
             onLog("Logo: không bật được (${it.message})")
             logoFilter = null
@@ -472,8 +462,7 @@ class CaptureEngine(
     }
 
     private companion object {
-        const val LOGO_VISIBLE_MS = 4_000L
-        const val LOGO_HIDDEN_MS = 1_500L
+        const val LOGO_STAY_MS = 4_000L
         const val LOGO_WIDTH_RATIO = 0.30f
         const val PREVIEW_SIZE = 64
     }

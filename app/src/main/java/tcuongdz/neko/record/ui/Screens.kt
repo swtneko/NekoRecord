@@ -1418,12 +1418,6 @@ private fun OutputTab(
                 else "Lưu vào thư mục đã chọn",
                 settings.saveRecording
             ) { v -> onUpdate { it.copy(saveRecording = v) } }
-            Spacer(Modifier.height(4.dp))
-            SwitchRow(
-                "Chèn logo NekoRecord vào video",
-                "Logo nằm trong khung hình khi đang quay/live, nhảy tức thì qua 4 góc và ẩn hiện.",
-                settings.watermarkEnabled
-            ) { v -> onUpdate { it.copy(watermarkEnabled = v) } }
             Spacer(Modifier.height(8.dp))
             InfoText("Chất lượng và vị trí lưu video nằm trong tab Cài đặt.")
         }
