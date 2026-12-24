@@ -33,6 +33,16 @@ jobs:
             echo "logo/logo.png not found, using the built-in logo"
           fi
 
+      - name: Use custom watermark
+        run: |
+          mkdir -p app/src/main/assets
+          if [ -f logo/watermark.png ]; then
+            cp logo/watermark.png app/src/main/assets/watermark.png
+            echo "Using logo/watermark.png as the video watermark"
+          else
+            echo "logo/watermark.png not found, using the built-in watermark"
+          fi
+
       - name: Show Android SDK
         run: |
           echo "ANDROID_HOME=$ANDROID_HOME"

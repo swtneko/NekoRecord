@@ -107,6 +107,11 @@ dependencies {
     // Screen capture + RTMP encoder
     implementation("com.github.pedroSG94.RootEncoder:library:2.8.2")
 
+    // Burn the logo into the finished MP4 (Transformer + overlay effect)
+    implementation("androidx.media3:media3-transformer:1.5.1")
+    implementation("androidx.media3:media3-effect:1.5.1")
+    implementation("androidx.media3:media3-common:1.5.1")
+
     // Offline text recognition for the "screen text" end detection
     implementation("com.google.mlkit:text-recognition:16.0.1")
 

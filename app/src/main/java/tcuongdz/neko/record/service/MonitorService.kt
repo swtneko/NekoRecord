@@ -35,6 +35,7 @@ import tcuongdz.neko.record.R
 import tcuongdz.neko.record.capture.AdaptiveBitrate
 import tcuongdz.neko.record.capture.CaptureEngine
 import tcuongdz.neko.record.capture.ScreenTextDetector
+import tcuongdz.neko.record.capture.WatermarkProcessor
 import tcuongdz.neko.record.data.EndDetectMode
 import tcuongdz.neko.record.data.Settings
 import tcuongdz.neko.record.data.SettingsRepository
@@ -410,6 +411,7 @@ class MonitorService : Service() {
         if (recorded != null && recorded.exists()) {
             // Give the encoder a moment to finish writing the MP4 container.
             delay(500)
+            if (s.watermarkEnabled) addWatermark(recorded)
             if (isSharedRecordingFile(recorded)) {
                 log("Video đã lưu tại /storage/emulated/0/Movies/NekoRecord")
             } else {
@@ -650,6 +652,39 @@ class MonitorService : Service() {
         MonitorBus.setRunning(false)
         ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
         stopSelf()
+    }
+
+    /**
+     * Re-encodes [file] with the logo. On any failure the original file is kept,
+     * so a video is never lost because of the logo.
+     */
+    private suspend fun addWatermark(file: File) {
+        MonitorBus.setPhase(Phase.ENDING, "Đang chèn logo vào video")
+        log("Đang chèn logo vào video, việc này mất một lúc tùy độ dài video")
+        val tmp = File(cacheDir, "wm_${file.name}")
+        var lastLogged = -10
+        val error = runCatching {
+            WatermarkProcessor.apply(this, file, tmp) { percent ->
+                if (percent - lastLogged >= 10) {
+                    lastLogged = percent
+                    log("Chèn logo: $percent%")
+                }
+            }
+        }.getOrElse { it.message ?: "lỗi không rõ" }
+
+        if (error != null) {
+            tmp.delete()
+            log("Không chèn được logo, giữ video gốc ($error)")
+            return
+        }
+        runCatching {
+            tmp.copyTo(file, overwrite = true)
+        }.onSuccess {
+            log("Đã chèn logo vào video")
+        }.onFailure {
+            log("Không ghi được video có logo, giữ video gốc (${it.message})")
+        }
+        tmp.delete()
     }
 
     private fun saveRecordingToLocation(file: File, treeUri: Uri) {

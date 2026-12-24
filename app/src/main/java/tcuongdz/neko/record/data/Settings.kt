@@ -121,6 +121,8 @@ data class Settings(
     val streamMode: StreamMode = StreamMode.SCREEN_RECORD,
     val saveRecording: Boolean = true,
     val recordingLocationUri: String = "",
+    /** Burn the NekoRecord logo into the MP4 after the live ends. */
+    val watermarkEnabled: Boolean = true,
 
     // custom RTMP
     val rtmpUrl: String = "",
