@@ -84,18 +84,3 @@ jobs:
             Cach cai: mo app -> tab Theo doi -> Kiem tra cap nhat. Neu da tai xong, bam Cai dat.
           files: app/build/outputs/apk/release/app-release.apk
           make_latest: "true"
-
-      - name: Publish APK to public release repo
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && secrets.RELEASE_REPO_TOKEN != ''
-        uses: softprops/action-gh-release@v2
-        with:
-          repository: swtneko/NekoRecord-Release
-          token: ${{ secrets.RELEASE_REPO_TOKEN }}
-          tag_name: v1.0.${{ github.run_number }}
-          name: NekoRecord v1.0.${{ github.run_number }}
-          body: |
-            NekoRecord v1.0.${{ github.run_number }}
-
-            Tu dong build tu commit `${{ github.sha }}`.
-          files: app/build/outputs/apk/release/app-release.apk
-          make_latest: "true"
