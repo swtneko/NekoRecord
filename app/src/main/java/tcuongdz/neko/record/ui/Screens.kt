@@ -182,6 +182,7 @@ import tcuongdz.neko.record.data.QualitySettings
 import tcuongdz.neko.record.data.RebootMethod
 import tcuongdz.neko.record.data.ScreenOffMethod
 import tcuongdz.neko.record.data.Settings
+import tcuongdz.neko.record.power.ScreenOffController
 import tcuongdz.neko.record.data.StreamMode
 import tcuongdz.neko.record.data.fittedTo
 import tcuongdz.neko.record.service.MonitorBus
@@ -2221,10 +2222,30 @@ private fun SettingsTab(
                         )
                         if (settings.screenOffMethod == ScreenOffMethod.SHIZUKU) {
                             Spacer(Modifier.height(8.dp))
+                            val context = LocalContext.current
+                            val ready = ScreenOffController.isReady()
+                            InfoText(
+                                if (ready) "Shizuku đã sẵn sàng."
+                                else "Shizuku chưa chạy hoặc chưa cấp quyền."
+                            )
                             Button(
                                 onClick = onShizukuPermission,
                                 modifier = Modifier.fillMaxWidth()
                             ) { Text("Cấp quyền Shizuku") }
+                            Spacer(Modifier.height(8.dp))
+                            OutlinedButton(
+                                onClick = {
+                                    ScreenOffController.turnOff(context, ScreenOffMethod.SHIZUKU) { }
+                                },
+                                modifier = Modifier.fillMaxWidth()
+                            ) { Text("Thử tắt màn hình ngay") }
+                            Spacer(Modifier.height(8.dp))
+                            OutlinedButton(
+                                onClick = {
+                                    ScreenOffController.turnOn(context, ScreenOffMethod.SHIZUKU) { }
+                                },
+                                modifier = Modifier.fillMaxWidth()
+                            ) { Text("Bật lại màn hình") }
                         }
                     }
                     Section("Tắt màn hình trước khi quay") {

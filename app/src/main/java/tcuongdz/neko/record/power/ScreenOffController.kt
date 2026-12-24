@@ -21,7 +21,7 @@ object ScreenOffController {
             return false
         }
         log("Tắt màn hình qua Shizuku")
-        return runShizuku("sh", "-c", "cmd display power-off 0")
+        return runShizuku("cmd", "display", "power-off", "0")
             .also { ok -> if (!ok) log("Tắt màn hình thất bại") }
     }
 
@@ -30,8 +30,10 @@ object ScreenOffController {
         if (!shizukuReady()) return false
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.VANILLA_ICE_CREAM) return false
         log("Bật lại màn hình qua Shizuku")
-        return runShizuku("sh", "-c", "cmd display power-on 0")
+        return runShizuku("cmd", "display", "power-on", "0")
     }
+
+    fun isReady(): Boolean = shizukuReady()
 
     private fun shizukuReady(): Boolean = runCatching {
         val cls = Class.forName("rikka.shizuku.Shizuku")
