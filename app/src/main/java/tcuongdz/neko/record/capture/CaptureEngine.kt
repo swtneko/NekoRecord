@@ -22,7 +22,7 @@ import com.pedro.encoder.input.sources.audio.NoAudioSource
 import com.pedro.encoder.input.sources.video.ScreenSource
 import com.pedro.library.base.recording.RecordController
 import com.pedro.library.generic.GenericStream
-import com.pedro.encoder.input.gl.render.filters.`object`.ImageObjectFilterRender
+import com.pedro.encoder.input.gl.render.filters.`object`.ImageFilterRender
 import com.pedro.encoder.utils.gl.TranslateTo
 import com.pedro.library.view.TakePhotoCallback
 import tcuongdz.neko.record.data.AudioSource as AudioMode
@@ -400,7 +400,7 @@ class CaptureEngine(
 
     // ------------------------------------------------------------ logo
 
-    private var logoFilter: ImageObjectFilterRender? = null
+    private var logoFilter: ImageFilterRender? = null
     private var logoStep = 0
     private val corners = arrayOf(
         TranslateTo.BOTTOM_LEFT, TranslateTo.BOTTOM_RIGHT,
@@ -415,12 +415,12 @@ class CaptureEngine(
             if (logoStep % 2 == 0) {
                 runCatching {
                     f.setPosition(corners[(logoStep / 2) % corners.size])
-                    f.setAlpha(1f)
+                    f.alpha = 1f
                 }
                 logoStep++
                 mainHandler.postDelayed(this, LOGO_VISIBLE_MS)
             } else {
-                runCatching { f.setAlpha(0f) }
+                runCatching { f.alpha = 0f }
                 logoStep++
                 mainHandler.postDelayed(this, LOGO_HIDDEN_MS)
             }
@@ -447,12 +447,12 @@ class CaptureEngine(
             val percentX = widthPx / frameW * 100f
             val percentY = heightPx / frameH * 100f
 
-            val filter = ImageObjectFilterRender()
+            val filter = ImageFilterRender()
             gs.getGlInterface().setFilter(filter)
             filter.setImage(bmp)
             filter.setScale(percentX, percentY)
             filter.setPosition(TranslateTo.BOTTOM_LEFT)
-            filter.setAlpha(1f)
+            filter.alpha = 1f
             logoFilter = filter
             logoStep = 1 // bottom-left is shown now; next tick hides, then moves on
             mainHandler.removeCallbacks(logoTick)
