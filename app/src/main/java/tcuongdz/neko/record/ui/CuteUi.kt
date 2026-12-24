@@ -568,7 +568,17 @@ private fun Modifier.cuteDockHop(trigger: Int): Modifier {
     val bounce = with(LocalDensity.current) { 2.dp.toPx() }
 
     LaunchedEffect(trigger) {
-        if (trigger == 0) return@LaunchedEffect
+        if (trigger == 0) {
+            // Another tab was tapped: this icon's hop was cancelled halfway, so
+            // settle it back to rest instead of leaving it squashed or tilted.
+            coroutineScope {
+                launch { sx.animateTo(1f, tween(140, easing = CuteSilkEase)) }
+                launch { sy.animateTo(1f, tween(140, easing = CuteSilkEase)) }
+                launch { ty.animateTo(0f, tween(140, easing = CuteSilkEase)) }
+                launch { rot.animateTo(0f, tween(140, easing = CuteSilkEase)) }
+            }
+            return@LaunchedEffect
+        }
         coroutineScope {
             launch {
                 sx.snapTo(1f)
