@@ -345,8 +345,15 @@ class MonitorService : Service() {
 
         if (recordPath != null) log("Đang quay video: ${File(recordPath).name} (sẽ lưu vào Movies/NekoRecord khi kết thúc)")
 
-        if (s.turnScreenOffBeforeCapture) {
-            ScreenOffController.turnOff(applicationContext, s.screenOffMethod, ::log)
+        val screenMethod = s.screenOffMethod
+        if (s.turnScreenOffBeforeCapture && screenMethod == tcuongdz.neko.record.data.ScreenOffMethod.SHIZUKU) {
+            if (!ScreenOffController.isReady()) {
+                log("Chưa bật tắt màn hình: mở Shizuku, ghép nối/khởi động service và cấp quyền cho NekoRecord")
+            } else {
+                ScreenOffController.turnOff(applicationContext, screenMethod, ::log)
+            }
+        } else if (s.turnScreenOffBeforeCapture) {
+            log("Chưa tắt màn hình: ADB USB/không dây chưa được app kết nối; chọn Shizuku")
         }
 
         if (sendEndpoint != null) {
@@ -592,12 +599,9 @@ class MonitorService : Service() {
     private fun acquireWakeLock() {
         if (wakeLock?.isHeld == true) return
         val pm = getSystemService(PowerManager::class.java)
-        @Suppress("DEPRECATION")
-        // Keep the screen on too: on Android 14/15 a MediaProjection session is
-        // stopped when the screen locks, so a partial wake lock is not enough for
-        // long lives.
+        // A partial wake lock keeps the CPU alive without forcing the screen on.
         val lock = pm.newWakeLock(
-            PowerManager.FULL_WAKE_LOCK or PowerManager.ACQUIRE_CAUSES_WAKEUP,
+            PowerManager.PARTIAL_WAKE_LOCK,
             "NekoRecord::monitor"
         )
         lock.setReferenceCounted(false)
@@ -606,7 +610,7 @@ class MonitorService : Service() {
         runCatching { lock.acquire() }
             .onFailure { log("Cannot keep the screen on: ${it.message}") }
         wakeLock = lock
-        log("Screen stays on while the monitor runs")
+        log("CPU stays awake while the monitor runs")
     }
 
     private fun linkDownKbps(): Int {
@@ -615,7 +619,13 @@ class MonitorService : Service() {
         return caps.linkDownstreamBandwidthKbps
     }
 
+    // Manual process-stop cleanup may run without endLive(). Restore screen power
+    // first so a previously powered-off display is not left off.
     private fun stopEverything() {
+        runCatching {
+            val s = repo.current
+            if (s.turnScreenOffBeforeCapture) ScreenOffController.turnOn(applicationContext, s.screenOffMethod, ::log)
+        }
         loopJob?.cancel()
         loopJob = null
         sampleJob?.cancel()
@@ -648,11 +658,12 @@ class MonitorService : Service() {
                 }.onFailure { log("Không lưu được video: ${it.message}") }
             }
         }
-        MonitorBus.setProjection(false)
+        // If a manual stop or process cleanup bypassed endLive(), restore the screen here.
         runCatching {
             val s = repo.current
             if (s.turnScreenOffBeforeCapture) ScreenOffController.turnOn(applicationContext, s.screenOffMethod, ::log)
         }
+        MonitorBus.setProjection(false)
         runCatching { if (wakeLock?.isHeld == true) wakeLock?.release() }
         wakeLock = null
     }

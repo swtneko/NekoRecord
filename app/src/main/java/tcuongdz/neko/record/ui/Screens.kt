@@ -2204,9 +2204,7 @@ private fun SettingsTab(
                         ChipRow(
                             options = listOf(
                                 ScreenOffMethod.NONE to "Không",
-                                ScreenOffMethod.SHIZUKU to "Shizuku",
-                                ScreenOffMethod.ADB_USB to "ADB USB",
-                                ScreenOffMethod.ADB_WIRELESS to "ADB không dây"
+                                ScreenOffMethod.SHIZUKU to "Shizuku"
                             ),
                             selected = settings.screenOffMethod,
                             onSelect = { m -> onUpdate { it.copy(screenOffMethod = m) } }
@@ -2215,9 +2213,7 @@ private fun SettingsTab(
                         InfoText(
                             when (settings.screenOffMethod) {
                                 ScreenOffMethod.NONE -> "Không tắt màn hình."
-                                ScreenOffMethod.SHIZUKU -> "Cần Shizuku đang chạy và đã cấp quyền."
-                                ScreenOffMethod.ADB_USB -> "Chạy thủ công: adb shell cmd display power-off 0"
-                                ScreenOffMethod.ADB_WIRELESS -> "Chạy thủ công: adb connect IP:PORT rồi cmd display power-off 0"
+                                ScreenOffMethod.SHIZUKU -> "Bật Shizuku (qua USB hoặc ghép đôi không dây), rồi cấp quyền cho NekoRecord. NekoRecord dùng phím nguồn như scrcpy để tắt/bật màn hình."
                             }
                         )
                         if (settings.screenOffMethod == ScreenOffMethod.SHIZUKU) {
@@ -2225,8 +2221,8 @@ private fun SettingsTab(
                             val context = LocalContext.current
                             val ready = ScreenOffController.isReady()
                             InfoText(
-                                if (ready) "Shizuku đã sẵn sàng."
-                                else "Shizuku chưa chạy hoặc chưa cấp quyền."
+                                if (ready) "Shizuku đã kết nối và NekoRecord đã được cấp quyền."
+                                else "Cần bật service Shizuku và cấp quyền riêng cho NekoRecord."
                             )
                             Button(
                                 onClick = onShizukuPermission,
@@ -2235,14 +2231,18 @@ private fun SettingsTab(
                             Spacer(Modifier.height(8.dp))
                             OutlinedButton(
                                 onClick = {
-                                    ScreenOffController.turnOff(context, ScreenOffMethod.SHIZUKU) { }
+                                    ScreenOffController.turnOff(context, ScreenOffMethod.SHIZUKU) { msg ->
+                                        android.widget.Toast.makeText(context, msg, android.widget.Toast.LENGTH_SHORT).show()
+                                    }
                                 },
                                 modifier = Modifier.fillMaxWidth()
                             ) { Text("Thử tắt màn hình ngay") }
                             Spacer(Modifier.height(8.dp))
                             OutlinedButton(
                                 onClick = {
-                                    ScreenOffController.turnOn(context, ScreenOffMethod.SHIZUKU) { }
+                                    ScreenOffController.turnOn(context, ScreenOffMethod.SHIZUKU) { msg ->
+                                        android.widget.Toast.makeText(context, msg, android.widget.Toast.LENGTH_SHORT).show()
+                                    }
                                 },
                                 modifier = Modifier.fillMaxWidth()
                             ) { Text("Bật lại màn hình") }
@@ -2251,12 +2251,12 @@ private fun SettingsTab(
                     Section("Tắt màn hình trước khi quay") {
                         SwitchRow(
                             "Tắt màn hình trước khi quay",
-                            "Tắt bảng hiển thị trước khi bắt đầu quay/live (Android 15+).",
+                            "Gửi thao tác tắt màn hình giống scrcpy. Cách này không khóa máy. Nếu MediaProjection ngừng trên thiết bị của bạn, hãy tắt tuỳ chọn này.",
                             settings.turnScreenOffBeforeCapture
                         ) { v -> onUpdate { it.copy(turnScreenOffBeforeCapture = v) } }
                         Spacer(Modifier.height(8.dp))
                         InfoText(
-                            "Máy không bị khóa, chỉ tắt bảng hiển thị. MediaProjection vẫn chạy."
+                            "Màn hình có thể tự sáng lại khi app cần mở TikTok. Tắt màn hình không đảm bảo MediaProjection chạy trên mọi máy; thử trước trên thiết bị của bạn."
                         )
                     }
                 }

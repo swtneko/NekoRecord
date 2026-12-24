@@ -1,57 +1,70 @@
 package tcuongdz.neko.record.power
 
 import android.content.Context
-import android.os.Build
+import android.content.pm.PackageManager
+import rikka.shizuku.Shizuku
 import tcuongdz.neko.record.data.ScreenOffMethod
 
-/** Turns the phone screen panel off and on while recording. */
+/** Screen power control through Shizuku's shell process. */
 object ScreenOffController {
+    @Volatile private var turnedOffByUs = false
 
-    fun turnOff(context: Context, method: ScreenOffMethod, log: (String) -> Unit): Boolean {
-        if (method != ScreenOffMethod.SHIZUKU) {
-            log("Tắt màn hình cần Shizuku. Chạy lệnh thủ công nếu dùng ADB.")
-            return false
-        }
-        if (!shizukuReady()) {
-            log("Shizuku chưa chạy hoặc chưa cấp quyền")
-            return false
-        }
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.VANILLA_ICE_CREAM) {
-            log("Tắt màn hình qua Shizuku chỉ hỗ trợ Android 15 trở lên")
-            return false
-        }
-        log("Tắt màn hình qua Shizuku")
-        return runShizuku("cmd", "display", "power-off", "0")
-            .also { ok -> if (!ok) log("Tắt màn hình thất bại") }
-    }
+    fun turnOff(context: Context, method: ScreenOffMethod, log: (String) -> Unit): Boolean =
+        setScreenPower(method, turnOn = false, log = log)
 
     fun turnOn(context: Context, method: ScreenOffMethod, log: (String) -> Unit): Boolean {
-        if (method != ScreenOffMethod.SHIZUKU) return false
-        if (!shizukuReady()) return false
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.VANILLA_ICE_CREAM) return false
-        log("Bật lại màn hình qua Shizuku")
-        return runShizuku("cmd", "display", "power-on", "0")
+        if (!turnedOffByUs) return false
+        val result = setScreenPower(method, turnOn = true, log = log)
+        if (result) turnedOffByUs = false
+        return result
     }
 
-    fun isReady(): Boolean = shizukuReady()
-
-    private fun shizukuReady(): Boolean = runCatching {
-        val cls = Class.forName("rikka.shizuku.Shizuku")
-        val ping = cls.getMethod("pingBinder")
-        val check = cls.getMethod("checkSelfPermission")
-        ping.invoke(null) == true && check.invoke(null) == android.content.pm.PackageManager.PERMISSION_GRANTED
+    fun isReady(): Boolean = runCatching {
+        Shizuku.pingBinder() && Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED
     }.getOrDefault(false)
 
-    private fun runShizuku(vararg command: String): Boolean = runCatching {
-        val cls = Class.forName("rikka.shizuku.Shizuku")
-        val newProcess = cls.getMethod(
-            "newProcess",
-            Array<String>::class.java,
-            Array<String>::class.java,
-            String::class.java
-        )
-        val process = newProcess.invoke(null, command, null, null) as Process
-        process.waitFor()
-        process.exitValue() == 0
-    }.getOrElse { false }
+    private fun setScreenPower(method: ScreenOffMethod, turnOn: Boolean, log: (String) -> Unit): Boolean {
+        if (method != ScreenOffMethod.SHIZUKU) {
+            log("ADB USB/không dây chưa được NekoRecord kết nối. Hãy chọn Shizuku.")
+            return false
+        }
+        if (!isReady()) {
+            log("Shizuku chưa chạy hoặc chưa cấp quyền cho NekoRecord")
+            return false
+        }
+
+        val state = readDisplayState()
+        if (state == null) {
+            log("Không đọc được trạng thái màn hình qua Shizuku. Không gửi phím nguồn để tránh bật/tắt nhầm.")
+            return false
+        }
+        if (state == turnOn) {
+            if (turnOn) turnedOffByUs = false else turnedOffByUs = true
+            log(if (turnOn) "Màn hình đã bật" else "Màn hình đã tắt")
+            return true
+        }
+
+        // scrcpy injects one power-key press to turn an already-on display off.
+        val ok = runCommand("input", "keyevent", "KEYCODE_POWER")
+        if (!ok) {
+            log("Shizuku không chạy được thao tác phím nguồn giống scrcpy")
+            return false
+        }
+        if (turnOn) turnedOffByUs = false else turnedOffByUs = true
+        log(if (turnOn) "Đã gửi thao tác bật màn hình qua Shizuku" else "Đã gửi thao tác tắt màn hình qua Shizuku")
+        return true
+    }
+
+    private fun readDisplayState(): Boolean? = runCatching {
+        val process = Shizuku.newProcess(arrayOf("dumpsys", "power"), null, null)
+        val output = process.inputStream.bufferedReader().use { it.readText() }
+        if (process.waitFor() != 0) return null
+        Regex("Display Power: state=(ON|OFF)", RegexOption.IGNORE_CASE)
+            .find(output)?.groupValues?.get(1)?.equals("ON", ignoreCase = true)
+    }.getOrNull()
+
+    private fun runCommand(vararg command: String): Boolean = runCatching {
+        val process = Shizuku.newProcess(command, null, null)
+        process.waitFor() == 0
+    }.getOrDefault(false)
 }

@@ -146,9 +146,21 @@ class MainActivity : ComponentActivity() {
 
     private val shizukuListener = Shizuku.OnRequestPermissionResultListener { _, grantResult ->
         if (grantResult == PackageManager.PERMISSION_GRANTED) {
-            toast("Đã cấp quyền Shizuku")
+            toast("Đã cấp quyền Shizuku cho NekoRecord")
         } else {
-            toast("Shizuku từ chối quyền")
+            toast("Shizuku chưa cấp quyền cho NekoRecord")
+        }
+    }
+
+    private val shizukuBinderReceived = Shizuku.OnBinderReceivedListener {
+        runOnUiThread {
+            MonitorBus.log("Shizuku đã kết nối")
+        }
+    }
+
+    private val shizukuBinderDead = Shizuku.OnBinderDeadListener {
+        runOnUiThread {
+            MonitorBus.log("Mất kết nối Shizuku")
         }
     }
 
@@ -156,7 +168,11 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         repo = SettingsRepository(this)
         AppUpdater.cleanupIfInstalled(this)
-        runCatching { Shizuku.addRequestPermissionResultListener(shizukuListener) }
+        runCatching {
+            Shizuku.addRequestPermissionResultListener(shizukuListener)
+            Shizuku.addBinderReceivedListener(shizukuBinderReceived)
+            Shizuku.addBinderDeadListener(shizukuBinderDead)
+        }.onFailure { MonitorBus.log("Không đăng ký được kết nối Shizuku: ${it.message}") }
         enableEdgeToEdge()
         readRequest(intent)
 
@@ -241,6 +257,15 @@ class MainActivity : ComponentActivity() {
             requestedTab = 0
             autoStartRequest = true
         }
+    }
+
+    override fun onDestroy() {
+        runCatching {
+            Shizuku.removeRequestPermissionResultListener(shizukuListener)
+            Shizuku.removeBinderReceivedListener(shizukuBinderReceived)
+            Shizuku.removeBinderDeadListener(shizukuBinderDead)
+        }
+        super.onDestroy()
     }
 
     override fun onResume() {
@@ -453,18 +478,18 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun requestShizuku() {
-        val ok = runCatching {
+        runCatching {
             if (!Shizuku.pingBinder()) {
-                toast("Shizuku chưa chạy")
+                toast("Shizuku chưa chạy. Mở Shizuku rồi bật service trước.")
                 return
             }
-            if (Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED) {
-                toast("Shizuku đã có quyền")
-            } else {
-                Shizuku.requestPermission(0)
+            when (Shizuku.checkSelfPermission()) {
+                PackageManager.PERMISSION_GRANTED -> toast("NekoRecord đã được Shizuku cấp quyền")
+                else -> Shizuku.requestPermission(4107)
             }
-        }.getOrElse {
-            toast("Shizuku không khả dụng: ${it.message}")
+        }.onFailure {
+            toast("Không kết nối được Shizuku: ${it.message}")
+            MonitorBus.log("Shizuku permission request failed: ${it.message}")
         }
     }
 

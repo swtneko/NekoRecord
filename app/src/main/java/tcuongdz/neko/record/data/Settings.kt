@@ -78,20 +78,12 @@ enum class RebootMethod {
     NONE
 }
 
-/** How the app turns the screen panel off before recording. */
+/** How the app accesses shell-level screen power commands. */
 @Serializable
 enum class ScreenOffMethod {
-    /** Do not turn the screen off. */
     NONE,
-
-    /** Use Shizuku (started over USB or wirelessly). */
-    SHIZUKU,
-
-    /** Show the manual ADB command for the user to run. */
-    ADB_USB,
-
-    /** Show the manual wireless ADB command for the user to run. */
-    ADB_WIRELESS
+    /** Shizuku gets shell access through USB debugging or wireless debugging. */
+    SHIZUKU
 }
 
 @Serializable
