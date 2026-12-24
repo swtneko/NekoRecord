@@ -16,7 +16,7 @@ Nếu không có `logo/logo.png`, app dùng logo mặc định đang có trong r
 
 ## Logo chèn vào video (watermark)
 
-Sau khi live/quay xong, app chèn logo vào video thành phẩm: logo nằm ở một góc,
+Khi đang quay/live, app vẽ logo thẳng vào khung hình nên video thành phẩm có sẵn logo: logo nằm ở một góc,
 nhảy tức thì qua 4 góc (trái dưới, phải dưới, phải trên, trái trên) và ẩn/hiện.
 
 Để thay logo này, upload ảnh tên đúng là `watermark.png` vào thư mục `logo`

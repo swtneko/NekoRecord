@@ -1421,7 +1421,7 @@ private fun OutputTab(
             Spacer(Modifier.height(4.dp))
             SwitchRow(
                 "Chèn logo NekoRecord vào video",
-                "Sau khi live xong, logo nhảy qua 4 góc và ẩn hiện. Video được xuất lại nên cần thêm thời gian.",
+                "Logo nằm trong khung hình khi đang quay/live, nhảy tức thì qua 4 góc và ẩn hiện.",
                 settings.watermarkEnabled
             ) { v -> onUpdate { it.copy(watermarkEnabled = v) } }
             Spacer(Modifier.height(8.dp))

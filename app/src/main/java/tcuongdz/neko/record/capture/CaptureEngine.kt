@@ -3,6 +3,7 @@ package tcuongdz.neko.record.capture
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.PixelFormat
 import android.media.ImageReader
 import android.media.MediaCodecInfo
@@ -21,6 +22,8 @@ import com.pedro.encoder.input.sources.audio.NoAudioSource
 import com.pedro.encoder.input.sources.video.ScreenSource
 import com.pedro.library.base.recording.RecordController
 import com.pedro.library.generic.GenericStream
+import com.pedro.encoder.input.gl.render.filters.`object`.ImageObjectFilterRender
+import com.pedro.encoder.utils.gl.TranslateTo
 import com.pedro.library.view.TakePhotoCallback
 import tcuongdz.neko.record.data.AudioSource as AudioMode
 import tcuongdz.neko.record.data.Orientation
@@ -284,6 +287,8 @@ class CaptureEngine(
         // selected fps so the stream and the MP4 keep a steady frame rate.
         runCatching { gs.getGlInterface().setForceRender(true, settings.activeQuality.fps.coerceIn(1, 60)) }
 
+        if (settings.watermarkEnabled) startLogo(gs, settings)
+
         running = true
         recordPath
     }
@@ -293,6 +298,7 @@ class CaptureEngine(
         val gs = stream ?: return@onMainThread
         runCatching { gs.stopStream() }
         runCatching { if (gs.isRecording) gs.stopRecord() }
+        stopLogo(gs)
         runCatching { gs.getGlInterface().setForceRender(false) }
         lastBitrateKbps = 0
         running = true
@@ -327,6 +333,7 @@ class CaptureEngine(
     }
 
     private fun releaseInternal() {
+        stream?.let { stopLogo(it) }
         val gs = stream
         stream = null
         running = false
@@ -391,7 +398,83 @@ class CaptureEngine(
         return File(dir, "live_${System.currentTimeMillis()}.mp4")
     }
 
+    // ------------------------------------------------------------ logo
+
+    private var logoFilter: ImageObjectFilterRender? = null
+    private var logoStep = 0
+    private val corners = arrayOf(
+        TranslateTo.BOTTOM_LEFT, TranslateTo.BOTTOM_RIGHT,
+        TranslateTo.TOP_RIGHT, TranslateTo.TOP_LEFT
+    )
+
+    private val logoTick = object : Runnable {
+        override fun run() {
+            val f = logoFilter ?: return
+            // Each cycle: visible for VISIBLE_MS at one corner, hidden for the rest.
+            // Slot 0 shows the logo in the next corner, slot 1 hides it.
+            if (logoStep % 2 == 0) {
+                runCatching {
+                    f.setPosition(corners[(logoStep / 2) % corners.size])
+                    f.setAlpha(1f)
+                }
+                logoStep++
+                mainHandler.postDelayed(this, LOGO_VISIBLE_MS)
+            } else {
+                runCatching { f.setAlpha(0f) }
+                logoStep++
+                mainHandler.postDelayed(this, LOGO_HIDDEN_MS)
+            }
+        }
+    }
+
+    /** Draws the logo into every frame, so the MP4 and the stream both have it. */
+    private fun startLogo(gs: GenericStream, settings: Settings) {
+        val bmp = runCatching {
+            context.assets.open("watermark.png").use { BitmapFactory.decodeStream(it) }
+        }.getOrNull()
+        if (bmp == null) {
+            onLog("Logo: không tìm thấy watermark.png")
+            return
+        }
+        runCatching {
+            val q = settings.activeQuality
+            val portrait = q.orientation == Orientation.PORTRAIT
+            val frameW = if (portrait) minOf(q.videoWidth, q.videoHeight) else maxOf(q.videoWidth, q.videoHeight)
+            val frameH = if (portrait) maxOf(q.videoWidth, q.videoHeight) else minOf(q.videoWidth, q.videoHeight)
+            // Width = 30% of the short side; height keeps the logo aspect.
+            val widthPx = minOf(frameW, frameH) * LOGO_WIDTH_RATIO
+            val heightPx = widthPx * bmp.height / bmp.width
+            val percentX = widthPx / frameW * 100f
+            val percentY = heightPx / frameH * 100f
+
+            val filter = ImageObjectFilterRender()
+            gs.getGlInterface().setFilter(filter)
+            filter.setImage(bmp)
+            filter.setScale(percentX, percentY)
+            filter.setPosition(TranslateTo.BOTTOM_LEFT)
+            filter.setAlpha(1f)
+            logoFilter = filter
+            logoStep = 1 // bottom-left is shown now; next tick hides, then moves on
+            mainHandler.removeCallbacks(logoTick)
+            mainHandler.postDelayed(logoTick, LOGO_VISIBLE_MS)
+        }.onFailure {
+            onLog("Logo: không bật được (${it.message})")
+            logoFilter = null
+        }
+    }
+
+    private fun stopLogo(gs: GenericStream) {
+        mainHandler.removeCallbacks(logoTick)
+        if (logoFilter != null) {
+            runCatching { gs.getGlInterface().clearFilters() }
+            logoFilter = null
+        }
+    }
+
     private companion object {
+        const val LOGO_VISIBLE_MS = 4_000L
+        const val LOGO_HIDDEN_MS = 1_500L
+        const val LOGO_WIDTH_RATIO = 0.30f
         const val PREVIEW_SIZE = 64
     }
 }
