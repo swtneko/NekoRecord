@@ -301,6 +301,9 @@ fun NekoRecordApp(
     )
 
     val cute = LocalCuteTheme.current
+    val activeTheme = LocalAppTheme.current
+    val glassTheme = activeTheme == AppTheme.LIQUID_GLASS
+    val animeTheme = activeTheme == AppTheme.ANIME
     val cuteFx = rememberCuteFxController()
     val cuteScrolled = scrollStates.getOrNull(tab)?.value?.let { it > 16 } == true
     val cuteTopTitle = if (tab == 4 && settingsSection != null) {
@@ -317,10 +320,38 @@ fun NekoRecordApp(
         LocalTutorialTargets provides targetRects,
         LocalCuteFx provides cuteFx
     ) {
-    Box(Modifier.fillMaxSize()) {
+    Box(
+        Modifier
+            .fillMaxSize()
+            .then(
+                when {
+                    glassTheme -> Modifier.background(
+                        androidx.compose.ui.graphics.Brush.linearGradient(
+                            listOf(
+                                MaterialTheme.colorScheme.background,
+                                MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.34f),
+                                MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.24f),
+                                MaterialTheme.colorScheme.background
+                            )
+                        )
+                    )
+                    animeTheme -> Modifier.background(
+                        androidx.compose.ui.graphics.Brush.linearGradient(
+                            listOf(
+                                MaterialTheme.colorScheme.background,
+                                MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f),
+                                MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.20f),
+                                MaterialTheme.colorScheme.background
+                            )
+                        )
+                    )
+                    else -> Modifier
+                }
+            )
+    ) {
     if (cute) CuteBackground()
     Scaffold(
-        containerColor = if (cute) Color.Transparent else MaterialTheme.colorScheme.surface,
+        containerColor = if (cute || glassTheme || animeTheme) Color.Transparent else MaterialTheme.colorScheme.surface,
         // The Cute theme has a fixed header and no collapsing app bar. Keep the
         // app-bar scroll link off there: with no top bar to measure it, it eats
         // every drag and the page cannot scroll.
@@ -1984,6 +2015,8 @@ private fun SettingsTab(
                         ChipRow(
                             options = listOf(
                                 AppTheme.MATERIAL to "Material 3",
+                                AppTheme.LIQUID_GLASS to "Liquid Glass",
+                                AppTheme.ANIME to "Anime Game",
                                 AppTheme.CUTE to "Cute"
                             ),
                             selected = settings.appTheme,
@@ -1993,9 +2026,12 @@ private fun SettingsTab(
                         )
                         Spacer(Modifier.height(8.dp))
                         InfoText(
-                            if (settings.appTheme == AppTheme.CUTE)
-                                "Cute: nền kem chấm bi, thẻ pastel, chữ tròn, thanh tab nổi."
-                            else "Material 3: kiểu Pixel, màu theo hệ thống."
+                            when (settings.appTheme) {
+                                AppTheme.CUTE -> "Cute: nền kem chấm bi, thẻ pastel, chữ tròn, thanh tab nổi."
+                                AppTheme.LIQUID_GLASS -> "Liquid Glass: màu xanh kính dịu, bề mặt trong trẻo và góc bo lớn."
+                                AppTheme.ANIME -> "Anime Game: nền arcade tối với điểm nhấn hồng, tím và cam."
+                                AppTheme.MATERIAL -> "Material 3: kiểu Pixel, màu theo hệ thống."
+                            }
                         )
                     }
                     if (settings.appTheme == AppTheme.CUTE) {
@@ -2200,6 +2236,45 @@ private fun SettingsTab(
                     }
                 }
                 "advanced" -> {
+                    Section(
+                        "ADB & Shizuku",
+                        "USB debugging và Wireless debugging được quản lý trong Android. NekoRecord dùng Shizuku đã cấp quyền để chạy lệnh hệ thống; app không tự tạo phiên ADB riêng."
+                    ) {
+                        val context = LocalContext.current
+                        val ready = ScreenOffController.isReady()
+                        InfoText(
+                            if (ready) "Shizuku sẵn sàng: binder hoạt động và quyền NekoRecord đã được cấp."
+                            else "Shizuku chưa sẵn sàng hoặc chưa được cấp quyền."
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        Button(
+                            onClick = onShizukuPermission,
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text("Kiểm tra / cấp quyền Shizuku") }
+                        Spacer(Modifier.height(8.dp))
+                        OutlinedButton(
+                            onClick = {
+                                val intent = Intent(SystemSettings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS)
+                                runCatching { context.startActivity(intent) }
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text("Mở Tùy chọn nhà phát triển") }
+                        Spacer(Modifier.height(8.dp))
+                        OutlinedButton(
+                            onClick = {
+                                val intent = Intent("com.android.settings.APPLICATION_DEVELOPMENT_SETTINGS")
+                                runCatching { context.startActivity(intent) }
+                                    .onFailure {
+                                        runCatching { context.startActivity(Intent(SystemSettings.ACTION_SETTINGS)) }
+                                    }
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text("Wireless ADB: mở cài đặt Android") }
+                        Spacer(Modifier.height(8.dp))
+                        InfoText(
+                            "USB: bật USB debugging, nối máy tính và khởi động Shizuku theo hướng dẫn của Shizuku. Không dây: bật Wireless debugging rồi dùng Pair device with pairing code bên trong Shizuku. Android không cho app thường tự pair/connect ADB hoặc nhận mã pair."
+                        )
+                    }
                     Section("Phương thức kết nối", "Chọn cách app tắt màn hình trước khi quay.") {
                         ChipRow(
                             options = listOf(

@@ -9,6 +9,12 @@ enum class AppTheme {
     /** Material 3, Pixel look with dynamic color. */
     MATERIAL,
 
+    /** Liquid glass: translucent surfaces, soft gradients and iPhone-like spacing. */
+    LIQUID_GLASS,
+
+    /** Anime game look: dark arcade surfaces with neon pink and violet accents. */
+    ANIME,
+
     /** Cute look: cream paper, pastel cards, round font. */
     CUTE
 }

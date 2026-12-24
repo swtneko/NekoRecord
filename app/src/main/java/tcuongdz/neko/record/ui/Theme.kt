@@ -77,7 +77,95 @@ private val DarkColorScheme = darkColorScheme(
     outlineVariant = Color(0xFF444746)
 )
 
-// ---- cute theme: exact 1:1 palettes from NekoAutolive web UI ----
+private val GlassLightScheme = lightColorScheme(
+    primary = Color(0xFF315D9B),
+    onPrimary = Color.White,
+    primaryContainer = Color(0xFFD8E5FF),
+    onPrimaryContainer = Color(0xFF001B3D),
+    secondary = Color(0xFF526071),
+    onSecondary = Color.White,
+    secondaryContainer = Color(0xFFD6E4F7),
+    onSecondaryContainer = Color(0xFF0F1D2A),
+    tertiary = Color(0xFF655A8E),
+    onTertiary = Color.White,
+    tertiaryContainer = Color(0xFFE9DDFF),
+    onTertiaryContainer = Color(0xFF21134A),
+    background = Color(0xFFF4F7FC),
+    onBackground = Color(0xFF191C20),
+    surface = Color(0xFFF4F7FC),
+    onSurface = Color(0xFF191C20),
+    surfaceVariant = Color(0xFFE8EEF8),
+    onSurfaceVariant = Color(0xFF42474E),
+    outline = Color(0xFF73777E),
+    outlineVariant = Color(0xFFC3C8D0)
+)
+
+private val GlassDarkScheme = darkColorScheme(
+    primary = Color(0xFFA8C7FF),
+    onPrimary = Color(0xFF002F67),
+    primaryContainer = Color(0xFF17477F),
+    onPrimaryContainer = Color(0xFFD8E5FF),
+    secondary = Color(0xFFB9C8DC),
+    onSecondary = Color(0xFF233140),
+    secondaryContainer = Color(0xFF394958),
+    onSecondaryContainer = Color(0xFFD6E4F7),
+    tertiary = Color(0xFFD0BCFF),
+    onTertiary = Color(0xFF35275E),
+    tertiaryContainer = Color(0xFF4D416F),
+    onTertiaryContainer = Color(0xFFE9DDFF),
+    background = Color(0xFF0C1118),
+    onBackground = Color(0xFFE2E6EE),
+    surface = Color(0xFF0C1118),
+    onSurface = Color(0xFFE2E6EE),
+    surfaceVariant = Color(0xFF202A36),
+    onSurfaceVariant = Color(0xFFC3C8D0),
+    outline = Color(0xFF8D939D),
+    outlineVariant = Color(0xFF414952)
+)
+
+private val AnimeScheme = darkColorScheme(
+    primary = Color(0xFFFF7DBA),
+    onPrimary = Color(0xFF5A0030),
+    primaryContainer = Color(0xFF7C174D),
+    onPrimaryContainer = Color(0xFFFFD9E7),
+    secondary = Color(0xFFB9C8FF),
+    onSecondary = Color(0xFF17265D),
+    secondaryContainer = Color(0xFF303F78),
+    onSecondaryContainer = Color(0xFFDEE2FF),
+    tertiary = Color(0xFFFFB68A),
+    onTertiary = Color(0xFF522000),
+    tertiaryContainer = Color(0xFF753600),
+    onTertiaryContainer = Color(0xFFFFDBC8),
+    error = Color(0xFFFFB4AB),
+    onError = Color(0xFF690005),
+    errorContainer = Color(0xFF93000A),
+    onErrorContainer = Color(0xFFFFDAD6),
+    background = Color(0xFF100B18),
+    onBackground = Color(0xFFF5DFF0),
+    surface = Color(0xFF100B18),
+    onSurface = Color(0xFFF5DFF0),
+    surfaceVariant = Color(0xFF29203A),
+    onSurfaceVariant = Color(0xFFD8C2D5),
+    outline = Color(0xFFA38EA2),
+    outlineVariant = Color(0xFF4A3B50)
+)
+
+private val GlassShapes = Shapes(
+    extraSmall = RoundedCornerShape(12.dp),
+    small = RoundedCornerShape(16.dp),
+    medium = RoundedCornerShape(22.dp),
+    large = RoundedCornerShape(28.dp),
+    extraLarge = RoundedCornerShape(34.dp)
+)
+
+private val AnimeShapes = Shapes(
+    extraSmall = RoundedCornerShape(4.dp),
+    small = RoundedCornerShape(8.dp),
+    medium = RoundedCornerShape(12.dp),
+    large = RoundedCornerShape(18.dp),
+    extraLarge = RoundedCornerShape(24.dp)
+)
+
 
 /** Exact CSS variable equivalents from ngdep_webui-6dbyw2.py. */
 data class CutePalette(
@@ -386,6 +474,8 @@ private val CuteTypography: Typography = Typography().let { base ->
     )
 }
 
+val LocalAppTheme = staticCompositionLocalOf { AppTheme.MATERIAL }
+
 /** True when the cute theme is on. Screens use it for cards, bars and dots. */
 val LocalCuteTheme = staticCompositionLocalOf { false }
 
@@ -404,6 +494,8 @@ fun NekoRecordTheme(
     content: @Composable () -> Unit
 ) {
     val cute = appTheme == AppTheme.CUTE
+    val glass = appTheme == AppTheme.LIQUID_GLASS
+    val anime = appTheme == AppTheme.ANIME
     val palette = if (cute) {
         if (darkTheme) CuteCocoaPalette else cutePaletteFor(cuteColorTheme)
     } else {
@@ -411,6 +503,8 @@ fun NekoRecordTheme(
     }
     val colorScheme = when {
         cute -> palette.toColorScheme()
+        glass -> if (darkTheme) GlassDarkScheme else GlassLightScheme
+        anime -> AnimeScheme
         Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
             val context = LocalContext.current
             if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
@@ -419,6 +513,7 @@ fun NekoRecordTheme(
         else -> LightColorScheme
     }
     CompositionLocalProvider(
+        LocalAppTheme provides appTheme,
         LocalCuteTheme provides cute,
         LocalCutePalette provides palette,
         LocalCutePattern provides cutePattern
@@ -426,7 +521,12 @@ fun NekoRecordTheme(
         MaterialTheme(
             colorScheme = colorScheme,
             typography = if (cute) CuteTypography else Typography(),
-            shapes = if (cute) CuteShapes else NekoShapes,
+            shapes = when {
+                cute -> CuteShapes
+                glass -> GlassShapes
+                anime -> AnimeShapes
+                else -> NekoShapes
+            },
             content = content
         )
     }
