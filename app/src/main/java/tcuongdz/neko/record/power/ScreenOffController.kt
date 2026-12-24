@@ -56,7 +56,7 @@ object ScreenOffController {
     }
 
     private fun readDisplayState(): Boolean? = runCatching {
-        val process = Shizuku.newProcess(arrayOf("dumpsys", "power"), null, null)
+        val process = ShizukuShell.start(arrayOf("dumpsys", "power")) ?: return null
         val output = process.inputStream.bufferedReader().use { it.readText() }
         if (process.waitFor() != 0) return null
         Regex("Display Power: state=(ON|OFF)", RegexOption.IGNORE_CASE)
@@ -64,7 +64,7 @@ object ScreenOffController {
     }.getOrNull()
 
     private fun runCommand(vararg command: String): Boolean = runCatching {
-        val process = Shizuku.newProcess(command, null, null)
+        val process = ShizukuShell.start(arrayOf(*command)) ?: return false
         process.waitFor() == 0
     }.getOrDefault(false)
 }

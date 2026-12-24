@@ -35,21 +35,12 @@ object RebootController {
 
     private fun shizukuReboot(log: (String) -> Unit): Boolean {
         log("Reboot with Shizuku")
-        val ok = runCatching {
-            val cls = Class.forName("rikka.shizuku.Shizuku")
-            val method = cls.getMethod(
-                "newProcess",
-                Array<String>::class.java,
-                Array<String>::class.java,
-                String::class.java
-            )
-            val process = method.invoke(null, arrayOf("sh", "-c", "reboot"), null, null)
-            process != null
-        }.getOrElse {
-            log("Shizuku reboot failed: ${it.message}")
-            false
+        val process = ShizukuShell.start(arrayOf("sh", "-c", "reboot"))
+        if (process == null) {
+            log("Shizuku reboot failed: cannot start the shell command")
+            return false
         }
-        return ok
+        return true
     }
 
     private fun deviceOwnerReboot(context: Context, log: (String) -> Unit): Boolean {
