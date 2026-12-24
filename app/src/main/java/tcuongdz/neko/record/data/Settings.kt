@@ -78,6 +78,22 @@ enum class RebootMethod {
     NONE
 }
 
+/** How the app turns the screen panel off before recording. */
+@Serializable
+enum class ScreenOffMethod {
+    /** Do not turn the screen off. */
+    NONE,
+
+    /** Use Shizuku (started over USB or wirelessly). */
+    SHIZUKU,
+
+    /** Show the manual ADB command for the user to run. */
+    ADB_USB,
+
+    /** Show the manual wireless ADB command for the user to run. */
+    ADB_WIRELESS
+}
+
 @Serializable
 enum class AudioSource {
     NONE,
@@ -154,6 +170,10 @@ data class Settings(
 
     // ---- floating ball ----
     val floatingBallEnabled: Boolean = false,
+
+    // ---- screen off before recording ----
+    val screenOffMethod: ScreenOffMethod = ScreenOffMethod.NONE,
+    val turnScreenOffBeforeCapture: Boolean = false,
 
     // ---- app update ----
     val updateCheckIntervalDays: Int = 3,

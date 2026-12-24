@@ -180,6 +180,7 @@ import tcuongdz.neko.record.data.EndDetectMode
 import tcuongdz.neko.record.data.Orientation
 import tcuongdz.neko.record.data.QualitySettings
 import tcuongdz.neko.record.data.RebootMethod
+import tcuongdz.neko.record.data.ScreenOffMethod
 import tcuongdz.neko.record.data.Settings
 import tcuongdz.neko.record.data.StreamMode
 import tcuongdz.neko.record.data.fittedTo
@@ -509,6 +510,7 @@ fun NekoRecordApp(
                         else -> SettingsTab(
                             settings, onUpdate, onSignInYouTube, onPickTokenFile,
                             onPickRecordingLocation,
+                            onShizukuPermission = onShizukuPermission,
                             scrollState = scrollStates[4],
                             section = settingsSection,
                             onSectionChange = { settingsSection = it },
@@ -1855,6 +1857,7 @@ private fun SettingsTab(
     onSignInYouTube: () -> Unit,
     onPickTokenFile: () -> Unit,
     onPickRecordingLocation: () -> Unit,
+    onShizukuPermission: () -> Unit = {},
     scrollState: ScrollState = rememberScrollState(),
     section: String? = null,
     onSectionChange: (String?) -> Unit = {},
@@ -1945,6 +1948,14 @@ private fun SettingsTab(
                     onClick = { onSectionChange("floating") },
                     trailing = { Icon(Icons.Rounded.ChevronRight, contentDescription = null) }
                 )
+                RowDivider()
+                ListRow(
+                    "Nâng cao",
+                    "Kết nối ADB/Shizuku, tắt màn hình trước khi quay",
+                    Icons.Rounded.Settings,
+                    onClick = { onSectionChange("advanced") },
+                    trailing = { Icon(Icons.Rounded.ChevronRight, contentDescription = null) }
+                )
             }
         } else {
             when (section) {
@@ -2024,6 +2035,13 @@ private fun SettingsTab(
                             showAdaptive = false
                         )
                     }
+                    Section("Tắt màn hình trước khi quay") {
+                        SwitchRow(
+                            "Tắt màn hình trước khi quay",
+                            "Dùng phương thức trong Nâng cao.",
+                            settings.turnScreenOffBeforeCapture
+                        ) { v -> onUpdate { it.copy(turnScreenOffBeforeCapture = v) } }
+                    }
                     Section("Vị trí lưu video") {
                         Text(
                             if (settings.recordingLocationUri.isBlank())
@@ -2054,6 +2072,13 @@ private fun SettingsTab(
                             showKeyframe = true,
                             showAdaptive = true
                         )
+                    }
+                    Section("Tắt màn hình trước khi quay") {
+                        SwitchRow(
+                            "Tắt màn hình trước khi quay",
+                            "Dùng phương thức trong Nâng cao.",
+                            settings.turnScreenOffBeforeCapture
+                        ) { v -> onUpdate { it.copy(turnScreenOffBeforeCapture = v) } }
                     }
                 }
                 "youtube" -> {
@@ -2170,6 +2195,47 @@ private fun SettingsTab(
                         InfoText(
                             "Chạm bóng để mở menu. Giữ và kéo để đổi vị trí. " +
                                 "Bấm ✕ để thu menu lại. Bóng tự bật lại khi khởi động máy."
+                        )
+                    }
+                }
+                "advanced" -> {
+                    Section("Phương thức kết nối", "Chọn cách app tắt màn hình trước khi quay.") {
+                        ChipRow(
+                            options = listOf(
+                                ScreenOffMethod.NONE to "Không",
+                                ScreenOffMethod.SHIZUKU to "Shizuku",
+                                ScreenOffMethod.ADB_USB to "ADB USB",
+                                ScreenOffMethod.ADB_WIRELESS to "ADB không dây"
+                            ),
+                            selected = settings.screenOffMethod,
+                            onSelect = { m -> onUpdate { it.copy(screenOffMethod = m) } }
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        InfoText(
+                            when (settings.screenOffMethod) {
+                                ScreenOffMethod.NONE -> "Không tắt màn hình."
+                                ScreenOffMethod.SHIZUKU -> "Cần Shizuku đang chạy và đã cấp quyền."
+                                ScreenOffMethod.ADB_USB -> "Chạy thủ công: adb shell cmd display power-off 0"
+                                ScreenOffMethod.ADB_WIRELESS -> "Chạy thủ công: adb connect IP:PORT rồi cmd display power-off 0"
+                            }
+                        )
+                        if (settings.screenOffMethod == ScreenOffMethod.SHIZUKU) {
+                            Spacer(Modifier.height(8.dp))
+                            Button(
+                                onClick = onShizukuPermission,
+                                modifier = Modifier.fillMaxWidth()
+                            ) { Text("Cấp quyền Shizuku") }
+                        }
+                    }
+                    Section("Tắt màn hình trước khi quay") {
+                        SwitchRow(
+                            "Tắt màn hình trước khi quay",
+                            "Tắt bảng hiển thị trước khi bắt đầu quay/live (Android 15+).",
+                            settings.turnScreenOffBeforeCapture
+                        ) { v -> onUpdate { it.copy(turnScreenOffBeforeCapture = v) } }
+                        Spacer(Modifier.height(8.dp))
+                        InfoText(
+                            "Máy không bị khóa, chỉ tắt bảng hiển thị. MediaProjection vẫn chạy."
                         )
                     }
                 }
@@ -2300,6 +2366,7 @@ private fun settingsSectionTitle(section: String?): String = when (section) {
     "youtube" -> "YouTube"
     "update" -> "Cập nhật ứng dụng"
     "floating" -> "Bóng nổi"
+    "advanced" -> "Nâng cao"
     else -> "Cài đặt"
 }
 

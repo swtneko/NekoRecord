@@ -40,6 +40,7 @@ import tcuongdz.neko.record.data.Settings
 import tcuongdz.neko.record.data.SettingsRepository
 import tcuongdz.neko.record.data.StreamMode
 import tcuongdz.neko.record.power.RebootController
+import tcuongdz.neko.record.power.ScreenOffController
 import tcuongdz.neko.record.tiktok.LiveStatus
 import tcuongdz.neko.record.tiktok.TikTokLiveChecker
 import tcuongdz.neko.record.ui.MainActivity
@@ -344,6 +345,10 @@ class MonitorService : Service() {
 
         if (recordPath != null) log("Đang quay video: ${File(recordPath).name} (sẽ lưu vào Movies/NekoRecord khi kết thúc)")
 
+        if (s.turnScreenOffBeforeCapture) {
+            ScreenOffController.turnOff(applicationContext, s.screenOffMethod, ::log)
+        }
+
         if (sendEndpoint != null) {
             adaptive = AdaptiveBitrate(
                 minKbps = s.activeQuality.minBitrateKbps.coerceAtLeast(200),
@@ -404,6 +409,10 @@ class MonitorService : Service() {
 
         engine?.stopCapture()
         streaming = false
+
+        if (s.turnScreenOffBeforeCapture) {
+            ScreenOffController.turnOn(applicationContext, s.screenOffMethod, ::log)
+        }
 
         val recorded = recordedFile
         recordedFile = null
@@ -640,6 +649,10 @@ class MonitorService : Service() {
             }
         }
         MonitorBus.setProjection(false)
+        runCatching {
+            val s = repo.current
+            if (s.turnScreenOffBeforeCapture) ScreenOffController.turnOn(applicationContext, s.screenOffMethod, ::log)
+        }
         runCatching { if (wakeLock?.isHeld == true) wakeLock?.release() }
         wakeLock = null
     }
