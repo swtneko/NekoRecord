@@ -186,6 +186,8 @@ import tcuongdz.neko.record.service.MonitorBus
 import tcuongdz.neko.record.service.Phase
 import tcuongdz.neko.record.update.AppUpdater
 import tcuongdz.neko.record.update.UpdateInfo
+import tcuongdz.neko.record.util.DisplayInfoReader
+import tcuongdz.neko.record.util.ScreenOrientation
 
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
@@ -2236,20 +2238,32 @@ private fun QualitySettingsEditor(
         )
         InfoText("Mức có sẵn là khung dọc 9:16 (360p = 360 x 640). Nút dưới giữ mức chất lượng và chỉ đổi khung theo tỉ lệ máy.")
         val context = LocalContext.current
+        val configuration = LocalConfiguration.current
+        // Read the real window size and ratio, and again after a rotation.
+        val display = remember(context, configuration) { DisplayInfoReader.read(context) }
+        val ratioLabel = display.aspectRatioStandard ?: display.aspectRatioExact
+        val orientationLabel = when (display.orientation) {
+            ScreenOrientation.PORTRAIT -> "dọc"
+            ScreenOrientation.LANDSCAPE -> "ngang"
+            else -> "không rõ"
+        }
+        InfoText(
+            "Màn hình máy: ${display.widthPx} x ${display.heightPx} px · $ratioLabel · " +
+                "${display.refreshRateHz.roundToInt()} Hz · $orientationLabel"
+        )
         OutlinedButton(
             onClick = {
-                val dm = context.resources.displayMetrics
-                val screenShort = minOf(dm.widthPixels, dm.heightPixels).coerceAtLeast(1)
-                val screenLong = maxOf(dm.widthPixels, dm.heightPixels).coerceAtLeast(1)
                 // Keep the current quality level (the short side) and only fit the screen ratio.
                 val shortSide = minOf(quality.videoWidth, quality.videoHeight).coerceIn(160, 2160)
-                val longSide = (shortSide.toLong() * screenLong / screenShort)
-                    .toInt().coerceIn(160, 4096)
+                val fitLongSide = shortSide * display.aspectRatio
+                val longSide = fitLongSide.roundToInt()
+                    .let { if (it % 2 == 0) it else it + 1 }
+                    .coerceIn(160, 4096)
                 val portrait = quality.orientation == Orientation.PORTRAIT
                 onChange(
                     quality.copy(
-                        videoWidth = (if (portrait) shortSide else longSide) and 1.inv(),
-                        videoHeight = (if (portrait) longSide else shortSide) and 1.inv()
+                        videoWidth = if (portrait) shortSide else longSide,
+                        videoHeight = if (portrait) longSide else shortSide
                     )
                 )
             },
