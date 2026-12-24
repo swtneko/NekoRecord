@@ -182,6 +182,7 @@ import tcuongdz.neko.record.data.QualitySettings
 import tcuongdz.neko.record.data.RebootMethod
 import tcuongdz.neko.record.data.Settings
 import tcuongdz.neko.record.data.StreamMode
+import tcuongdz.neko.record.data.fittedTo
 import tcuongdz.neko.record.service.MonitorBus
 import tcuongdz.neko.record.service.Phase
 import tcuongdz.neko.record.update.AppUpdater
@@ -2185,6 +2186,10 @@ private fun QualitySettingsEditor(
     showKeyframe: Boolean,
     showAdaptive: Boolean
 ) {
+    val context = LocalContext.current
+    val configuration = LocalConfiguration.current
+    // Read the real window size and ratio, and again after a rotation.
+    val display = remember(context, configuration) { DisplayInfoReader.read(context) }
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         FieldLabel("Chế độ quay")
         ChipRow(
@@ -2193,54 +2198,41 @@ private fun QualitySettingsEditor(
                 Orientation.LANDSCAPE to "Quay ngang"
             ),
             selected = quality.orientation,
+            // Keep a preset in the same place and only turn the frame.
             onSelect = { o ->
-                onChange(
-                    if (quality.orientation == o) quality
-                    else quality.copy(
-                        orientation = o,
-                        videoWidth = quality.videoHeight,
-                        videoHeight = quality.videoWidth
-                    )
-                )
+                if (quality.orientation != o) {
+                    onChange(quality.copy(orientation = o).fittedTo(display.aspectRatio))
+                }
             }
         )
         Spacer(Modifier.height(6.dp))
         FieldLabel("Độ phân giải có sẵn")
-        val presets = listOf(
-            Triple("360p", 640, 360),
-            Triple("480p", 854, 480),
-            Triple("720p", 1280, 720),
-            Triple("1080p", 1920, 1080),
-            Triple("1440p", 2560, 1440),
-            Triple("2160p", 3840, 2160)
+        // Each level keeps its short side and takes the long side from the phone ratio.
+        val levels = listOf(
+            "360p" to 360,
+            "480p" to 480,
+            "720p" to 720,
+            "1080p" to 1080,
+            "1440p" to 1440,
+            "2160p" to 2160
         )
-        val landscape = quality.orientation == Orientation.LANDSCAPE
-        val currentPreset = presets.firstOrNull { (_, w, h) ->
-            val targetW = if (landscape) w else h
-            val targetH = if (landscape) h else w
-            quality.videoWidth == targetW && quality.videoHeight == targetH
+        val presets = levels.map { (label, short) ->
+            label to quality.copy(videoWidth = short, videoHeight = short).fittedTo(display.aspectRatio)
+        }
+        val currentPreset = presets.firstOrNull { (_, q) ->
+            q.videoWidth == quality.videoWidth && q.videoHeight == quality.videoHeight
         }?.first ?: "custom"
         ChipRow(
             options = presets.map { it.first to it.first } + ("custom" to "Tự nhập"),
             selected = currentPreset,
             onSelect = { key ->
-                val preset = presets.firstOrNull { it.first == key }
-                if (preset != null) {
-                    val (_, w, h) = preset
-                    onChange(
-                        quality.copy(
-                            videoWidth = if (quality.orientation == Orientation.LANDSCAPE) w else h,
-                            videoHeight = if (quality.orientation == Orientation.LANDSCAPE) h else w
-                        )
-                    )
-                }
+                presets.firstOrNull { it.first == key }?.let { (_, q) -> onChange(q) }
             }
         )
-        InfoText("Mức có sẵn là khung dọc 9:16 (360p = 360 x 640). Nút dưới giữ mức chất lượng và chỉ đổi khung theo tỉ lệ máy.")
-        val context = LocalContext.current
-        val configuration = LocalConfiguration.current
-        // Read the real window size and ratio, and again after a rotation.
-        val display = remember(context, configuration) { DisplayInfoReader.read(context) }
+        InfoText(
+            "Mức có sẵn theo tỉ lệ màn hình máy: mỗi mức giữ cạnh ngắn " +
+                "(360p = 360 px) và kéo cạnh dài cho vừa tỉ lệ."
+        )
         val ratioLabel = display.aspectRatioStandard ?: display.aspectRatioExact
         val orientationLabel = when (display.orientation) {
             ScreenOrientation.PORTRAIT -> "dọc"
@@ -2252,21 +2244,7 @@ private fun QualitySettingsEditor(
                 "${display.refreshRateHz.roundToInt()} Hz · $orientationLabel"
         )
         OutlinedButton(
-            onClick = {
-                // Keep the current quality level (the short side) and only fit the screen ratio.
-                val shortSide = minOf(quality.videoWidth, quality.videoHeight).coerceIn(160, 2160)
-                val fitLongSide = shortSide * display.aspectRatio
-                val longSide = fitLongSide.roundToInt()
-                    .let { if (it % 2 == 0) it else it + 1 }
-                    .coerceIn(160, 4096)
-                val portrait = quality.orientation == Orientation.PORTRAIT
-                onChange(
-                    quality.copy(
-                        videoWidth = if (portrait) shortSide else longSide,
-                        videoHeight = if (portrait) longSide else shortSide
-                    )
-                )
-            },
+            onClick = { onChange(quality.fittedTo(display.aspectRatio)) },
             modifier = Modifier.fillMaxWidth()
         ) { Text("Dùng tỉ lệ máy (giữ mức chất lượng)") }
         NumberRow("Độ rộng (px)", quality.videoWidth) { v ->

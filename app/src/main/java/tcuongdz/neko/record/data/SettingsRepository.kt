@@ -4,11 +4,13 @@ import android.content.Context
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.serialization.json.Json
+import tcuongdz.neko.record.util.DisplayInfoReader
 
 /** Keeps the settings in SharedPreferences as one JSON string. */
 class SettingsRepository(context: Context) {
 
-    private val prefs = context.applicationContext.getSharedPreferences("settings", Context.MODE_PRIVATE)
+    private val appContext = context.applicationContext
+    private val prefs = appContext.getSharedPreferences("settings", Context.MODE_PRIVATE)
     private val json = Json {
         ignoreUnknownKeys = true
         encodeDefaults = true
@@ -29,8 +31,18 @@ class SettingsRepository(context: Context) {
     }
 
     private fun load(): Settings {
-        val raw = prefs.getString(KEY, null) ?: return Settings()
-        return runCatching { json.decodeFromString(Settings.serializer(), raw) }.getOrElse { Settings() }
+        val raw = prefs.getString(KEY, null) ?: return defaultSettings()
+        return runCatching { json.decodeFromString(Settings.serializer(), raw) }
+            .getOrElse { defaultSettings() }
+    }
+
+    /** First run: the default 1080p frame takes the ratio of this phone screen. */
+    private fun defaultSettings(): Settings {
+        val ratio = DisplayInfoReader.read(appContext).aspectRatio
+        return Settings(
+            recordQuality = QualitySettings().fittedTo(ratio),
+            streamQuality = QualitySettings().fittedTo(ratio)
+        )
     }
 
     /** Small key/value store used by the OAuth flow. */

@@ -74,7 +74,10 @@ cần đăng nhập. TikTok hay đổi API; nếu một cách hỏng, app thử 
   tự copy sang thư mục đó.
 - `RTMP riêng`: bạn điền URL và stream key. Chỉnh được độ phân giải, FPS,
   bitrate, keyframe (giây), nguồn âm thanh, và auto bitrate. Mặc định mới cài:
-  1080x1920, 30 fps, 10000 kbps, âm thanh hệ thống (cho cả quay và live).
+  mức 1080p theo tỉ lệ màn hình máy (cạnh ngắn 1080 px), 30 fps, 10000 kbps,
+  âm thanh hệ thống (cho cả quay và live).
+- Các mức 360p–2160p giữ cạnh ngắn của mức đó và kéo cạnh dài theo tỉ lệ màn
+  hình máy, nên khung luôn vừa màn hình. Không còn khung cố định 9:16.
 - `YouTube`: xem mục 5.
 
 **Auto bitrate:** app so bitrate thật (RootEncoder báo) với bitrate đặt. Nếu

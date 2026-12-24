@@ -1,5 +1,6 @@
 package tcuongdz.neko.record.data
 
+import kotlin.math.roundToInt
 import kotlinx.serialization.Serializable
 
 /** Look of the app. A theme change needs an app restart. */
@@ -88,10 +89,10 @@ enum class AudioSource {
 /** Picture orientation of the recording and the stream. */
 @Serializable
 enum class Orientation {
-    /** Vertical video (9:16). */
+    /** Vertical video. The frame takes the phone screen ratio. */
     PORTRAIT,
 
-    /** Horizontal video (16:9). */
+    /** Horizontal video. The frame takes the phone screen ratio. */
     LANDSCAPE
 }
 
@@ -184,4 +185,23 @@ data class Settings(
 
     val activeQuality: QualitySettings
         get() = if (streamMode == StreamMode.SCREEN_RECORD) recordQuality else streamQuality
+}
+
+/**
+ * Keep the quality level (the short side) from the phone screen ratio.
+ *
+ * [aspectRatio] is the long side divided by the short side, always >= 1. The
+ * long side is rounded up to an even number and stays between 160 and 4096 px.
+ */
+fun QualitySettings.fittedTo(aspectRatio: Float): QualitySettings {
+    if (!aspectRatio.isFinite() || aspectRatio < 1f) return this
+    val shortSide = minOf(videoWidth, videoHeight).coerceIn(160, 2160)
+    val longSide = (shortSide * aspectRatio).roundToInt()
+        .let { if (it % 2 == 0) it else it + 1 }
+        .coerceIn(160, 4096)
+    val portrait = orientation == Orientation.PORTRAIT
+    return copy(
+        videoWidth = if (portrait) shortSide else longSide,
+        videoHeight = if (portrait) longSide else shortSide
+    )
 }
