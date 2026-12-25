@@ -14,8 +14,7 @@ import android.widget.FrameLayout
  *
  * Two layers are used:
  *  1. System brightness is set to 0 (the hardware minimum).
- *  2. A black overlay window is added on top with a high alpha, which darkens
- *     the screen below the hardware minimum.
+ *  2. A colored overlay window is added on top with a high alpha.
  *
  * The previous brightness is saved and restored by [restore].
  */
@@ -23,21 +22,39 @@ object ScreenDimmer {
 
     private var overlayView: View? = null
     private var dimmed: Boolean = false
+    private var targetAlpha: Float = 0.92f
+    private var targetColor: Int = Color.BLACK
 
     val isDimmed: Boolean get() = dimmed
 
-    /** Dim the screen as deeply as possible. Safe to call repeatedly. */
-    fun dim(context: Context, alpha: Float = 0.92f) {
-        if (dimmed) return
+    /** Change the dim level (0.5..0.98). Applies immediately if already dimmed. */
+    fun setLevel(alpha: Float) {
+        targetAlpha = alpha.coerceIn(0.5f, 0.98f)
+        overlayView?.alpha = targetAlpha
+    }
+
+    /** Change the dim color. Applies immediately if already dimmed. */
+    fun setColor(color: Int) {
+        targetColor = color
+        (overlayView as? FrameLayout)?.setBackgroundColor(targetColor)
+    }
+
+    /** Dim the screen. Safe to call repeatedly. */
+    fun dim(context: Context, alpha: Float = targetAlpha, color: Int = targetColor) {
+        if (dimmed) {
+            setLevel(alpha)
+            setColor(color)
+            return
+        }
+        targetAlpha = alpha.coerceIn(0.5f, 0.98f)
+        targetColor = color
         val appContext = context.applicationContext
         val wm = appContext.getSystemService(Context.WINDOW_SERVICE) as? WindowManager ?: return
 
-        // Add a black overlay on top of everything. The overlay also asks the
-        // system for the lowest hardware brightness while it is visible.
         runCatching {
             val overlay = FrameLayout(appContext).apply {
-                setBackgroundColor(Color.BLACK)
-                this.alpha = alpha.coerceIn(0.5f, 0.98f)
+                setBackgroundColor(targetColor)
+                this.alpha = targetAlpha
             }
             val type = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY

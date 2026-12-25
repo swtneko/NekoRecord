@@ -84,12 +84,14 @@ enum class RebootMethod {
     NONE
 }
 
-/** How the app accesses shell-level screen power commands. */
+/** Color used by the dim overlay. */
 @Serializable
-enum class ScreenOffMethod {
-    NONE,
-    /** Direct ADB connection: Wireless debugging pairing, or classic `adb tcpip`. */
-    ADB
+enum class DimColor(val label: String, val color: Long) {
+    BLACK("Đen", 0xFF000000),
+    DARK_BLUE("Xanh đậm", 0xFF0A1020),
+    DARK_GRAY("Xám đậm", 0xFF121212),
+    DARK_GREEN("Xanh lá đậm", 0xFF0B1A0F),
+    DARK_PURPLE("Tím đậm", 0xFF120A1A)
 }
 
 @Serializable
@@ -169,11 +171,11 @@ data class Settings(
     // ---- floating ball ----
     val floatingBallEnabled: Boolean = false,
 
-    // ---- screen off before recording ----
-    val screenOffMethod: ScreenOffMethod = ScreenOffMethod.NONE,
-    val turnScreenOffBeforeCapture: Boolean = false,
-    val dimScreenBeforeCapture: Boolean = true,
-    val autoReopenTikTok: Boolean = true,
+    // ---- screen dim ----
+    val dimWhenPreparingLive: Boolean = true,
+    val dimWhileLive: Boolean = true,
+    val dimLevelPercent: Int = 92,
+    val dimColor: DimColor = DimColor.BLACK,
 
     // ---- classic ADB connect (after `adb tcpip` from a computer) ----
     val adbHost: String = "127.0.0.1",

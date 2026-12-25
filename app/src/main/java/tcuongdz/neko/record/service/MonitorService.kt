@@ -1,6 +1,5 @@
 package tcuongdz.neko.record.service
 
-import android.app.ActivityManager
 import android.app.Notification
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -42,7 +41,6 @@ import tcuongdz.neko.record.data.SettingsRepository
 import tcuongdz.neko.record.data.StreamMode
 import tcuongdz.neko.record.power.RebootController
 import tcuongdz.neko.record.power.ScreenDimmer
-import tcuongdz.neko.record.power.ScreenOffController
 import tcuongdz.neko.record.tiktok.LiveStatus
 import tcuongdz.neko.record.tiktok.TikTokLiveChecker
 import tcuongdz.neko.record.ui.MainActivity
@@ -87,7 +85,6 @@ class MonitorService : Service() {
     @Volatile private var projectionAlive = false
     private var recordedFile: File? = null
     private var liveRoomId: String? = null
-    private var lastReopenMillis: Long = 0L
 
     private var wakeLock: PowerManager.WakeLock? = null
 
@@ -244,18 +241,6 @@ class MonitorService : Service() {
                 continue
             }
 
-            // Tự mở lại TikTok nếu nó không còn ở foreground (crash / bị thoát ra ngoài)
-            if (s.autoReopenTikTok) {
-                val now = System.currentTimeMillis()
-                if (now - lastReopenMillis >= 30_000L && !isTikTokForeground()) {
-                    lastReopenMillis = now
-                    log("TikTok không ở foreground, đang mở lại...")
-                    runCatching {
-                        startActivity(WakeActivity.intent(this@MonitorService, s.tiktokUser, liveRoomId, s.openInTikTokApp))
-                    }.onFailure { log("Không mở lại được TikTok: ${it.message}") }
-                }
-            }
-
             if (s.endMode == EndDetectMode.SCREEN_TEXT && textDetectionOn) {
                 val hits = markerHits.getAndSet(0)
                 if (hits > 0) {
@@ -370,15 +355,13 @@ class MonitorService : Service() {
 
         if (recordPath != null) log("Đang quay video: ${File(recordPath).name} (sẽ lưu vào Movies/NekoRecord khi kết thúc)")
 
-        val screenMethod = s.screenOffMethod
-        if (s.turnScreenOffBeforeCapture && screenMethod == tcuongdz.neko.record.data.ScreenOffMethod.ADB) {
-            ScreenOffController.turnOff(applicationContext, screenMethod, ::log)
-        } else if (s.turnScreenOffBeforeCapture) {
-            log("Chưa tắt màn hình: chưa chọn ADB trong Cài đặt > Nâng cao")
+        if (s.dimWhenPreparingLive) {
+            runCatching { ScreenDimmer.dim(applicationContext, s.dimLevelPercent / 100f, s.dimColor.color.toInt()) }
+                .onFailure { log("Giảm sáng thất bại: ${it.message}") }
         }
 
-        if (s.dimScreenBeforeCapture) {
-            runCatching { ScreenDimmer.dim(applicationContext) }
+        if (s.dimWhileLive && !ScreenDimmer.isDimmed) {
+            runCatching { ScreenDimmer.dim(applicationContext, s.dimLevelPercent / 100f, s.dimColor.color.toInt()) }
                 .onFailure { log("Giảm sáng thất bại: ${it.message}") }
         }
 
@@ -429,22 +412,6 @@ class MonitorService : Service() {
 
     // -------------------------------------------------------------- live off
 
-    private fun isTikTokForeground(): Boolean {
-        val am = getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager ?: return false
-        val processes = runCatching { am.runningAppProcesses }.getOrNull() ?: return false
-        val packages = listOf(
-            "com.zhiliaoapp.musically",
-            "com.ss.android.ugc.trill",
-            "com.zhiliaoapp.musically.go"
-        )
-        for (p in processes) {
-            if (p.importance == ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND) {
-                if (packages.any { p.processName.startsWith(it) }) return true
-            }
-        }
-        return false
-    }
-
     private suspend fun endLive(s: Settings) {
         MonitorBus.setPhase(Phase.ENDING, "Đang dừng")
         sampleJob?.cancel()
@@ -459,9 +426,6 @@ class MonitorService : Service() {
         engine?.stopCapture()
         streaming = false
 
-        if (s.turnScreenOffBeforeCapture) {
-            ScreenOffController.turnOn(applicationContext, s.screenOffMethod, ::log)
-        }
         runCatching { ScreenDimmer.restore(applicationContext) }
 
         val recorded = recordedFile
@@ -673,12 +637,7 @@ class MonitorService : Service() {
     // Manual process-stop cleanup may run without endLive(). Restore screen power
     // first so a previously powered-off display is not left off.
     private fun stopEverything() {
-        run {
-            val s = repo.current
-            if (s.turnScreenOffBeforeCapture) {
-                scope.launch { ScreenOffController.turnOn(applicationContext, s.screenOffMethod, ::log) }
-            }
-        }
+        runCatching { ScreenDimmer.restore(applicationContext) }
         loopJob?.cancel()
         loopJob = null
         sampleJob?.cancel()
@@ -711,13 +670,8 @@ class MonitorService : Service() {
                 }.onFailure { log("Không lưu được video: ${it.message}") }
             }
         }
-        // If a manual stop or process cleanup bypassed endLive(), restore the screen here.
-        run {
-            val s = repo.current
-            if (s.turnScreenOffBeforeCapture) {
-                scope.launch { ScreenOffController.turnOn(applicationContext, s.screenOffMethod, ::log) }
-            }
-        }
+        // Restore dim if needed.
+        runCatching { ScreenDimmer.restore(applicationContext) }
         MonitorBus.setProjection(false)
         runCatching { if (wakeLock?.isHeld == true) wakeLock?.release() }
         wakeLock = null

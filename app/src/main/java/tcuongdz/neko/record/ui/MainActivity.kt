@@ -36,6 +36,7 @@ import tcuongdz.neko.record.oauth.GoogleOAuth
 import tcuongdz.neko.record.oauth.GoogleTokenFile
 import tcuongdz.neko.record.oauth.LoopbackServer
 import tcuongdz.neko.record.service.FloatingBallService
+import tcuongdz.neko.record.power.ScreenDimmer
 import tcuongdz.neko.record.service.MonitorBus
 import tcuongdz.neko.record.service.MonitorService
 import tcuongdz.neko.record.update.AppUpdater
@@ -164,6 +165,8 @@ class MainActivity : ComponentActivity() {
             repo.state.collect { s ->
                 if (s.floatingBallEnabled) FloatingBallService.start(this@MainActivity)
                 else FloatingBallService.stop(this@MainActivity)
+                ScreenDimmer.setLevel(s.dimLevelPercent / 100f)
+                ScreenDimmer.setColor(s.dimColor.color.toInt())
             }
         }
 

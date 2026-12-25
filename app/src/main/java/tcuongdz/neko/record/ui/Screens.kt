@@ -179,9 +179,8 @@ import tcuongdz.neko.record.data.EndDetectMode
 import tcuongdz.neko.record.data.Orientation
 import tcuongdz.neko.record.data.QualitySettings
 import tcuongdz.neko.record.data.RebootMethod
-import tcuongdz.neko.record.data.ScreenOffMethod
 import tcuongdz.neko.record.data.Settings
-import tcuongdz.neko.record.power.ScreenOffController
+import tcuongdz.neko.record.power.NekoAdb
 import tcuongdz.neko.record.data.StreamMode
 import tcuongdz.neko.record.data.fittedTo
 import tcuongdz.neko.record.service.MonitorBus
@@ -953,7 +952,8 @@ private data class Permissions(
     val notifications: Boolean,
     val adb: Boolean,
     val captureReady: Boolean,
-    val allFilesAccess: Boolean
+    val allFilesAccess: Boolean,
+    val accessibility: Boolean
 )
 
 private fun readPermissions(context: Context): Permissions {
@@ -968,13 +968,18 @@ private fun readPermissions(context: Context): Permissions {
     val allFilesAccess = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
         Environment.isExternalStorageManager()
     } else true
+    val accessibilityEnabled = runCatching {
+        val enabled = SystemSettings.Secure.getString(context.contentResolver, SystemSettings.Secure.ENABLED_ACCESSIBILITY_SERVICES).orEmpty()
+        enabled.contains(context.packageName, ignoreCase = true) && enabled.contains("DimToggleAccessibilityService", ignoreCase = true)
+    }.getOrDefault(false)
     return Permissions(
         overlay = overlay,
         battery = battery,
         notifications = notifications,
         adb = adbConnected,
         captureReady = MonitorBus.state.value.hasProjection,
-        allFilesAccess = allFilesAccess
+        allFilesAccess = allFilesAccess,
+        accessibility = accessibilityEnabled
     )
 }
 
@@ -1143,13 +1148,6 @@ private fun MonitorTab(
                 permissions.notifications,
                 "Bật",
                 onNotificationSettings
-            )
-            RowDivider()
-            PermissionRow(
-                "ADB (tắt màn hình/restart máy)",
-                permissions.adb,
-                "Kiểm tra",
-                onAdbTest
             )
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                 RowDivider()
@@ -1991,8 +1989,16 @@ private fun SettingsTab(
                 )
                 RowDivider()
                 ListRow(
+                    "Màn hình",
+                    "Giảm sáng, màu và mức dim",
+                    Icons.Rounded.Visibility,
+                    onClick = { onSectionChange("screen") },
+                    trailing = { Icon(Icons.Rounded.ChevronRight, contentDescription = null) }
+                )
+                RowDivider()
+                ListRow(
                     "Nâng cao",
-                    "Kết nối ADB, tắt màn hình trước khi quay",
+                    "Kết nối ADB để restart máy",
                     Icons.Rounded.Settings,
                     onClick = { onSectionChange("advanced") },
                     trailing = { Icon(Icons.Rounded.ChevronRight, contentDescription = null) }
@@ -2081,23 +2087,6 @@ private fun SettingsTab(
                             showAdaptive = false
                         )
                     }
-                    Section("Tắt màn hình trước khi quay") {
-                        SwitchRow(
-                            "Tắt màn hình trước khi quay",
-                            "Dùng phương thức trong Nâng cao.",
-                            settings.turnScreenOffBeforeCapture
-                        ) { v -> onUpdate { it.copy(turnScreenOffBeforeCapture = v) } }
-                        SwitchRow(
-                            "Tự mở lại TikTok nếu bị thoát",
-                            "Khi TikTok crash hoặc thoát giữa live, app tự mở lại TikTok.",
-                            settings.autoReopenTikTok
-                        ) { v -> onUpdate { it.copy(autoReopenTikTok = v) } }
-                        SwitchRow(
-                            "Giảm sáng màn hình khi live",
-                            "Tối màn hình sâu nhất (overlay đen) để tiết kiệm pin, không tắt hẳn. Bật/tắt qua thông báo hoặc bóng nổi.",
-                            settings.dimScreenBeforeCapture
-                        ) { v -> onUpdate { it.copy(dimScreenBeforeCapture = v) } }
-                    }
                     Section("Vị trí lưu video") {
                         Text(
                             if (settings.recordingLocationUri.isBlank())
@@ -2128,23 +2117,6 @@ private fun SettingsTab(
                             showKeyframe = true,
                             showAdaptive = true
                         )
-                    }
-                    Section("Tắt màn hình trước khi quay") {
-                        SwitchRow(
-                            "Tắt màn hình trước khi quay",
-                            "Dùng phương thức trong Nâng cao.",
-                            settings.turnScreenOffBeforeCapture
-                        ) { v -> onUpdate { it.copy(turnScreenOffBeforeCapture = v) } }
-                        SwitchRow(
-                            "Tự mở lại TikTok nếu bị thoát",
-                            "Khi TikTok crash hoặc thoát giữa live, app tự mở lại TikTok.",
-                            settings.autoReopenTikTok
-                        ) { v -> onUpdate { it.copy(autoReopenTikTok = v) } }
-                        SwitchRow(
-                            "Giảm sáng màn hình khi live",
-                            "Tối màn hình sâu nhất (overlay đen) để tiết kiệm pin, không tắt hẳn. Bật/tắt qua thông báo hoặc bóng nổi.",
-                            settings.dimScreenBeforeCapture
-                        ) { v -> onUpdate { it.copy(dimScreenBeforeCapture = v) } }
                     }
                 }
                 "youtube" -> {
@@ -2264,14 +2236,68 @@ private fun SettingsTab(
                         )
                     }
                 }
+                "screen" -> {
+                    val context = LocalContext.current
+                    var dimmed by remember { mutableStateOf(tcuongdz.neko.record.power.ScreenDimmer.isDimmed) }
+                    Section("Giảm sáng màn hình (dim)", "Bật/tắt và chỉnh mức giảm sáng. Hoạt động cả khi chưa live và đang live.") {
+                        LaunchedEffect(settings.dimLevelPercent, settings.dimColor) {
+                            tcuongdz.neko.record.power.ScreenDimmer.setLevel(settings.dimLevelPercent / 100f)
+                            tcuongdz.neko.record.power.ScreenDimmer.setColor(settings.dimColor.color.toInt())
+                        }
+                        SwitchRow(
+                            "Giảm sáng khi chuẩn bị live",
+                            "Bật dim trong quá trình mở TikTok và chuẩn bị stream.",
+                            settings.dimWhenPreparingLive
+                        ) { v -> onUpdate { it.copy(dimWhenPreparingLive = v) } }
+                        Spacer(Modifier.height(8.dp))
+                        SwitchRow(
+                            "Giảm sáng khi đang live",
+                            "Giữ dim trong suốt thời gian live để tiết kiệm pin.",
+                            settings.dimWhileLive
+                        ) { v -> onUpdate { it.copy(dimWhileLive = v) } }
+                        Spacer(Modifier.height(8.dp))
+                        FieldLabel("Màu dim")
+                        ChipRow(
+                            options = tcuongdz.neko.record.data.DimColor.values().map { it to it.label },
+                            selected = settings.dimColor,
+                            onSelect = { c -> onUpdate { it.copy(dimColor = c) } }
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        NumberRow("Mức giảm sáng (%)", settings.dimLevelPercent) { v ->
+                            val p = v.coerceIn(50, 98)
+                            onUpdate { it.copy(dimLevelPercent = p) }
+                            tcuongdz.neko.record.power.ScreenDimmer.setLevel(p / 100f)
+                        }
+                        Spacer(Modifier.height(8.dp))
+                        Button(
+                            onClick = {
+                                dimmed = tcuongdz.neko.record.power.ScreenDimmer.toggle(context)
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text(if (dimmed) "Tắt giảm sáng" else "Bật giảm sáng ngay") }
+                        Spacer(Modifier.height(8.dp))
+                        OutlinedButton(
+                            onClick = {
+                                val i = Intent(SystemSettings.ACTION_ACCESSIBILITY_SETTINGS)
+                                i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                context.startActivity(i)
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text("Mở cài đặt Trợ năng (phím tắt giảm sáng)") }
+                        Spacer(Modifier.height(8.dp))
+                        InfoText(
+                            "Giảm sáng giúp tiết kiệm pin và hạn chế ánh sáng màn hình. Khi đã giảm sáng, chỉnh mức/màu ở trên áp dụng ngay. Dùng phím Giảm âm lượng 3 lần nhanh để bật/tắt (cần bật NekoRecord trong Trợ năng)."
+                        )
+                    }
+                }
                 "advanced" -> {
                     val context = LocalContext.current
                     val coroutineScope = rememberCoroutineScope()
                     Section(
-                        "ADB",
-                        "NekoRecord tự kết nối tới adb của chính máy này, không cần cài Shizuku."
+                        "ADB (dùng để restart máy)",
+                        "NekoRecord kết nối tới adb của chính máy này. Sau khi ghép đôi, chỉ cần bấm Bắt đầu. ADB dùng cho restart máy sau live."
                     ) {
-                        val connected = ScreenOffController.isReady()
+                        val connected = NekoAdb.isConnected()
                         InfoText(
                             if (connected) "Đã kết nối ADB."
                             else "Chưa kết nối ADB. Dùng một trong hai cách bên dưới."
@@ -2369,70 +2395,6 @@ private fun SettingsTab(
                             onClick = onAdbTest,
                             modifier = Modifier.fillMaxWidth()
                         ) { Text("Thử lệnh ADB") }
-                    }
-                    Section("Phương thức kết nối", "Chọn cách app tắt màn hình trước khi quay.") {
-                        ChipRow(
-                            options = listOf(
-                                ScreenOffMethod.NONE to "Không",
-                                ScreenOffMethod.ADB to "ADB"
-                            ),
-                            selected = settings.screenOffMethod,
-                            onSelect = { m -> onUpdate { it.copy(screenOffMethod = m) } }
-                        )
-                        Spacer(Modifier.height(8.dp))
-                        InfoText(
-                            when (settings.screenOffMethod) {
-                                ScreenOffMethod.NONE -> "Không tắt màn hình."
-                                ScreenOffMethod.ADB -> "Ghép đôi hoặc kết nối ADB ở trên. NekoRecord dùng phím nguồn như scrcpy để tắt/bật màn hình."
-                            }
-                        )
-                        if (settings.screenOffMethod == ScreenOffMethod.ADB) {
-                            Spacer(Modifier.height(8.dp))
-                            OutlinedButton(
-                                onClick = {
-                                    coroutineScope.launch {
-                                        ScreenOffController.turnOff(context, ScreenOffMethod.ADB) { msg ->
-                                            android.widget.Toast.makeText(context, msg, android.widget.Toast.LENGTH_SHORT).show()
-                                        }
-                                    }
-                                },
-                                modifier = Modifier.fillMaxWidth()
-                            ) { Text("Thử tắt màn hình ngay") }
-                            Spacer(Modifier.height(8.dp))
-                            OutlinedButton(
-                                onClick = {
-                                    coroutineScope.launch {
-                                        ScreenOffController.turnOn(context, ScreenOffMethod.ADB) { msg ->
-                                            android.widget.Toast.makeText(context, msg, android.widget.Toast.LENGTH_SHORT).show()
-                                        }
-                                    }
-                                },
-                                modifier = Modifier.fillMaxWidth()
-                            ) { Text("Bật lại màn hình") }
-                            Spacer(Modifier.height(8.dp))
-                            OutlinedButton(
-                                onClick = {
-                                    val i = Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS)
-                                    i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                                    context.startActivity(i)
-                                },
-                                modifier = Modifier.fillMaxWidth()
-                            ) { Text("Mở cài đặt Trợ năng (phím tắt giảm sáng)") }
-                            InfoText(
-                                "Bật 'NekoRecord' trong Tro nang de dung 3 lan bam Giam am luong de bat/tat giam sang."
-                            )
-                        }
-                    }
-                    Section("Tắt màn hình trước khi quay") {
-                        SwitchRow(
-                            "Tắt màn hình trước khi quay",
-                            "Gửi thao tác tắt màn hình giống scrcpy. Cách này không khóa máy. Nếu MediaProjection ngừng trên thiết bị của bạn, hãy tắt tuỳ chọn này.",
-                            settings.turnScreenOffBeforeCapture
-                        ) { v -> onUpdate { it.copy(turnScreenOffBeforeCapture = v) } }
-                        Spacer(Modifier.height(8.dp))
-                        InfoText(
-                            "Màn hình có thể tự sáng lại khi app cần mở TikTok. Tắt màn hình không đảm bảo MediaProjection chạy trên mọi máy; thử trước trên thiết bị của bạn."
-                        )
                     }
                 }
             }
@@ -2562,6 +2524,7 @@ private fun settingsSectionTitle(section: String?): String = when (section) {
     "youtube" -> "YouTube"
     "update" -> "Cập nhật ứng dụng"
     "floating" -> "Bóng nổi"
+    "screen" -> "Màn hình"
     "advanced" -> "Nâng cao"
     else -> "Cài đặt"
 }
