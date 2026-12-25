@@ -2092,6 +2092,11 @@ private fun SettingsTab(
                             "Khi TikTok crash hoặc thoát giữa live, app tự mở lại TikTok.",
                             settings.autoReopenTikTok
                         ) { v -> onUpdate { it.copy(autoReopenTikTok = v) } }
+                        SwitchRow(
+                            "Giảm sáng màn hình khi live",
+                            "Tối màn hình sâu nhất (overlay đen) để tiết kiệm pin, không tắt hẳn. Bật/tắt qua thông báo hoặc bóng nổi.",
+                            settings.dimScreenBeforeCapture
+                        ) { v -> onUpdate { it.copy(dimScreenBeforeCapture = v) } }
                     }
                     Section("Vị trí lưu video") {
                         Text(
@@ -2135,6 +2140,11 @@ private fun SettingsTab(
                             "Khi TikTok crash hoặc thoát giữa live, app tự mở lại TikTok.",
                             settings.autoReopenTikTok
                         ) { v -> onUpdate { it.copy(autoReopenTikTok = v) } }
+                        SwitchRow(
+                            "Giảm sáng màn hình khi live",
+                            "Tối màn hình sâu nhất (overlay đen) để tiết kiệm pin, không tắt hẳn. Bật/tắt qua thông báo hoặc bóng nổi.",
+                            settings.dimScreenBeforeCapture
+                        ) { v -> onUpdate { it.copy(dimScreenBeforeCapture = v) } }
                     }
                 }
                 "youtube" -> {
@@ -2399,6 +2409,18 @@ private fun SettingsTab(
                                 },
                                 modifier = Modifier.fillMaxWidth()
                             ) { Text("Bật lại màn hình") }
+                            Spacer(Modifier.height(8.dp))
+                            OutlinedButton(
+                                onClick = {
+                                    val i = Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS)
+                                    i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                    context.startActivity(i)
+                                },
+                                modifier = Modifier.fillMaxWidth()
+                            ) { Text("Mở cài đặt Trợ năng (phím tắt giảm sáng)") }
+                            InfoText(
+                                "Bật 'NekoRecord' trong Tro nang de dung 3 lan bam Giam am luong de bat/tat giam sang."
+                            )
                         }
                     }
                     Section("Tắt màn hình trước khi quay") {

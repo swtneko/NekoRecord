@@ -26,6 +26,7 @@ import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import tcuongdz.neko.record.App
 import tcuongdz.neko.record.R
+import tcuongdz.neko.record.power.ScreenDimmer
 import tcuongdz.neko.record.ui.MainActivity
 
 /**
@@ -233,6 +234,15 @@ class FloatingBallService : Service() {
         })
         column.addView(menuItem(android.R.drawable.ic_menu_preferences, "Settings") {
             openApp(tab = 4)
+        })
+        column.addView(menuItem(android.R.drawable.ic_menu_view, "Giảm/Bật sáng") {
+            val now = ScreenDimmer.toggle(this@FloatingBallService)
+            android.widget.Toast.makeText(
+                this@FloatingBallService,
+                if (now) "Đã giảm sáng" else "Đã bật sáng",
+                android.widget.Toast.LENGTH_SHORT
+            ).show()
+            collapse()
         })
         column.addView(recordItem("Start") {
             openApp(tab = 0, autoStart = true)

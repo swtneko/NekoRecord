@@ -41,6 +41,7 @@ import tcuongdz.neko.record.data.Settings
 import tcuongdz.neko.record.data.SettingsRepository
 import tcuongdz.neko.record.data.StreamMode
 import tcuongdz.neko.record.power.RebootController
+import tcuongdz.neko.record.power.ScreenDimmer
 import tcuongdz.neko.record.power.ScreenOffController
 import tcuongdz.neko.record.tiktok.LiveStatus
 import tcuongdz.neko.record.tiktok.TikTokLiveChecker
@@ -148,6 +149,13 @@ class MonitorService : Service() {
                     runCaptureTest(resultCode, data)
                 }
                 return START_NOT_STICKY
+            }
+
+            ACTION_TOGGLE_DIM -> {
+                val nowDimmed = ScreenDimmer.toggle(applicationContext)
+                log(if (nowDimmed) "Đã giảm sáng màn hình" else "Đã bật sáng màn hình")
+                MonitorBus.log(if (nowDimmed) "Đã giảm sáng màn hình" else "Đã bật sáng màn hình")
+                return START_STICKY
             }
 
             ACTION_START -> {
@@ -369,6 +377,11 @@ class MonitorService : Service() {
             log("Chưa tắt màn hình: chưa chọn ADB trong Cài đặt > Nâng cao")
         }
 
+        if (s.dimScreenBeforeCapture) {
+            runCatching { ScreenDimmer.dim(applicationContext) }
+                .onFailure { log("Giảm sáng thất bại: ${it.message}") }
+        }
+
         if (sendEndpoint != null) {
             adaptive = AdaptiveBitrate(
                 minKbps = s.activeQuality.minBitrateKbps.coerceAtLeast(200),
@@ -449,6 +462,7 @@ class MonitorService : Service() {
         if (s.turnScreenOffBeforeCapture) {
             ScreenOffController.turnOn(applicationContext, s.screenOffMethod, ::log)
         }
+        runCatching { ScreenDimmer.restore(applicationContext) }
 
         val recorded = recordedFile
         recordedFile = null
@@ -588,6 +602,12 @@ class MonitorService : Service() {
             Intent(this, MonitorService::class.java).setAction(ACTION_STOP),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )
+        val toggleDim = PendingIntent.getService(
+            this,
+            2,
+            Intent(this, MonitorService::class.java).setAction(ACTION_TOGGLE_DIM),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+        )
         val logo = runCatching { BitmapFactory.decodeResource(resources, R.drawable.ic_launcher_logo) }.getOrNull()
         return NotificationCompat.Builder(this, App.CHANNEL_MONITOR)
             .setSmallIcon(R.drawable.ic_stat_guard)
@@ -599,6 +619,7 @@ class MonitorService : Service() {
             .setSilent(true)
             .setContentIntent(open)
             .addAction(0, "Stop", stop)
+            .addAction(0, "Giảm/Bật sáng", toggleDim)
             .build()
     }
 
@@ -780,6 +801,7 @@ class MonitorService : Service() {
     companion object {
         const val ACTION_START = "tcuongdz.neko.record.action.START"
         const val ACTION_STOP = "tcuongdz.neko.record.action.STOP"
+        const val ACTION_TOGGLE_DIM = "tcuongdz.neko.record.action.TOGGLE_DIM"
         const val ACTION_TEST = "tcuongdz.neko.record.action.TEST"
         const val EXTRA_RESULT_CODE = "result_code"
         const val EXTRA_RESULT_DATA = "result_data"
@@ -793,6 +815,9 @@ class MonitorService : Service() {
 
         fun stopIntent(context: Context): Intent =
             Intent(context, MonitorService::class.java).setAction(ACTION_STOP)
+
+        fun toggleDimIntent(context: Context): Intent =
+            Intent(context, MonitorService::class.java).setAction(ACTION_TOGGLE_DIM)
 
         fun testIntent(context: Context, resultCode: Int, data: Intent?): Intent =
             Intent(context, MonitorService::class.java)
