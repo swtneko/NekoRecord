@@ -62,18 +62,18 @@ object NekoAdb {
      * One-time pairing for Wireless debugging. [port] is found over mDNS by
      * [tcuongdz.neko.record.service.AdbPairingService]; [code] is the 6-digit
      * code Android shows in the "Pair device with pairing code" dialog.
-     * [host] is the address mDNS reported, usually this phone itself.
+     *
+     * Always uses `127.0.0.1`, like Shizuku: the pairing server runs in this
+     * phone's own adbd, so the loopback address avoids the Wi-Fi interface.
      */
     suspend fun pairWireless(
         context: Context,
         port: Int,
-        code: String,
-        host: String = "127.0.0.1"
+        code: String
     ): Result<Unit> =
         withContext(Dispatchers.IO) {
             runCatching {
-                val cleanHost = host.ifBlank { "127.0.0.1" }
-                val ok = manager(context).pair(cleanHost, port, code.trim())
+                val ok = manager(context).pair("127.0.0.1", port, code.trim())
                 check(ok) { "Mã ghép đôi sai hoặc đã hết hạn, lấy mã mới rồi thử lại" }
             }.also { result ->
                 result.exceptionOrNull()?.let { error ->

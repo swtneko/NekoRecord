@@ -23,6 +23,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
+import java.net.NetworkInterface
 import tcuongdz.neko.record.App
 import tcuongdz.neko.record.R
 import tcuongdz.neko.record.power.NekoAdb
@@ -46,9 +47,18 @@ class AdbPairingService : Service() {
     private var pairingStarted = false
     private var lastFailedPort = 0
     private var lastFailedAt = 0L
+    private var connectDiscovery: NsdManager.DiscoveryListener? = null
+    private var connectStarted = false
+    private var connectDone = false
 
     private val timeout = Runnable {
         finishWith("Hết thời gian chờ mã ghép đôi. Bấm Ghép đôi lại rồi mở mã mới.", success = false)
+    }
+
+    private val connectTimeout = Runnable {
+        stopConnectDiscovery()
+        releaseMulticastLock()
+        finishWith("Đã ghép đôi ADB. Bấm Kiểm tra ADB để kết nối lại.", success = true)
     }
 
     private val retry = object : Runnable {
@@ -70,18 +80,17 @@ class AdbPairingService : Service() {
             }
             ACTION_CODE -> {
                 val port = intent.getIntExtra(EXTRA_PORT, 0)
-                val host = intent.getStringExtra(EXTRA_HOST).orEmpty()
                 val code = RemoteInput.getResultsFromIntent(intent)
                     ?.getCharSequence(KEY_CODE)?.toString()?.trim().orEmpty()
                 if (port <= 0 || code.isEmpty()) {
-                    postReplyNotification(port, host)
+                    postReplyNotification(port)
                     return START_NOT_STICKY
                 }
                 pairingStarted = true
                 handler.removeCallbacks(retry)
                 stopDiscovery()
                 showForeground(searchingNotification("Đang ghép đôi bằng mã $code…"))
-                pair(host, port, code)
+                pair(port, code)
                 return START_NOT_STICKY
             }
         }
@@ -97,6 +106,7 @@ class AdbPairingService : Service() {
     override fun onDestroy() {
         handler.removeCallbacksAndMessages(null)
         stopDiscovery()
+        stopConnectDiscovery()
         releaseMulticastLock()
         scope.cancel()
         super.onDestroy()
@@ -151,25 +161,114 @@ class AdbPairingService : Service() {
             // new port each time the pairing dialog opens, and a stale one
             // only wastes the code the user types.
             if (port == lastFailedPort && System.currentTimeMillis() - lastFailedAt < RETRY_SAME_PORT_MS) return
-            val address = info.host?.hostAddress
-                ?.takeIf { it.isNotBlank() && it != "0.0.0.0" }
-                ?: LOOPBACK
-            handler.post { onPortFound(address, port) }
+            // Like Shizuku: only accept a service that points at this phone.
+            if (!isLocalHost(info.host?.hostAddress)) return
+            handler.post { onPortFound(port) }
         }
     }
 
-    private fun onPortFound(host: String, port: Int) {
+    /** True when [address] is one of this phone's own addresses. */
+    private fun isLocalHost(address: String?): Boolean {
+        if (address.isNullOrBlank() || address == "0.0.0.0") return false
+        if (address == LOOPBACK || address == "::1") return true
+        return runCatching {
+            NetworkInterface.getNetworkInterfaces().toList().any { network ->
+                network.inetAddresses.toList().any { it.hostAddress == address }
+            }
+        }.getOrDefault(true)
+    }
+
+    private fun onPortFound(port: Int) {
         if (pairingStarted) return
         pairingStarted = true
         handler.removeCallbacks(retry)
         handler.removeCallbacks(timeout)
         stopDiscovery()
-        postReplyNotification(port, host)
+        postReplyNotification(port)
     }
 
     private fun stopDiscovery() {
         val listener = discovery ?: return
         discovery = null
+        runCatching { nsd?.stopServiceDiscovery(listener) }
+    }
+
+    // ------------------------------------------------------------- connect
+
+    /**
+     * After pairing, waits for `_adb-tls-connect._tcp` and connects on
+     * `127.0.0.1`, the same way Shizuku starts its ADB session.
+     */
+    private fun findConnectPort() {
+        if (connectStarted) return
+        connectStarted = true
+        showForeground(searchingNotification("Đã ghép đôi. Đang tìm cổng kết nối ADB…"))
+        val manager = nsd ?: (getSystemService(Context.NSD_SERVICE) as? NsdManager)?.also { nsd = it }
+        if (manager == null) {
+            finishWith("Đã ghép đôi ADB", success = true)
+            return
+        }
+        acquireMulticastLock()
+        handler.postDelayed(connectTimeout, CONNECT_TIMEOUT_MS)
+        val listener = object : NsdManager.DiscoveryListener {
+            override fun onDiscoveryStarted(serviceType: String?) = Unit
+            override fun onDiscoveryStopped(serviceType: String?) = Unit
+            override fun onStopDiscoveryFailed(serviceType: String?, errorCode: Int) = Unit
+            override fun onStartDiscoveryFailed(serviceType: String?, errorCode: Int) = Unit
+            override fun onServiceLost(info: NsdServiceInfo) = Unit
+
+            override fun onServiceFound(info: NsdServiceInfo) {
+                if (!info.serviceType.orEmpty().contains(CONNECT_SERVICE)) return
+                runCatching {
+                    @Suppress("DEPRECATION")
+                    manager.resolveService(info, connectResolveListener)
+                }
+            }
+        }
+        connectDiscovery = listener
+        runCatching { manager.discoverServices(CONNECT_TYPE, NsdManager.PROTOCOL_DNS_SD, listener) }
+    }
+
+    private val connectResolveListener = object : NsdManager.ResolveListener {
+        override fun onResolveFailed(info: NsdServiceInfo, errorCode: Int) = Unit
+
+        override fun onServiceResolved(info: NsdServiceInfo) {
+            val port = info.port
+            if (port <= 0 || !isLocalHost(info.host?.hostAddress) || connectDone) return
+            connectDone = true
+            handler.post {
+                handler.removeCallbacks(connectTimeout)
+                stopConnectDiscovery()
+                connectLoopback(port)
+            }
+        }
+    }
+
+    private fun connectLoopback(port: Int) {
+        scope.launch {
+            val result = NekoAdb.connect(applicationContext, LOOPBACK, port)
+            releaseMulticastLock()
+            if (result.isSuccess) {
+                MonitorBus.log("Đã kết nối ADB qua Wireless debugging (cổng $port)")
+                handler.post { finishWith("Đã ghép đôi và kết nối ADB", success = true) }
+                return@launch
+            }
+            val error = result.exceptionOrNull()?.message ?: "không rõ lỗi"
+            MonitorBus.log("Kết nối ADB tại $LOOPBACK:$port thất bại: $error")
+            val fallback = NekoAdb.autoConnect(applicationContext, 5_000)
+            handler.post {
+                finishWith(
+                    if (fallback) "Đã ghép đôi và kết nối ADB"
+                    else "Đã ghép đôi ADB. Chưa kết nối được: $error. Bấm Kiểm tra ADB để thử lại.",
+                    success = true
+                )
+            }
+        }
+    }
+
+    private fun stopConnectDiscovery() {
+        val listener = connectDiscovery ?: return
+        connectDiscovery = null
         runCatching { nsd?.stopServiceDiscovery(listener) }
     }
 
@@ -192,16 +291,12 @@ class AdbPairingService : Service() {
 
     // --------------------------------------------------------------- pairing
 
-    private fun pair(host: String, port: Int, code: String) {
+    private fun pair(port: Int, code: String) {
         scope.launch {
-            val result = NekoAdb.pairWireless(applicationContext, port, code, host)
+            val result = NekoAdb.pairWireless(applicationContext, port, code)
             if (result.isSuccess) {
-                val connected = NekoAdb.autoConnect(applicationContext, 8_000)
-                MonitorBus.log("Đã ghép đôi Wireless debugging (cổng $port, kết nối=$connected)")
-                finishWith(
-                    if (connected) "Đã ghép đôi và kết nối ADB" else "Đã ghép đôi ADB",
-                    success = true
-                )
+                MonitorBus.log("Đã ghép đôi Wireless debugging (cổng $port), chờ cổng kết nối")
+                handler.post { findConnectPort() }
             } else {
                 val message = result.exceptionOrNull()?.message ?: "Ghép đôi thất bại"
                 MonitorBus.log("Ghép đôi ADB thất bại (cổng $port): $message")
@@ -277,11 +372,10 @@ class AdbPairingService : Service() {
     }
 
     /** The notice the user replies to with the 6-digit code. */
-    private fun postReplyNotification(port: Int, host: String) {
+    private fun postReplyNotification(port: Int) {
         val replyIntent = Intent(this, AdbPairingService::class.java).apply {
             action = ACTION_CODE
             putExtra(EXTRA_PORT, port)
-            putExtra(EXTRA_HOST, host)
         }
         val replyPending = PendingIntent.getService(
             this,
@@ -341,16 +435,18 @@ class AdbPairingService : Service() {
         const val ACTION_CODE = "tcuongdz.neko.record.action.ADB_PAIR_CODE"
         const val ACTION_CANCEL = "tcuongdz.neko.record.action.ADB_PAIR_CANCEL"
         const val EXTRA_PORT = "extra_pair_port"
-        const val EXTRA_HOST = "extra_pair_host"
         const val KEY_CODE = "extra_pair_code"
 
         private const val PAIRING_SERVICE = "_adb-tls-pairing"
         private const val PAIRING_TYPE = "_adb-tls-pairing._tcp"
+        private const val CONNECT_SERVICE = "_adb-tls-connect"
+        private const val CONNECT_TYPE = "_adb-tls-connect._tcp"
         private const val LOOPBACK = "127.0.0.1"
         private const val NOTIF_ID = 4021
         private const val TIMEOUT_MS = 180_000L
         private const val RETRY_MS = 12_000L
         private const val RETRY_SAME_PORT_MS = 30_000L
+        private const val CONNECT_TIMEOUT_MS = 20_000L
 
         /** Starts the notice and the mDNS search for the pairing port. */
         fun start(context: Context) {
