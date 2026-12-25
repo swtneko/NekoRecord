@@ -30,7 +30,6 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
@@ -55,7 +54,6 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlin.math.sin
@@ -73,7 +71,6 @@ object AnimeTokens {
     val cardRadius = 18.dp
     val dockHeight = 72.dp
 
-    // Gacha accent ladder (not Material roles)
     val neonPink = Color(0xFFFF6EC7)
     val neonViolet = Color(0xFFB388FF)
     val neonGold = Color(0xFFFFD54F)
@@ -103,39 +100,46 @@ fun AnimeBackdrop(modifier: Modifier = Modifier) {
         modifier
             .fillMaxSize()
             .background(AnimeTokens.deepVoid)
-            .background(
-                Brush.radialGradient(
-                    colors = listOf(
-                        AnimeTokens.neonPink.copy(alpha = 0.18f),
-                        Color.Transparent
+            .drawBehind {
+                val w = size.width
+                val h = size.height
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        colors = listOf(
+                            AnimeTokens.neonPink.copy(alpha = 0.22f),
+                            Color.Transparent
+                        ),
+                        center = Offset(w * 0.12f, h * 0.08f),
+                        radius = w * 0.7f
                     ),
-                    center = Offset(0.15f, 0.1f),
-                    radius = 900f
+                    radius = w * 0.7f,
+                    center = Offset(w * 0.12f, h * 0.08f)
                 )
-            )
-            .background(
-                Brush.radialGradient(
-                    colors = listOf(
-                        AnimeTokens.neonViolet.copy(alpha = 0.16f),
-                        Color.Transparent
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        colors = listOf(
+                            AnimeTokens.neonViolet.copy(alpha = 0.2f),
+                            Color.Transparent
+                        ),
+                        center = Offset(w * 0.92f, h * 0.55f),
+                        radius = w * 0.65f
                     ),
-                    center = Offset(0.9f, 0.55f),
-                    radius = 800f
+                    radius = w * 0.65f,
+                    center = Offset(w * 0.92f, h * 0.55f)
                 )
-            )
-            .background(
-                Brush.verticalGradient(
-                    listOf(
-                        Color.Transparent,
-                        AnimeTokens.deepVoid.copy(alpha = 0.4f),
-                        AnimeTokens.deepVoid
+                drawRect(
+                    brush = Brush.verticalGradient(
+                        listOf(
+                            Color.Transparent,
+                            AnimeTokens.deepVoid.copy(alpha = 0.35f),
+                            AnimeTokens.deepVoid.copy(alpha = 0.85f)
+                        )
                     )
                 )
-            )
+            }
     )
 }
 
-/** Floating gacha card with glow border and optional rarity badge. */
 @Composable
 fun AnimeCard(
     modifier: Modifier = Modifier,
@@ -186,10 +190,7 @@ fun AnimeCard(
             .clip(RoundedCornerShape(AnimeTokens.cardRadius))
             .background(
                 Brush.verticalGradient(
-                    listOf(
-                        AnimeTokens.panelElevated,
-                        AnimeTokens.panel
-                    )
+                    listOf(AnimeTokens.panelElevated, AnimeTokens.panel)
                 )
             )
             .border(
@@ -262,7 +263,6 @@ fun AnimeBadge(
     }
 }
 
-/** Panel block without rarity — still elevated, angular-soft game UI. */
 @Composable
 fun AnimePanel(
     modifier: Modifier = Modifier,
@@ -323,10 +323,6 @@ data class AnimeNavItem(
     val label: String
 )
 
-/**
- * Gacha-style dock: elevated capsule, selected slot pops up with gold/pink glow.
- * Completely different from iOS pill tab bar.
- */
 @Composable
 fun AnimeDock(
     items: List<AnimeNavItem>,
@@ -413,7 +409,12 @@ fun AnimeDock(
                             }
                             .then(
                                 if (isSelected) Modifier
-                                    .shadow(8.dp, CircleShape, ambientColor = accent.copy(alpha = 0.4f), spotColor = accent.copy(alpha = 0.5f))
+                                    .shadow(
+                                        8.dp,
+                                        CircleShape,
+                                        ambientColor = accent.copy(alpha = 0.4f),
+                                        spotColor = accent.copy(alpha = 0.5f)
+                                    )
                                     .background(accent.copy(alpha = 0.22f), CircleShape)
                                     .border(1.5.dp, accent.copy(alpha = 0.8f), CircleShape)
                                 else Modifier
@@ -441,7 +442,6 @@ fun AnimeDock(
     }
 }
 
-/** Big action button — gacha pull style. */
 @Composable
 fun AnimePrimaryButton(
     text: String,
@@ -474,7 +474,12 @@ fun AnimePrimaryButton(
                 scaleY = scale
                 alpha = if (enabled) 1f else 0.4f
             }
-            .shadow(12.dp, RoundedCornerShape(16.dp), ambientColor = accent.copy(alpha = 0.35f), spotColor = accent.copy(alpha = 0.45f))
+            .shadow(
+                12.dp,
+                RoundedCornerShape(16.dp),
+                ambientColor = accent.copy(alpha = 0.35f),
+                spotColor = accent.copy(alpha = 0.45f)
+            )
             .clip(RoundedCornerShape(16.dp))
             .background(
                 Brush.horizontalGradient(
@@ -494,15 +499,20 @@ fun AnimePrimaryButton(
             .padding(horizontal = 22.dp, vertical = 14.dp),
         contentAlignment = Alignment.Center
     ) {
-        // subtle moving highlight
         if (enabled) {
             Box(
                 Modifier
                     .matchParentSize()
-                    .graphicsLayer { alpha = 0.15f + 0.1f * sin(shimmer * Math.PI * 2).toFloat() }
+                    .graphicsLayer {
+                        alpha = 0.15f + 0.1f * sin(shimmer * Math.PI * 2).toFloat()
+                    }
                     .background(
                         Brush.horizontalGradient(
-                            listOf(Color.Transparent, Color.White.copy(alpha = 0.35f), Color.Transparent)
+                            listOf(
+                                Color.Transparent,
+                                Color.White.copy(alpha = 0.35f),
+                                Color.Transparent
+                            )
                         )
                     )
             )
