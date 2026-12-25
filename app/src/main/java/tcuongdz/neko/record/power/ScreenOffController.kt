@@ -7,6 +7,10 @@ import tcuongdz.neko.record.data.ScreenOffMethod
 object ScreenOffController {
     @Volatile private var turnedOffByUs = false
 
+    /** KEYCODE_SLEEP and KEYCODE_WAKEUP always set the state; they never toggle. */
+    private const val KEYCODE_SLEEP = 223
+    private const val KEYCODE_WAKEUP = 224
+
     suspend fun turnOff(context: Context, method: ScreenOffMethod, log: (String) -> Unit): Boolean =
         setScreenPower(context, method, turnOn = false, log = log)
 
@@ -34,34 +38,62 @@ object ScreenOffController {
             return false
         }
 
+        // The state is only used to skip a needless command. Sleep and wake are
+        // absolute key codes, so a wrong guess cannot flip the screen the other
+        // way. Many ROMs hide the state from dumpsys, so a null here is fine.
         val state = readDisplayState(context)
-        if (state == null) {
-            log("Không đọc được trạng thái màn hình qua ADB. Không gửi phím nguồn để tránh bật/tắt nhầm.")
-            return false
-        }
         if (state == turnOn) {
             turnedOffByUs = !turnOn
             log(if (turnOn) "Màn hình đã bật" else "Màn hình đã tắt")
             return true
         }
 
-        // Same trick scrcpy uses: one power-key press flips an already-on display off.
-        val ok = runCommand(context, "input", "keyevent", "KEYCODE_POWER")
-        if (!ok) {
+        // Sleep and wake set the state instead of flipping it, so a wrong or
+        // missing state read cannot turn the screen the other way.
+        val keyCode = if (turnOn) KEYCODE_WAKEUP else KEYCODE_SLEEP
+        if (!sendKey(context, keyCode)) {
             log("ADB không gửi được thao tác phím nguồn")
             return false
         }
+
         turnedOffByUs = !turnOn
-        log(if (turnOn) "Đã gửi thao tác bật màn hình qua ADB" else "Đã gửi thao tác tắt màn hình qua ADB")
+        log(
+            if (turnOn) "Đã gửi thao tác bật màn hình qua ADB"
+            else "Đã gửi thao tác tắt màn hình qua ADB"
+        )
         return true
     }
 
+    /**
+     * Reads "is the screen on" from the first dump that answers. ROMs differ:
+     * AOSP prints `Display Power: state=ON`, some print `mWakefulness`, and
+     * vendor builds can hide one or both, so try several sources.
+     */
     private suspend fun readDisplayState(context: Context): Boolean? {
-        val output = NekoAdb.shell(context, "dumpsys power").getOrNull() ?: return null
-        return Regex("Display Power: state=(ON|OFF)", RegexOption.IGNORE_CASE)
-            .find(output)?.groupValues?.get(1)?.equals("ON", ignoreCase = true)
+        val power = NekoAdb.shell(context, "dumpsys power").getOrNull().orEmpty()
+        matchState(power, "Display Power: state=(ON|OFF)")?.let { return it }
+        matchWakefulness(power, "mWakefulness=(Awake|Asleep|Dozing)")?.let { return it }
+
+        val display = NekoAdb.shell(context, "dumpsys display").getOrNull().orEmpty()
+        matchState(display, "mScreenState=(ON|OFF)")?.let { return it }
+
+        val policy = NekoAdb.shell(context, "dumpsys window policy").getOrNull().orEmpty()
+        matchState(policy, "screenState=SCREEN_STATE_(ON|OFF)")?.let { return it }
+        return null
     }
 
-    private suspend fun runCommand(context: Context, vararg command: String): Boolean =
-        NekoAdb.shell(context, command.joinToString(" ")).isSuccess
+    private fun matchState(text: String, pattern: String): Boolean? =
+        Regex(pattern, RegexOption.IGNORE_CASE)
+            .find(text)?.groupValues?.get(1)?.equals("ON", ignoreCase = true)
+
+    private fun matchWakefulness(text: String, pattern: String): Boolean? =
+        Regex(pattern, RegexOption.IGNORE_CASE)
+            .find(text)?.groupValues?.get(1)
+            ?.let { it.equals("Awake", ignoreCase = true) }
+
+    private suspend fun sendKey(context: Context, keyCode: Int): Boolean {
+        val output = NekoAdb.shell(context, "input keyevent $keyCode").getOrNull() ?: return false
+        return !output.contains("Error", ignoreCase = true) &&
+            !output.contains("Exception", ignoreCase = true)
+    }
 }
