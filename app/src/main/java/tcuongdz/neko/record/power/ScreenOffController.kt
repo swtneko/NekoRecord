@@ -38,28 +38,25 @@ object ScreenOffController {
             return false
         }
 
-        // The state is only used to skip a needless command. Sleep and wake are
-        // absolute key codes, so a wrong guess cannot flip the screen the other
-        // way. Many ROMs hide the state from dumpsys, so a null here is fine.
-        val state = readDisplayState(context)
-        if (state == turnOn) {
+        // Prefer turning only the display off (no lock, system keeps running).
+        // `cmd display power-off/on 0` exists on Android 15+.
+        val displayCmd = if (turnOn) "cmd display power-on 0" else "cmd display power-off 0"
+        if (runShell(context, displayCmd)) {
             turnedOffByUs = !turnOn
-            log(if (turnOn) "Màn hình đã bật" else "Màn hình đã tắt")
+            log(if (turnOn) "Đã bật màn hình qua ADB" else "Đã tắt màn hình qua ADB")
             return true
         }
 
-        // Sleep and wake set the state instead of flipping it, so a wrong or
-        // missing state read cannot turn the screen the other way.
+        // Fallback for older Android: sleep/wake (may lock the screen).
         val keyCode = if (turnOn) KEYCODE_WAKEUP else KEYCODE_SLEEP
-        if (!sendKey(context, keyCode)) {
+        if (!runShell(context, "input keyevent $keyCode")) {
             log("ADB không gửi được thao tác phím nguồn")
             return false
         }
-
         turnedOffByUs = !turnOn
         log(
             if (turnOn) "Đã gửi thao tác bật màn hình qua ADB"
-            else "Đã gửi thao tác tắt màn hình qua ADB"
+            else "Đã gửi thao tác tắt màn hình qua ADB (có thể khoá màn hình trên Android < 15)"
         )
         return true
     }
@@ -91,9 +88,13 @@ object ScreenOffController {
             .find(text)?.groupValues?.get(1)
             ?.let { it.equals("Awake", ignoreCase = true) }
 
-    private suspend fun sendKey(context: Context, keyCode: Int): Boolean {
-        val output = NekoAdb.shell(context, "input keyevent $keyCode").getOrNull() ?: return false
-        return !output.contains("Error", ignoreCase = true) &&
-            !output.contains("Exception", ignoreCase = true)
+    private suspend fun runShell(context: Context, command: String): Boolean {
+        val output = NekoAdb.shell(context, command).getOrNull() ?: return false
+        val lower = output.lowercase()
+        return !lower.contains("error") &&
+            !lower.contains("exception") &&
+            !lower.contains("unknown command") &&
+            !lower.contains("not found") &&
+            !lower.contains("usage:")
     }
 }
