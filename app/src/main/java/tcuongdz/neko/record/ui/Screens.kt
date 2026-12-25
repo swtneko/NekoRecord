@@ -192,6 +192,7 @@ import tcuongdz.neko.record.util.ScreenOrientation
 
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
+// [wire-glass-anime-nav]
 fun NekoRecordApp(
     settings: Settings,
     onUpdate: ((Settings) -> Settings) -> Unit,
@@ -321,38 +322,10 @@ fun NekoRecordApp(
         LocalTutorialTargets provides targetRects,
         LocalCuteFx provides cuteFx
     ) {
-    Box(
-        Modifier
-            .fillMaxSize()
-            .then(
-                when {
-                    glassTheme -> Modifier.background(
-                        androidx.compose.ui.graphics.Brush.linearGradient(
-                            listOf(
-                                MaterialTheme.colorScheme.background,
-                                MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.34f),
-                                MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.24f),
-                                MaterialTheme.colorScheme.background
-                            )
-                        )
-                    )
-                    animeTheme -> Modifier.background(
-                        androidx.compose.ui.graphics.Brush.linearGradient(
-                            listOf(
-                                MaterialTheme.colorScheme.background,
-                                MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f),
-                                MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.20f),
-                                MaterialTheme.colorScheme.background
-                            )
-                        )
-                    )
-                    else -> Modifier
-                }
-            )
-    ) {
+    Box(Modifier.fillMaxSize()) {
     if (cute) CuteBackground()
-    else if (glassTheme) GlassBackground()
-    else if (animeTheme) AnimeBackground()
+    if (glassTheme) GlassBackdrop()
+    if (animeTheme) AnimeBackdrop()
     Scaffold(
         containerColor = if (cute || glassTheme || animeTheme) Color.Transparent else MaterialTheme.colorScheme.surface,
         // The Cute theme has a fixed header and no collapsing app bar. Keep the
@@ -381,26 +354,6 @@ fun NekoRecordApp(
                         }
                         cuteFx.toast("Màu chủ đề: ${next.label} 🎨", 1500L)
                     },
-                    modifier = Modifier.onGloballyPositioned { targetRects["appbar"] = it.boundsInRoot() }
-                )
-            } else if (glassTheme) {
-                GlassTopBar(
-                    title = if (tab == 4 && settingsSection != null) settingsSectionTitle(settingsSection) else cuteTopTitle,
-                    phase = state.phase,
-                    scrolled = cuteScrolled,
-                    showBack = tab == 4 && settingsSection != null,
-                    backLabel = "Cài đặt",
-                    onBack = { settingsSection = null },
-                    modifier = Modifier.onGloballyPositioned { targetRects["appbar"] = it.boundsInRoot() }
-                )
-            } else if (animeTheme) {
-                AnimeTopBar(
-                    title = if (tab == 4 && settingsSection != null) settingsSectionTitle(settingsSection) else cuteTopTitle,
-                    phase = state.phase,
-                    scrolled = cuteScrolled,
-                    showBack = tab == 4 && settingsSection != null,
-                    backLabel = "Cài đặt",
-                    onBack = { settingsSection = null },
                     modifier = Modifier.onGloballyPositioned { targetRects["appbar"] = it.boundsInRoot() }
                 )
             } else if (tab == 4 && settingsSection != null) {
@@ -475,19 +428,18 @@ fun NekoRecordApp(
                     onSelect = { tab = it },
                     modifier = Modifier.onGloballyPositioned { targetRects["nav"] = it.boundsInRoot() }
                 )
-            } else if (glassTheme) {
-                GlassBottomBar(
-                    items = navItems.map { it.first to it.third },
+            }
+            else if (glassTheme) {
+                GlassTabBar(
+                    items = GlassNavItems,
                     selected = tab,
-                    onSelect = { tab = it },
-                    modifier = Modifier.onGloballyPositioned { targetRects["nav"] = it.boundsInRoot() }
+                    onSelect = { tab = it }
                 )
             } else if (animeTheme) {
-                AnimeBottomBar(
-                    items = navItems.map { it.first to it.third },
+                AnimeDock(
+                    items = AnimeNavItems,
                     selected = tab,
-                    onSelect = { tab = it },
-                    modifier = Modifier.onGloballyPositioned { targetRects["nav"] = it.boundsInRoot() }
+                    onSelect = { tab = it }
                 )
             } else {
                 NavigationBar(
@@ -2079,8 +2031,8 @@ private fun SettingsTab(
                         InfoText(
                             when (settings.appTheme) {
                                 AppTheme.CUTE -> "Cute: nền kem chấm bi, thẻ pastel, chữ tròn, thanh tab nổi."
-                                AppTheme.LIQUID_GLASS -> "Liquid Glass: màu xanh kính dịu, bề mặt trong trẻo và góc bo lớn."
-                                AppTheme.ANIME -> "Anime Game: nền arcade tối với điểm nhấn hồng, tím và cam."
+                                AppTheme.LIQUID_GLASS -> "Liquid Glass: kiểu iOS Settings — group list, tab bar trong mờ, large title, spring."
+                                AppTheme.ANIME -> "Anime Gacha: card nổi, badge rarity, dock game, glow neon (không dùng Material nav)."
                                 AppTheme.MATERIAL -> "Material 3: kiểu Pixel, màu theo hệ thống."
                             }
                         )
