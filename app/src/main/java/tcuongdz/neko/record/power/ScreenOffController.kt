@@ -1,20 +1,32 @@
 package tcuongdz.neko.record.power
 
 import android.content.Context
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import tcuongdz.neko.record.data.ScreenOffMethod
 
 /** Screen power control through a direct ADB shell connection. */
 object ScreenOffController {
     @Volatile private var turnedOffByUs = false
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    @Volatile private var keepOffJob: Job? = null
 
     /** KEYCODE_SLEEP and KEYCODE_WAKEUP always set the state; they never toggle. */
     private const val KEYCODE_SLEEP = 223
     private const val KEYCODE_WAKEUP = 224
 
-    suspend fun turnOff(context: Context, method: ScreenOffMethod, log: (String) -> Unit): Boolean =
-        setScreenPower(context, method, turnOn = false, log = log)
+    suspend fun turnOff(context: Context, method: ScreenOffMethod, log: (String) -> Unit): Boolean {
+        val ok = setScreenPower(context, method, turnOn = false, log = log)
+        if (ok) startKeepOff(context, method)
+        return ok
+    }
 
     suspend fun turnOn(context: Context, method: ScreenOffMethod, log: (String) -> Unit): Boolean {
+        stopKeepOff()
         if (!turnedOffByUs) return false
         val result = setScreenPower(context, method, turnOn = true, log = log)
         if (result) turnedOffByUs = false
@@ -43,7 +55,7 @@ object ScreenOffController {
         val displayCmd = if (turnOn) "cmd display power-on 0" else "cmd display power-off 0"
         if (runShell(context, displayCmd)) {
             turnedOffByUs = !turnOn
-            log(if (turnOn) "Đã bật màn hình qua ADB" else "Đã tắt màn hình qua ADB")
+            if (turnOn) log("Đã bật màn hình qua ADB") else log("Đã tắt màn hình qua ADB")
             return true
         }
 
@@ -54,39 +66,28 @@ object ScreenOffController {
             return false
         }
         turnedOffByUs = !turnOn
-        log(
-            if (turnOn) "Đã gửi thao tác bật màn hình qua ADB"
-            else "Đã gửi thao tác tắt màn hình qua ADB (có thể khoá màn hình trên Android < 15)"
-        )
+        if (turnOn) log("Đã gửi thao tác bật màn hình qua ADB")
+        else log("Đã gửi thao tác tắt màn hình qua ADB (có thể khoá màn hình trên Android < 15)")
         return true
     }
 
-    /**
-     * Reads "is the screen on" from the first dump that answers. ROMs differ:
-     * AOSP prints `Display Power: state=ON`, some print `mWakefulness`, and
-     * vendor builds can hide one or both, so try several sources.
-     */
-    private suspend fun readDisplayState(context: Context): Boolean? {
-        val power = NekoAdb.shell(context, "dumpsys power").getOrNull().orEmpty()
-        matchState(power, "Display Power: state=(ON|OFF)")?.let { return it }
-        matchWakefulness(power, "mWakefulness=(Awake|Asleep|Dozing)")?.let { return it }
-
-        val display = NekoAdb.shell(context, "dumpsys display").getOrNull().orEmpty()
-        matchState(display, "mScreenState=(ON|OFF)")?.let { return it }
-
-        val policy = NekoAdb.shell(context, "dumpsys window policy").getOrNull().orEmpty()
-        matchState(policy, "screenState=SCREEN_STATE_(ON|OFF)")?.let { return it }
-        return null
+    /** Re-apply the display-off command so a foreground app cannot light it up again. */
+    private fun startKeepOff(context: Context, method: ScreenOffMethod) {
+        stopKeepOff()
+        keepOffJob = scope.launch {
+            while (turnedOffByUs) {
+                delay(2000)
+                if (!turnedOffByUs) break
+                runCatching { NekoAdb.autoConnect(context) }
+                runShellSilent(context, "cmd display power-off 0")
+            }
+        }
     }
 
-    private fun matchState(text: String, pattern: String): Boolean? =
-        Regex(pattern, RegexOption.IGNORE_CASE)
-            .find(text)?.groupValues?.get(1)?.equals("ON", ignoreCase = true)
-
-    private fun matchWakefulness(text: String, pattern: String): Boolean? =
-        Regex(pattern, RegexOption.IGNORE_CASE)
-            .find(text)?.groupValues?.get(1)
-            ?.let { it.equals("Awake", ignoreCase = true) }
+    private fun stopKeepOff() {
+        keepOffJob?.cancel()
+        keepOffJob = null
+    }
 
     private suspend fun runShell(context: Context, command: String): Boolean {
         val output = NekoAdb.shell(context, command).getOrNull() ?: return false
@@ -96,5 +97,9 @@ object ScreenOffController {
             !lower.contains("unknown command") &&
             !lower.contains("not found") &&
             !lower.contains("usage:")
+    }
+
+    private suspend fun runShellSilent(context: Context, command: String) {
+        runCatching { NekoAdb.shell(context, command) }
     }
 }
