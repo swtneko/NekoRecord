@@ -2,9 +2,7 @@
 
 # Direct ADB connection (Wireless debugging + classic adb tcpip).
 -keep class io.github.muntashirakon.adb.** { *; }
--keep class org.conscrypt.** { *; }
 -keep class org.bouncycastle.** { *; }
--dontwarn org.conscrypt.**
 -dontwarn org.bouncycastle.**
 -dontwarn org.openjsse.**
 

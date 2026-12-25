@@ -44,6 +44,8 @@ class AdbPairingService : Service() {
     private var discovery: NsdManager.DiscoveryListener? = null
     private var multicastLock: WifiManager.MulticastLock? = null
     private var pairingStarted = false
+    private var lastFailedPort = 0
+    private var lastFailedAt = 0L
 
     private val timeout = Runnable {
         finishWith("Hết thời gian chờ mã ghép đôi. Bấm Ghép đôi lại rồi mở mã mới.", success = false)
@@ -145,6 +147,10 @@ class AdbPairingService : Service() {
         override fun onServiceResolved(info: NsdServiceInfo) {
             val port = info.port
             if (port <= 0 || pairingStarted) return
+            // Do not offer a port again right after it failed: Android opens a
+            // new port each time the pairing dialog opens, and a stale one
+            // only wastes the code the user types.
+            if (port == lastFailedPort && System.currentTimeMillis() - lastFailedAt < RETRY_SAME_PORT_MS) return
             val address = info.host?.hostAddress
                 ?.takeIf { it.isNotBlank() && it != "0.0.0.0" }
                 ?: LOOPBACK
@@ -198,10 +204,31 @@ class AdbPairingService : Service() {
                 )
             } else {
                 val message = result.exceptionOrNull()?.message ?: "Ghép đôi thất bại"
-                MonitorBus.log("Ghép đôi ADB thất bại: $message")
-                finishWith("Ghép đôi thất bại: $message. Mở lại mã ghép đôi rồi thử lại.", success = false)
+                MonitorBus.log("Ghép đôi ADB thất bại (cổng $port): $message")
+                handler.post { retryAfterFailure(port, message) }
             }
         }
+    }
+
+    /**
+     * A failed attempt usually means the dialog was closed or reopened with a
+     * new port, so look for the port again instead of stopping.
+     */
+    private fun retryAfterFailure(port: Int, reason: String) {
+        lastFailedPort = port
+        lastFailedAt = System.currentTimeMillis()
+        pairingStarted = false
+        handler.removeCallbacks(retry)
+        handler.removeCallbacks(timeout)
+        handler.postDelayed(timeout, TIMEOUT_MS)
+        handler.postDelayed(retry, RETRY_MS)
+        showForeground(
+            searchingNotification(
+                "Ghép đôi thất bại: $reason. Mở lại mã ghép đôi trên màn hình, NekoRecord tự tìm cổng mới."
+            )
+        )
+        MonitorBus.log("Đang tìm lại cổng ghép đôi sau lỗi: $reason")
+        beginDiscovery()
     }
 
     // ---------------------------------------------------------- notifications
@@ -323,6 +350,7 @@ class AdbPairingService : Service() {
         private const val NOTIF_ID = 4021
         private const val TIMEOUT_MS = 180_000L
         private const val RETRY_MS = 12_000L
+        private const val RETRY_SAME_PORT_MS = 30_000L
 
         /** Starts the notice and the mDNS search for the pairing port. */
         fun start(context: Context) {

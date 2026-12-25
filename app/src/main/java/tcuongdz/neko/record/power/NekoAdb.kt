@@ -3,6 +3,7 @@ package tcuongdz.neko.record.power
 import android.content.Context
 import android.os.Build
 import io.github.muntashirakon.adb.AbsAdbConnectionManager
+import tcuongdz.neko.record.service.MonitorBus
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
@@ -74,6 +75,10 @@ object NekoAdb {
                 val cleanHost = host.ifBlank { "127.0.0.1" }
                 val ok = manager(context).pair(cleanHost, port, code.trim())
                 check(ok) { "Mã ghép đôi sai hoặc đã hết hạn, lấy mã mới rồi thử lại" }
+            }.also { result ->
+                result.exceptionOrNull()?.let { error ->
+                    MonitorBus.log("Ghép đôi ADB lỗi: ${describe(error)}\n" + error.stackTraceToString())
+                }
             }
         }
 
@@ -89,6 +94,8 @@ object NekoAdb {
                 if (m.isConnected) return@runCatching
                 val ok = m.connect(host, port)
                 check(ok) { "Không kết nối được tới $host:$port" }
+            }.recoverCatching { error ->
+                throw IllegalStateException(describe(error), error)
             }
         }
 
@@ -121,6 +128,13 @@ object NekoAdb {
     fun disconnect() {
         runCatching { manager?.disconnect() }
         manager = null
+    }
+
+    /** Short text of an error, including its deepest cause, for the UI. */
+    private fun describe(error: Throwable): String {
+        val deepest = generateSequence(error) { it.cause }.last()
+        val text = deepest.message?.takeIf { it.isNotBlank() } ?: deepest.javaClass.simpleName
+        return if (deepest === error) text else "$text (${error.javaClass.simpleName})"
     }
 
     // -------------------------------------------------------- key & manager

@@ -112,8 +112,11 @@ dependencies {
 
     // Direct ADB connection (Wireless debugging pairing + classic `adb tcpip`),
     // no Shizuku app required.
-    implementation("com.github.MuntashirAkon:libadb-android:3.1.1")
-    implementation("org.conscrypt:conscrypt-android:2.5.3")
+    // Fork of libadb-android that does the pairing TLS with BouncyCastle
+    // instead of Conscrypt. Conscrypt pairing from the same phone needs
+    // hidden APIs and fails on many devices; this fork does not.
+    implementation("com.github.osservatorionessuno:libadb-android-bc:3.6.0")
+    implementation("org.bouncycastle:bctls-jdk15to18:1.84")
     // Self-signed certificate for the ADB key pair. Same artifact + version
     // libadb-android already pulls in transitively (as `implementation`, so
     // not visible to our own compileKotlin unless declared here too) - this
