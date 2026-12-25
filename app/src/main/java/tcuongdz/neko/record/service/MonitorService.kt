@@ -346,14 +346,10 @@ class MonitorService : Service() {
         if (recordPath != null) log("Đang quay video: ${File(recordPath).name} (sẽ lưu vào Movies/NekoRecord khi kết thúc)")
 
         val screenMethod = s.screenOffMethod
-        if (s.turnScreenOffBeforeCapture && screenMethod == tcuongdz.neko.record.data.ScreenOffMethod.SHIZUKU) {
-            if (!ScreenOffController.isReady()) {
-                log("Chưa bật tắt màn hình: mở Shizuku, ghép nối/khởi động service và cấp quyền cho NekoRecord")
-            } else {
-                ScreenOffController.turnOff(applicationContext, screenMethod, ::log)
-            }
+        if (s.turnScreenOffBeforeCapture && screenMethod == tcuongdz.neko.record.data.ScreenOffMethod.ADB) {
+            ScreenOffController.turnOff(applicationContext, screenMethod, ::log)
         } else if (s.turnScreenOffBeforeCapture) {
-            log("Chưa tắt màn hình: ADB USB/không dây chưa được app kết nối; chọn Shizuku")
+            log("Chưa tắt màn hình: chưa chọn ADB trong Cài đặt > Nâng cao")
         }
 
         if (sendEndpoint != null) {
@@ -622,9 +618,11 @@ class MonitorService : Service() {
     // Manual process-stop cleanup may run without endLive(). Restore screen power
     // first so a previously powered-off display is not left off.
     private fun stopEverything() {
-        runCatching {
+        run {
             val s = repo.current
-            if (s.turnScreenOffBeforeCapture) ScreenOffController.turnOn(applicationContext, s.screenOffMethod, ::log)
+            if (s.turnScreenOffBeforeCapture) {
+                scope.launch { ScreenOffController.turnOn(applicationContext, s.screenOffMethod, ::log) }
+            }
         }
         loopJob?.cancel()
         loopJob = null
@@ -659,9 +657,11 @@ class MonitorService : Service() {
             }
         }
         // If a manual stop or process cleanup bypassed endLive(), restore the screen here.
-        runCatching {
+        run {
             val s = repo.current
-            if (s.turnScreenOffBeforeCapture) ScreenOffController.turnOn(applicationContext, s.screenOffMethod, ::log)
+            if (s.turnScreenOffBeforeCapture) {
+                scope.launch { ScreenOffController.turnOn(applicationContext, s.screenOffMethod, ::log) }
+            }
         }
         MonitorBus.setProjection(false)
         runCatching { if (wakeLock?.isHeld == true) wakeLock?.release() }

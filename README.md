@@ -178,17 +178,23 @@ Khi có live, app sẽ:
 
 Chọn trong tab **Kết thúc**:
 - **Root**: cần `su` (Magisk). Lệnh: `su -c reboot`.
-- **Shizuku**: mở app Shizuku, bật service, cấp quyền cho NekoRecord (nút trong
-  tab Theo dõi). App chạy `reboot` qua Shizuku.
-- **Device Owner**: chỉ cần khi không có root/Shizuku. Cài bằng ADB (máy phải
+- **ADB**: NekoRecord tự kết nối tới adb của chính máy, không cần cài Shizuku.
+  Xem mục kết nối ADB ngay dưới đây.
+- **Device Owner**: chỉ cần khi không có root/ADB. Cài bằng ADB (máy phải
   chưa có tài khoản Google nào, hoặc đã factory reset):
   ```
   adb shell dpm set-device-owner tcuongdz.neko.record/.admin.NekoRecordAdmin
   ```
 
-**Wireless ADB:** Android không cho app tự bật ADB không dây. Bật thủ công:
-Tùy chọn nhà phát triển → Gỡ lỗi không dây → Ghép nối. Sau đó Shizuku dùng được
-qua ADB không dây.
+**Kết nối ADB (Cài đặt → Nâng cao):**
+- **Wireless debugging (khuyên dùng)**: Tùy chọn nhà phát triển → Gỡ lỗi qua
+  mạng không dây → Ghép đôi thiết bị bằng mã ghép đôi. Nhập cổng và mã 6 số
+  hiện ra vào NekoRecord rồi bấm Ghép đôi. Chỉ cần làm một lần; sau đó app tự
+  tìm lại kết nối (qua mDNS) mỗi khi cần, miễn là Gỡ lỗi không dây vẫn bật.
+- **ADB cổ điển**: nối cáp với máy tính, bật USB debugging, chạy
+  `adb tcpip 5555` trên máy tính một lần, rồi rút cáp. Nhập host (mặc định
+  `127.0.0.1`) và port vào NekoRecord rồi bấm Kết nối. Điện thoại sẽ hỏi "Allow
+  USB debugging?" một lần, giống như khi nối với máy tính.
 
 ---
 
@@ -223,7 +229,9 @@ app/src/main/java/tcuongdz/neko/record/
   youtube/YouTubeLiveSession.kt Tạo stream + broadcast + bind + transition
   oauth/GoogleOAuth.kt       OAuth 2.0 + PKCE
   oauth/OAuthRedirect.kt     Nhận redirect custom scheme
-  power/RebootController.kt  Root / Shizuku / Device Owner
+  power/RebootController.kt  Root / ADB / Device Owner
+  power/ScreenOffController.kt Tắt/bật màn hình qua ADB
+  power/NekoAdb.kt           Kết nối ADB trực tiếp (Wireless debugging + adb tcpip)
   admin/NekoRecordAdmin.kt    DeviceAdminReceiver
   service/MonitorService.kt  Vòng lặp chính
   service/MonitorBus.kt      Trạng thái chia sẻ với UI

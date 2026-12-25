@@ -169,7 +169,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.math.roundToInt
-import rikka.shizuku.Shizuku
 import tcuongdz.neko.record.R
 import tcuongdz.neko.record.data.AppTheme
 import tcuongdz.neko.record.data.AudioSource
@@ -204,7 +203,9 @@ fun NekoRecordApp(
     onPickRecordingLocation: () -> Unit,
     onOverlayPermission: () -> Unit,
     onBatteryPermission: () -> Unit,
-    onShizukuPermission: () -> Unit,
+    onAdbPairWireless: (Int, String) -> Unit,
+    onAdbConnect: (String, Int) -> Unit,
+    onAdbTest: () -> Unit,
     onGrantCapture: () -> Unit,
     onTestCapture: () -> Unit,
     onNotificationSettings: () -> Unit,
@@ -532,7 +533,8 @@ fun NekoRecordApp(
                     when (current) {
                         0 -> MonitorTab(
                             settings, onUpdate, onStart, onStop, permissions,
-                            onOverlayPermission, onBatteryPermission, onShizukuPermission,
+                            onOverlayPermission, onBatteryPermission,
+                            onAdbPairWireless, onAdbConnect, onAdbTest,
                             onGrantCapture, onTestCapture, onNotificationSettings,
                             scrollState = scrollStates[0]
                         )
@@ -542,7 +544,9 @@ fun NekoRecordApp(
                         else -> SettingsTab(
                             settings, onUpdate, onSignInYouTube, onPickTokenFile,
                             onPickRecordingLocation,
-                            onShizukuPermission = onShizukuPermission,
+                            onAdbPairWireless = onAdbPairWireless,
+                            onAdbConnect = onAdbConnect,
+                            onAdbTest = onAdbTest,
                             scrollState = scrollStates[4],
                             section = settingsSection,
                             onSectionChange = { settingsSection = it },
@@ -945,7 +949,7 @@ private data class Permissions(
     val overlay: Boolean,
     val battery: Boolean,
     val notifications: Boolean,
-    val shizuku: Boolean,
+    val adb: Boolean,
     val captureReady: Boolean,
     val allFilesAccess: Boolean
 )
@@ -958,9 +962,7 @@ private fun readPermissions(context: Context): Permissions {
         ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) ==
             PackageManager.PERMISSION_GRANTED
     } else true
-    val shizukuGranted = runCatching {
-        Shizuku.pingBinder() && Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED
-    }.getOrDefault(false)
+    val adbConnected = tcuongdz.neko.record.power.NekoAdb.isConnected()
     val allFilesAccess = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
         Environment.isExternalStorageManager()
     } else true
@@ -968,7 +970,7 @@ private fun readPermissions(context: Context): Permissions {
         overlay = overlay,
         battery = battery,
         notifications = notifications,
-        shizuku = shizukuGranted,
+        adb = adbConnected,
         captureReady = MonitorBus.state.value.hasProjection,
         allFilesAccess = allFilesAccess
     )
@@ -1007,7 +1009,9 @@ private fun MonitorTab(
     permissions: Permissions,
     onOverlayPermission: () -> Unit,
     onBatteryPermission: () -> Unit,
-    onShizukuPermission: () -> Unit,
+    onAdbPairWireless: (Int, String) -> Unit,
+    onAdbConnect: (String, Int) -> Unit,
+    onAdbTest: () -> Unit,
     onGrantCapture: () -> Unit,
     onTestCapture: () -> Unit,
     onNotificationSettings: () -> Unit,
@@ -1140,10 +1144,10 @@ private fun MonitorTab(
             )
             RowDivider()
             PermissionRow(
-                "Shizuku (restart máy)",
-                permissions.shizuku,
-                "Cấp",
-                onShizukuPermission
+                "ADB (tắt màn hình/restart máy)",
+                permissions.adb,
+                "Kiểm tra",
+                onAdbTest
             )
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                 RowDivider()
@@ -1558,7 +1562,7 @@ private fun EndTab(
                 ChipRow(
                     options = listOf(
                         RebootMethod.ROOT to "Root",
-                        RebootMethod.SHIZUKU to "Shizuku",
+                        RebootMethod.ADB to "ADB",
                         RebootMethod.DEVICE_OWNER to "Device Owner"
                     ),
                     selected = settings.rebootMethod,
@@ -1570,7 +1574,7 @@ private fun EndTab(
                 }
                 Spacer(Modifier.height(8.dp))
                 InfoText(
-                    "Root: cần su. Shizuku: mở Shizuku và cấp quyền cho app. " +
+                    "Root: cần su. ADB: ghép đôi Wireless debugging hoặc kết nối ADB trong Nâng cao. " +
                         "Device Owner: cài bằng ADB (xem README)."
                 )
             }
@@ -1889,7 +1893,9 @@ private fun SettingsTab(
     onSignInYouTube: () -> Unit,
     onPickTokenFile: () -> Unit,
     onPickRecordingLocation: () -> Unit,
-    onShizukuPermission: () -> Unit = {},
+    onAdbPairWireless: (Int, String) -> Unit = { _, _ -> },
+    onAdbConnect: (String, Int) -> Unit = { _, _ -> },
+    onAdbTest: () -> Unit = {},
     scrollState: ScrollState = rememberScrollState(),
     section: String? = null,
     onSectionChange: (String?) -> Unit = {},
@@ -1983,7 +1989,7 @@ private fun SettingsTab(
                 RowDivider()
                 ListRow(
                     "Nâng cao",
-                    "Kết nối ADB/Shizuku, tắt màn hình trước khi quay",
+                    "Kết nối ADB, tắt màn hình trước khi quay",
                     Icons.Rounded.Settings,
                     onClick = { onSectionChange("advanced") },
                     trailing = { Icon(Icons.Rounded.ChevronRight, contentDescription = null) }
@@ -2236,50 +2242,99 @@ private fun SettingsTab(
                     }
                 }
                 "advanced" -> {
+                    val context = LocalContext.current
+                    val coroutineScope = rememberCoroutineScope()
                     Section(
-                        "ADB & Shizuku",
-                        "USB debugging và Wireless debugging được quản lý trong Android. NekoRecord dùng Shizuku đã cấp quyền để chạy lệnh hệ thống; app không tự tạo phiên ADB riêng."
+                        "ADB",
+                        "NekoRecord tự kết nối tới adb của chính máy này, không cần cài Shizuku."
                     ) {
-                        val context = LocalContext.current
-                        val ready = ScreenOffController.isReady()
+                        val connected = ScreenOffController.isReady()
                         InfoText(
-                            if (ready) "Shizuku sẵn sàng: binder hoạt động và quyền NekoRecord đã được cấp."
-                            else "Shizuku chưa sẵn sàng hoặc chưa được cấp quyền."
+                            if (connected) "Đã kết nối ADB."
+                            else "Chưa kết nối ADB. Dùng một trong hai cách bên dưới."
                         )
-                        Spacer(Modifier.height(8.dp))
-                        Button(
-                            onClick = onShizukuPermission,
-                            modifier = Modifier.fillMaxWidth()
-                        ) { Text("Kiểm tra / cấp quyền Shizuku") }
-                        Spacer(Modifier.height(8.dp))
-                        OutlinedButton(
-                            onClick = {
-                                val intent = Intent(SystemSettings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS)
-                                runCatching { context.startActivity(intent) }
-                            },
-                            modifier = Modifier.fillMaxWidth()
-                        ) { Text("Mở Tùy chọn nhà phát triển") }
                         Spacer(Modifier.height(8.dp))
                         OutlinedButton(
                             onClick = {
                                 val intent = Intent("com.android.settings.APPLICATION_DEVELOPMENT_SETTINGS")
                                 runCatching { context.startActivity(intent) }
                                     .onFailure {
-                                        runCatching { context.startActivity(Intent(SystemSettings.ACTION_SETTINGS)) }
+                                        runCatching {
+                                            context.startActivity(Intent(SystemSettings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS))
+                                        }.onFailure {
+                                            runCatching { context.startActivity(Intent(SystemSettings.ACTION_SETTINGS)) }
+                                        }
                                     }
                             },
                             modifier = Modifier.fillMaxWidth()
-                        ) { Text("Wireless ADB: mở cài đặt Android") }
+                        ) { Text("Mở Tùy chọn nhà phát triển") }
+                    }
+                    Section(
+                        "1. Wireless debugging (khuyên dùng)",
+                        "Trong Tùy chọn nhà phát triển, bật Gỡ lỗi qua mạng không dây rồi chọn Ghép đôi thiết bị bằng mã ghép đôi. Nhập cổng và mã hiện ra."
+                    ) {
+                        var port by rememberSaveable { mutableStateOf("") }
+                        var code by rememberSaveable { mutableStateOf("") }
+                        OutlinedTextField(
+                            value = port,
+                            onValueChange = { port = it.filter(Char::isDigit) },
+                            label = { Text("Cổng ghép đôi") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        OutlinedTextField(
+                            value = code,
+                            onValueChange = { code = it.filter(Char::isDigit) },
+                            label = { Text("Mã ghép đôi 6 số") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        Button(
+                            onClick = {
+                                val p = port.toIntOrNull()
+                                if (p == null || code.isBlank()) {
+                                    android.widget.Toast.makeText(context, "Nhập đủ cổng và mã", android.widget.Toast.LENGTH_SHORT).show()
+                                } else {
+                                    onAdbPairWireless(p, code)
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text("Ghép đôi") }
                         Spacer(Modifier.height(8.dp))
                         InfoText(
-                            "USB: bật USB debugging, nối máy tính và khởi động Shizuku theo hướng dẫn của Shizuku. Không dây: bật Wireless debugging rồi dùng Pair device with pairing code bên trong Shizuku. Android không cho app thường tự pair/connect ADB hoặc nhận mã pair."
+                            "Chỉ cần ghép đôi một lần. Sau đó NekoRecord tự tìm lại kết nối mỗi khi cần, miễn là Gỡ lỗi qua mạng không dây vẫn bật."
                         )
+                    }
+                    Section(
+                        "2. ADB cổ điển (qua máy tính, một lần)",
+                        "Nối điện thoại với máy tính bằng cáp, bật USB debugging, rồi chạy `adb tcpip 5555` trên máy tính. Sau đó rút cáp, điện thoại vẫn giữ kết nối qua mạng."
+                    ) {
+                        TextFieldRow("Host", settings.adbHost, { v -> onUpdate { it.copy(adbHost = v) } })
+                        Spacer(Modifier.height(12.dp))
+                        TextFieldRow(
+                            "Port",
+                            settings.adbPort.toString(),
+                            { v -> onUpdate { it.copy(adbPort = v.toIntOrNull() ?: it.adbPort) } }
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        Button(
+                            onClick = { onAdbConnect(settings.adbHost, settings.adbPort) },
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text("Kết nối") }
+                    }
+                    Section("Kiểm tra kết nối") {
+                        OutlinedButton(
+                            onClick = onAdbTest,
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text("Thử lệnh ADB") }
                     }
                     Section("Phương thức kết nối", "Chọn cách app tắt màn hình trước khi quay.") {
                         ChipRow(
                             options = listOf(
                                 ScreenOffMethod.NONE to "Không",
-                                ScreenOffMethod.SHIZUKU to "Shizuku"
+                                ScreenOffMethod.ADB to "ADB"
                             ),
                             selected = settings.screenOffMethod,
                             onSelect = { m -> onUpdate { it.copy(screenOffMethod = m) } }
@@ -2288,26 +2343,17 @@ private fun SettingsTab(
                         InfoText(
                             when (settings.screenOffMethod) {
                                 ScreenOffMethod.NONE -> "Không tắt màn hình."
-                                ScreenOffMethod.SHIZUKU -> "Bật Shizuku (qua USB hoặc ghép đôi không dây), rồi cấp quyền cho NekoRecord. NekoRecord dùng phím nguồn như scrcpy để tắt/bật màn hình."
+                                ScreenOffMethod.ADB -> "Ghép đôi hoặc kết nối ADB ở trên. NekoRecord dùng phím nguồn như scrcpy để tắt/bật màn hình."
                             }
                         )
-                        if (settings.screenOffMethod == ScreenOffMethod.SHIZUKU) {
-                            Spacer(Modifier.height(8.dp))
-                            val context = LocalContext.current
-                            val ready = ScreenOffController.isReady()
-                            InfoText(
-                                if (ready) "Shizuku đã kết nối và NekoRecord đã được cấp quyền."
-                                else "Cần bật service Shizuku và cấp quyền riêng cho NekoRecord."
-                            )
-                            Button(
-                                onClick = onShizukuPermission,
-                                modifier = Modifier.fillMaxWidth()
-                            ) { Text("Cấp quyền Shizuku") }
+                        if (settings.screenOffMethod == ScreenOffMethod.ADB) {
                             Spacer(Modifier.height(8.dp))
                             OutlinedButton(
                                 onClick = {
-                                    ScreenOffController.turnOff(context, ScreenOffMethod.SHIZUKU) { msg ->
-                                        android.widget.Toast.makeText(context, msg, android.widget.Toast.LENGTH_SHORT).show()
+                                    coroutineScope.launch {
+                                        ScreenOffController.turnOff(context, ScreenOffMethod.ADB) { msg ->
+                                            android.widget.Toast.makeText(context, msg, android.widget.Toast.LENGTH_SHORT).show()
+                                        }
                                     }
                                 },
                                 modifier = Modifier.fillMaxWidth()
@@ -2315,8 +2361,10 @@ private fun SettingsTab(
                             Spacer(Modifier.height(8.dp))
                             OutlinedButton(
                                 onClick = {
-                                    ScreenOffController.turnOn(context, ScreenOffMethod.SHIZUKU) { msg ->
-                                        android.widget.Toast.makeText(context, msg, android.widget.Toast.LENGTH_SHORT).show()
+                                    coroutineScope.launch {
+                                        ScreenOffController.turnOn(context, ScreenOffMethod.ADB) { msg ->
+                                            android.widget.Toast.makeText(context, msg, android.widget.Toast.LENGTH_SHORT).show()
+                                        }
                                     }
                                 },
                                 modifier = Modifier.fillMaxWidth()

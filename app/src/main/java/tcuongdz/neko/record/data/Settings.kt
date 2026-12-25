@@ -79,7 +79,7 @@ enum class EndDetectMode {
 @Serializable
 enum class RebootMethod {
     ROOT,
-    SHIZUKU,
+    ADB,
     DEVICE_OWNER,
     NONE
 }
@@ -88,8 +88,8 @@ enum class RebootMethod {
 @Serializable
 enum class ScreenOffMethod {
     NONE,
-    /** Shizuku gets shell access through USB debugging or wireless debugging. */
-    SHIZUKU
+    /** Direct ADB connection: Wireless debugging pairing, or classic `adb tcpip`. */
+    ADB
 }
 
 @Serializable
@@ -172,6 +172,10 @@ data class Settings(
     // ---- screen off before recording ----
     val screenOffMethod: ScreenOffMethod = ScreenOffMethod.NONE,
     val turnScreenOffBeforeCapture: Boolean = false,
+
+    // ---- classic ADB connect (after `adb tcpip` from a computer) ----
+    val adbHost: String = "127.0.0.1",
+    val adbPort: Int = 5555,
 
     // ---- app update ----
     val updateCheckIntervalDays: Int = 3,

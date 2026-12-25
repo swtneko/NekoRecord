@@ -110,7 +110,10 @@ dependencies {
     // Offline text recognition for the "screen text" end detection
     implementation("com.google.mlkit:text-recognition:16.0.1")
 
-    // Shizuku (reboot without root)
-    implementation("dev.rikka.shizuku:api:13.1.5")
-    implementation("dev.rikka.shizuku:provider:13.1.5")
+    // Direct ADB connection (Wireless debugging pairing + classic `adb tcpip`),
+    // no Shizuku app required.
+    implementation("com.github.MuntashirAkon:libadb-android:3.1.1")
+    implementation("org.conscrypt:conscrypt-android:2.5.3")
+    // Self-signed certificate for the ADB key pair.
+    implementation("org.bouncycastle:bcpkix-jdk18on:1.78.1")
 }

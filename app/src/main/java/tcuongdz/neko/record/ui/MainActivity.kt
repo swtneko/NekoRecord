@@ -43,7 +43,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
-import rikka.shizuku.Shizuku
+import tcuongdz.neko.record.power.NekoAdb
 
 class MainActivity : ComponentActivity() {
 
@@ -144,35 +144,10 @@ class MainActivity : ComponentActivity() {
             }
         }
 
-    private val shizukuListener = Shizuku.OnRequestPermissionResultListener { _, grantResult ->
-        if (grantResult == PackageManager.PERMISSION_GRANTED) {
-            toast("Đã cấp quyền Shizuku cho NekoRecord")
-        } else {
-            toast("Shizuku chưa cấp quyền cho NekoRecord")
-        }
-    }
-
-    private val shizukuBinderReceived = Shizuku.OnBinderReceivedListener {
-        runOnUiThread {
-            MonitorBus.log("Shizuku đã kết nối")
-        }
-    }
-
-    private val shizukuBinderDead = Shizuku.OnBinderDeadListener {
-        runOnUiThread {
-            MonitorBus.log("Mất kết nối Shizuku")
-        }
-    }
-
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         repo = SettingsRepository(this)
         AppUpdater.cleanupIfInstalled(this)
-        runCatching {
-            Shizuku.addRequestPermissionResultListener(shizukuListener)
-            Shizuku.addBinderReceivedListener(shizukuBinderReceived)
-            Shizuku.addBinderDeadListener(shizukuBinderDead)
-        }.onFailure { MonitorBus.log("Không đăng ký được kết nối Shizuku: ${it.message}") }
         enableEdgeToEdge()
         readRequest(intent)
 
@@ -229,7 +204,9 @@ class MainActivity : ComponentActivity() {
                         onPickRecordingLocation = { pickRecordingLocation() },
                         onOverlayPermission = { openOverlaySettings() },
                         onBatteryPermission = { openBatterySettings() },
-                        onShizukuPermission = { requestShizuku() },
+                        onAdbPairWireless = { port, code -> pairAdbWireless(port, code) },
+                        onAdbConnect = { host, port -> connectAdb(host, port) },
+                        onAdbTest = { testAdb() },
                         onGrantCapture = { askCaptureOnly() },
                         onTestCapture = { askCaptureTest() },
                         onNotificationSettings = { openNotificationSettings() },
@@ -261,11 +238,6 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
-        runCatching {
-            Shizuku.removeRequestPermissionResultListener(shizukuListener)
-            Shizuku.removeBinderReceivedListener(shizukuBinderReceived)
-            Shizuku.removeBinderDeadListener(shizukuBinderDead)
-        }
         super.onDestroy()
     }
 
@@ -478,19 +450,47 @@ class MainActivity : ComponentActivity() {
         runCatching { startActivity(Intent(SystemSettings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) }
     }
 
-    private fun requestShizuku() {
-        runCatching {
-            if (!Shizuku.pingBinder()) {
-                toast("Shizuku chưa chạy. Mở Shizuku rồi bật service trước.")
-                return
+    // ------------------------------------------------------------------ ADB
+
+    private fun pairAdbWireless(port: Int, code: String) {
+        lifecycleScope.launch {
+            val result = NekoAdb.pairWireless(this@MainActivity, port, code)
+            result.onSuccess {
+                toast("Ghép đôi ADB thành công")
+                MonitorBus.log("Đã ghép đôi Wireless debugging")
+            }.onFailure {
+                toast("Ghép đôi thất bại: ${it.message}")
+                MonitorBus.log("Ghép đôi ADB thất bại: ${it.message}")
             }
-            when (Shizuku.checkSelfPermission()) {
-                PackageManager.PERMISSION_GRANTED -> toast("NekoRecord đã được Shizuku cấp quyền")
-                else -> Shizuku.requestPermission(4107)
+        }
+    }
+
+    private fun connectAdb(host: String, port: Int) {
+        lifecycleScope.launch {
+            val result = NekoAdb.connect(this@MainActivity, host, port)
+            result.onSuccess {
+                toast("Đã kết nối ADB")
+                MonitorBus.log("Đã kết nối ADB tới $host:$port")
+            }.onFailure {
+                toast("Kết nối thất bại: ${it.message}")
+                MonitorBus.log("Kết nối ADB thất bại: ${it.message}")
             }
-        }.onFailure {
-            toast("Không kết nối được Shizuku: ${it.message}")
-            MonitorBus.log("Shizuku permission request failed: ${it.message}")
+        }
+    }
+
+    private fun testAdb() {
+        lifecycleScope.launch {
+            val connected = NekoAdb.autoConnect(this@MainActivity)
+            if (!connected) {
+                toast("Chưa kết nối được ADB")
+                return@launch
+            }
+            val result = NekoAdb.shell(this@MainActivity, "echo ok")
+            result.onSuccess { out ->
+                toast("ADB OK: ${out.trim()}")
+            }.onFailure {
+                toast("Lệnh thử thất bại: ${it.message}")
+            }
         }
     }
 
