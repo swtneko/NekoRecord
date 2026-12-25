@@ -187,10 +187,12 @@ Chọn trong tab **Kết thúc**:
   ```
 
 **Kết nối ADB (Cài đặt → Nâng cao):**
-- **Wireless debugging (khuyên dùng)**: Tùy chọn nhà phát triển → Gỡ lỗi qua
-  mạng không dây → Ghép đôi thiết bị bằng mã ghép đôi. Nhập cổng và mã 6 số
-  hiện ra vào NekoRecord rồi bấm Ghép đôi. Chỉ cần làm một lần; sau đó app tự
-  tìm lại kết nối (qua mDNS) mỗi khi cần, miễn là Gỡ lỗi không dây vẫn bật.
+- **Wireless debugging (khuyên dùng)**: bấm **Ghép đôi tự động** trong
+  NekoRecord, rồi mở Tùy chọn nhà phát triển → Gỡ lỗi qua mạng không dây →
+  Ghép đôi thiết bị bằng mã ghép đôi. App tự tìm cổng ghép đôi qua mDNS và
+  hiện thông báo có nút Trả lời; nhập mã 6 số đang hiện trên màn hình. Không
+  phải nhập cổng. Chỉ cần làm một lần; sau đó app tự tìm lại kết nối mỗi khi
+  cần, miễn là Gỡ lỗi không dây vẫn bật.
 - **ADB cổ điển**: nối cáp với máy tính, bật USB debugging, chạy
   `adb tcpip 5555` trên máy tính một lần, rồi rút cáp. Nhập host (mặc định
   `127.0.0.1`) và port vào NekoRecord rồi bấm Kết nối. Điện thoại sẽ hỏi "Allow

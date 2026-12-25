@@ -65,6 +65,15 @@
             android:foregroundServiceType="mediaProjection|microphone" />
 
         <service
+            android:name=".service.AdbPairingService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="finds the wireless debugging pairing port and asks for the code" />
+        </service>
+
+        <service
             android:name=".service.FloatingBallService"
             android:exported="false"
             android:foregroundServiceType="specialUse">

@@ -22,11 +22,22 @@ class App : Application() {
             nm.createNotificationChannel(
                 NotificationChannel(CHANNEL_ALERT, "Alerts", NotificationManager.IMPORTANCE_HIGH)
             )
+            // High importance, so the "type the pairing code" reply pops up.
+            nm.createNotificationChannel(
+                NotificationChannel(
+                    CHANNEL_ADB_PAIRING,
+                    "ADB pairing",
+                    NotificationManager.IMPORTANCE_HIGH
+                ).apply {
+                    description = "Wireless debugging pairing asks for the 6-digit code here"
+                }
+            )
         }
     }
 
     companion object {
         const val CHANNEL_MONITOR = "nekorecord_monitor"
         const val CHANNEL_ALERT = "alert"
+        const val CHANNEL_ADB_PAIRING = "adb_pairing"
     }
 }

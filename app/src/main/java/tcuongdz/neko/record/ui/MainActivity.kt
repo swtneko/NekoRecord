@@ -205,6 +205,7 @@ class MainActivity : ComponentActivity() {
                         onOverlayPermission = { openOverlaySettings() },
                         onBatteryPermission = { openBatterySettings() },
                         onAdbPairWireless = { port, code -> pairAdbWireless(port, code) },
+                        onAdbPairAuto = { startAdbPairing() },
                         onAdbConnect = { host, port -> connectAdb(host, port) },
                         onAdbTest = { testAdb() },
                         onGrantCapture = { askCaptureOnly() },
@@ -451,6 +452,26 @@ class MainActivity : ComponentActivity() {
     }
 
     // ------------------------------------------------------------------ ADB
+
+    private val pairingPermissionLauncher =
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) { startAdbPairingNow() }
+
+    /** Starts the notice that finds the pairing port and asks for the 6-digit code. */
+    private fun startAdbPairing() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) !=
+            PackageManager.PERMISSION_GRANTED
+        ) {
+            pairingPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            return
+        }
+        startAdbPairingNow()
+    }
+
+    private fun startAdbPairingNow() {
+        tcuongdz.neko.record.service.AdbPairingService.start(this)
+        toast("Mở mã ghép đôi trong Tùy chọn nhà phát triển")
+    }
 
     private fun pairAdbWireless(port: Int, code: String) {
         lifecycleScope.launch {

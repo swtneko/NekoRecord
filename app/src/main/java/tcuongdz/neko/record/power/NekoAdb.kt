@@ -58,13 +58,21 @@ object NekoAdb {
     fun isConnected(): Boolean = manager?.isConnected == true
 
     /**
-     * One-time pairing for Wireless debugging. [port] and [code] come from the
-     * "Pair device with pairing code" dialog in Developer options.
+     * One-time pairing for Wireless debugging. [port] is found over mDNS by
+     * [tcuongdz.neko.record.service.AdbPairingService]; [code] is the 6-digit
+     * code Android shows in the "Pair device with pairing code" dialog.
+     * [host] is the address mDNS reported, usually this phone itself.
      */
-    suspend fun pairWireless(context: Context, port: Int, code: String): Result<Unit> =
+    suspend fun pairWireless(
+        context: Context,
+        port: Int,
+        code: String,
+        host: String = "127.0.0.1"
+    ): Result<Unit> =
         withContext(Dispatchers.IO) {
             runCatching {
-                val ok = manager(context).pair("127.0.0.1", port, code.trim())
+                val cleanHost = host.ifBlank { "127.0.0.1" }
+                val ok = manager(context).pair(cleanHost, port, code.trim())
                 check(ok) { "Mã ghép đôi sai hoặc đã hết hạn, lấy mã mới rồi thử lại" }
             }
         }

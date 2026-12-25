@@ -204,6 +204,7 @@ fun NekoRecordApp(
     onOverlayPermission: () -> Unit,
     onBatteryPermission: () -> Unit,
     onAdbPairWireless: (Int, String) -> Unit,
+    onAdbPairAuto: () -> Unit = {},
     onAdbConnect: (String, Int) -> Unit,
     onAdbTest: () -> Unit,
     onGrantCapture: () -> Unit,
@@ -545,6 +546,7 @@ fun NekoRecordApp(
                             settings, onUpdate, onSignInYouTube, onPickTokenFile,
                             onPickRecordingLocation,
                             onAdbPairWireless = onAdbPairWireless,
+                            onAdbPairAuto = onAdbPairAuto,
                             onAdbConnect = onAdbConnect,
                             onAdbTest = onAdbTest,
                             scrollState = scrollStates[4],
@@ -1894,6 +1896,7 @@ private fun SettingsTab(
     onPickTokenFile: () -> Unit,
     onPickRecordingLocation: () -> Unit,
     onAdbPairWireless: (Int, String) -> Unit = { _, _ -> },
+    onAdbPairAuto: () -> Unit = {},
     onAdbConnect: (String, Int) -> Unit = { _, _ -> },
     onAdbTest: () -> Unit = {},
     scrollState: ScrollState = rememberScrollState(),
@@ -2271,37 +2274,54 @@ private fun SettingsTab(
                     }
                     Section(
                         "1. Wireless debugging (khuyên dùng)",
-                        "Trong Tùy chọn nhà phát triển, bật Gỡ lỗi qua mạng không dây rồi chọn Ghép đôi thiết bị bằng mã ghép đôi. Nhập cổng và mã hiện ra."
+                        "NekoRecord tự tìm cổng ghép đôi. Bạn chỉ nhập mã 6 số."
                     ) {
-                        var port by rememberSaveable { mutableStateOf("") }
-                        var code by rememberSaveable { mutableStateOf("") }
-                        OutlinedTextField(
-                            value = port,
-                            onValueChange = { port = it.filter(Char::isDigit) },
-                            label = { Text("Cổng ghép đôi") },
-                            singleLine = true,
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                        Spacer(Modifier.height(8.dp))
-                        OutlinedTextField(
-                            value = code,
-                            onValueChange = { code = it.filter(Char::isDigit) },
-                            label = { Text("Mã ghép đôi 6 số") },
-                            singleLine = true,
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                        Spacer(Modifier.height(8.dp))
                         Button(
-                            onClick = {
-                                val p = port.toIntOrNull()
-                                if (p == null || code.isBlank()) {
-                                    android.widget.Toast.makeText(context, "Nhập đủ cổng và mã", android.widget.Toast.LENGTH_SHORT).show()
-                                } else {
-                                    onAdbPairWireless(p, code)
-                                }
-                            },
+                            onClick = onAdbPairAuto,
                             modifier = Modifier.fillMaxWidth()
-                        ) { Text("Ghép đôi") }
+                        ) { Text("Ghép đôi tự động") }
+                        Spacer(Modifier.height(8.dp))
+                        InfoText(
+                            "Bấm nút trên, rồi mở Tùy chọn nhà phát triển > Gỡ lỗi qua mạng không dây > " +
+                                "Ghép đôi thiết bị bằng mã ghép đôi. NekoRecord hiện thông báo, bạn bấm Trả lời " +
+                                "và nhập mã 6 số đang hiện trên màn hình. Không cần nhập cổng."
+                        )
+                        Spacer(Modifier.height(12.dp))
+                        var manual by rememberSaveable { mutableStateOf(false) }
+                        TextButton(onClick = { manual = !manual }) {
+                            Text(if (manual) "Ẩn nhập tay" else "Nhập tay (nếu tự động không thấy cổng)")
+                        }
+                        if (manual) {
+                            var port by rememberSaveable { mutableStateOf("") }
+                            var code by rememberSaveable { mutableStateOf("") }
+                            OutlinedTextField(
+                                value = port,
+                                onValueChange = { port = it.filter(Char::isDigit) },
+                                label = { Text("Cổng ghép đôi") },
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            Spacer(Modifier.height(8.dp))
+                            OutlinedTextField(
+                                value = code,
+                                onValueChange = { code = it.filter(Char::isDigit) },
+                                label = { Text("Mã ghép đôi 6 số") },
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            Spacer(Modifier.height(8.dp))
+                            Button(
+                                onClick = {
+                                    val p = port.toIntOrNull()
+                                    if (p == null || code.isBlank()) {
+                                        android.widget.Toast.makeText(context, "Nhập đủ cổng và mã", android.widget.Toast.LENGTH_SHORT).show()
+                                    } else {
+                                        onAdbPairWireless(p, code)
+                                    }
+                                },
+                                modifier = Modifier.fillMaxWidth()
+                            ) { Text("Ghép đôi") }
+                        }
                         Spacer(Modifier.height(8.dp))
                         InfoText(
                             "Chỉ cần ghép đôi một lần. Sau đó NekoRecord tự tìm lại kết nối mỗi khi cần, miễn là Gỡ lỗi qua mạng không dây vẫn bật."
