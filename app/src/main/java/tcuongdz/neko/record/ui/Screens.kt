@@ -2087,6 +2087,11 @@ private fun SettingsTab(
                             "Dùng phương thức trong Nâng cao.",
                             settings.turnScreenOffBeforeCapture
                         ) { v -> onUpdate { it.copy(turnScreenOffBeforeCapture = v) } }
+                        SwitchRow(
+                            "Tự mở lại TikTok nếu bị thoát",
+                            "Khi TikTok crash hoặc thoát giữa live, app tự mở lại TikTok.",
+                            settings.autoReopenTikTok
+                        ) { v -> onUpdate { it.copy(autoReopenTikTok = v) } }
                     }
                     Section("Vị trí lưu video") {
                         Text(
@@ -2125,6 +2130,11 @@ private fun SettingsTab(
                             "Dùng phương thức trong Nâng cao.",
                             settings.turnScreenOffBeforeCapture
                         ) { v -> onUpdate { it.copy(turnScreenOffBeforeCapture = v) } }
+                        SwitchRow(
+                            "Tự mở lại TikTok nếu bị thoát",
+                            "Khi TikTok crash hoặc thoát giữa live, app tự mở lại TikTok.",
+                            settings.autoReopenTikTok
+                        ) { v -> onUpdate { it.copy(autoReopenTikTok = v) } }
                     }
                 }
                 "youtube" -> {

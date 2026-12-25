@@ -172,6 +172,7 @@ data class Settings(
     // ---- screen off before recording ----
     val screenOffMethod: ScreenOffMethod = ScreenOffMethod.NONE,
     val turnScreenOffBeforeCapture: Boolean = false,
+    val autoReopenTikTok: Boolean = true,
 
     // ---- classic ADB connect (after `adb tcpip` from a computer) ----
     val adbHost: String = "127.0.0.1",
