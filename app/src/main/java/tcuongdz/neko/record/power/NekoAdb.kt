@@ -10,16 +10,14 @@ import kotlinx.coroutines.withTimeout
 import org.bouncycastle.asn1.x500.X500Name
 import org.bouncycastle.asn1.x509.SubjectPublicKeyInfo
 import org.bouncycastle.cert.X509v3CertificateBuilder
-import org.bouncycastle.cert.jcajce.JcaX509CertificateConverter
-import org.bouncycastle.jce.provider.BouncyCastleProvider
 import org.bouncycastle.operator.jcajce.JcaContentSignerBuilder
+import java.io.ByteArrayInputStream
 import java.io.File
 import java.math.BigInteger
 import java.security.KeyFactory
 import java.security.KeyPairGenerator
 import java.security.PrivateKey
 import java.security.SecureRandom
-import java.security.Security
 import java.security.cert.Certificate
 import java.security.cert.CertificateFactory
 import java.security.spec.PKCS8EncodedKeySpec
@@ -164,10 +162,7 @@ object NekoAdb {
                 val loaded = runCatching {
                     val privateKey = KeyFactory.getInstance("RSA")
                         .generatePrivate(PKCS8EncodedKeySpec(keyFile.readBytes()))
-                    val certificate = certFile.inputStream().use {
-                        CertificateFactory.getInstance("X.509").generateCertificate(it)
-                    }
-                    privateKey to certificate
+                    privateKey to parseCertificate(certFile.readBytes())
                 }.getOrNull()
                 if (loaded != null) return loaded
                 // Corrupted on disk; fall through and make a new one.
@@ -178,10 +173,33 @@ object NekoAdb {
             }
         }
 
-        private fun generateIdentity(): Pair<PrivateKey, Certificate> {
-            if (Security.getProvider(BouncyCastleProvider.PROVIDER_NAME) == null) {
-                Security.addProvider(BouncyCastleProvider())
+        /**
+         * Parses a DER certificate. Asks Android's own crypto provider first, then
+         * BouncyCastle, then whatever the platform picks by default.
+         *
+         * Some ROMs ship a provider named "BC" that claims X.509 but cannot build
+         * its parser, so a plain `getInstance("X.509")` fails with
+         * "no such algorithm: X.509 for provider BC". Trying each provider in turn
+         * skips that one.
+         */
+        private fun parseCertificate(der: ByteArray): Certificate {
+            var last: Throwable? = null
+            for (name in listOf("AndroidOpenSSL", "BC", null)) {
+                val parsed = runCatching {
+                    val factory = if (name == null) {
+                        CertificateFactory.getInstance("X.509")
+                    } else {
+                        CertificateFactory.getInstance("X.509", name)
+                    }
+                    factory.generateCertificate(ByteArrayInputStream(der))
+                }
+                parsed.getOrNull()?.let { return it }
+                last = parsed.exceptionOrNull()
             }
+            throw IllegalStateException("Không tạo được chứng chỉ X.509: ${last?.message}", last)
+        }
+
+        private fun generateIdentity(): Pair<PrivateKey, Certificate> {
             val keyPair = KeyPairGenerator.getInstance("RSA").apply {
                 initialize(2048, SecureRandom())
             }.generateKeyPair()
@@ -198,9 +216,9 @@ object NekoAdb {
                 SubjectPublicKeyInfo.getInstance(keyPair.public.encoded)
             )
             val signer = JcaContentSignerBuilder("SHA256WithRSA").build(keyPair.private)
-            val certificate = JcaX509CertificateConverter()
-                .setProvider(BouncyCastleProvider.PROVIDER_NAME)
-                .getCertificate(builder.build(signer))
+            // Parse our own certificate instead of using BC's JCA converter: the
+            // converter asks provider "BC" for X.509, which fails on some ROMs.
+            val certificate = parseCertificate(builder.build(signer).encoded)
             return keyPair.private to certificate
         }
     }
