@@ -114,7 +114,9 @@ dependencies {
     // no Shizuku app required.
     implementation("com.github.MuntashirAkon:libadb-android:3.1.1")
     implementation("org.conscrypt:conscrypt-android:2.5.3")
-    // BouncyCastle (self-signed certificate for the ADB key pair) is already
-    // pulled in transitively by libadb-android; no separate version here to
-    // avoid a duplicate-class clash between bcpkix-jdk18on and -jdk15to18.
+    // Self-signed certificate for the ADB key pair. Same artifact + version
+    // libadb-android already pulls in transitively (as `implementation`, so
+    // not visible to our own compileKotlin unless declared here too) - this
+    // must stay jdk15to18:1.84 to match, or packaging sees duplicate classes.
+    implementation("org.bouncycastle:bcpkix-jdk15to18:1.84")
 }
