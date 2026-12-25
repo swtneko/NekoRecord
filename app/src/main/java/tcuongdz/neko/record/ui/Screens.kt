@@ -351,6 +351,8 @@ fun NekoRecordApp(
             )
     ) {
     if (cute) CuteBackground()
+    else if (glassTheme) GlassBackground()
+    else if (animeTheme) AnimeBackground()
     Scaffold(
         containerColor = if (cute || glassTheme || animeTheme) Color.Transparent else MaterialTheme.colorScheme.surface,
         // The Cute theme has a fixed header and no collapsing app bar. Keep the
@@ -379,6 +381,26 @@ fun NekoRecordApp(
                         }
                         cuteFx.toast("Màu chủ đề: ${next.label} 🎨", 1500L)
                     },
+                    modifier = Modifier.onGloballyPositioned { targetRects["appbar"] = it.boundsInRoot() }
+                )
+            } else if (glassTheme) {
+                GlassTopBar(
+                    title = if (tab == 4 && settingsSection != null) settingsSectionTitle(settingsSection) else cuteTopTitle,
+                    phase = state.phase,
+                    scrolled = cuteScrolled,
+                    showBack = tab == 4 && settingsSection != null,
+                    backLabel = "Cài đặt",
+                    onBack = { settingsSection = null },
+                    modifier = Modifier.onGloballyPositioned { targetRects["appbar"] = it.boundsInRoot() }
+                )
+            } else if (animeTheme) {
+                AnimeTopBar(
+                    title = if (tab == 4 && settingsSection != null) settingsSectionTitle(settingsSection) else cuteTopTitle,
+                    phase = state.phase,
+                    scrolled = cuteScrolled,
+                    showBack = tab == 4 && settingsSection != null,
+                    backLabel = "Cài đặt",
+                    onBack = { settingsSection = null },
                     modifier = Modifier.onGloballyPositioned { targetRects["appbar"] = it.boundsInRoot() }
                 )
             } else if (tab == 4 && settingsSection != null) {
@@ -449,6 +471,20 @@ fun NekoRecordApp(
             if (cute) {
                 CuteDock(
                     items = cuteNavItems,
+                    selected = tab,
+                    onSelect = { tab = it },
+                    modifier = Modifier.onGloballyPositioned { targetRects["nav"] = it.boundsInRoot() }
+                )
+            } else if (glassTheme) {
+                GlassBottomBar(
+                    items = navItems.map { it.first to it.third },
+                    selected = tab,
+                    onSelect = { tab = it },
+                    modifier = Modifier.onGloballyPositioned { targetRects["nav"] = it.boundsInRoot() }
+                )
+            } else if (animeTheme) {
+                AnimeBottomBar(
+                    items = navItems.map { it.first to it.third },
                     selected = tab,
                     onSelect = { tab = it },
                     modifier = Modifier.onGloballyPositioned { targetRects["nav"] = it.boundsInRoot() }

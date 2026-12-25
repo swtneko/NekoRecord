@@ -474,6 +474,26 @@ private val CuteTypography: Typography = Typography().let { base ->
     )
 }
 
+private val AnimeTypography: Typography = Typography().let { base ->
+    base.copy(
+        displayLarge = base.displayLarge.copy(fontWeight = FontWeight.Black),
+        displayMedium = base.displayMedium.copy(fontWeight = FontWeight.Black),
+        displaySmall = base.displaySmall.copy(fontWeight = FontWeight.Black),
+        headlineLarge = base.headlineLarge.copy(fontWeight = FontWeight.Black),
+        headlineMedium = base.headlineMedium.copy(fontWeight = FontWeight.Black),
+        headlineSmall = base.headlineSmall.copy(fontWeight = FontWeight.ExtraBold),
+        titleLarge = base.titleLarge.copy(fontWeight = FontWeight.ExtraBold),
+        titleMedium = base.titleMedium.copy(fontWeight = FontWeight.Bold),
+        titleSmall = base.titleSmall.copy(fontWeight = FontWeight.Bold),
+        bodyLarge = base.bodyLarge.copy(fontWeight = FontWeight.Medium),
+        bodyMedium = base.bodyMedium.copy(fontWeight = FontWeight.Medium),
+        bodySmall = base.bodySmall.copy(fontWeight = FontWeight.Medium),
+        labelLarge = base.labelLarge.copy(fontWeight = FontWeight.Black),
+        labelMedium = base.labelMedium.copy(fontWeight = FontWeight.Bold),
+        labelSmall = base.labelSmall.copy(fontWeight = FontWeight.Bold)
+    )
+}
+
 val LocalAppTheme = staticCompositionLocalOf { AppTheme.MATERIAL }
 
 /** True when the cute theme is on. Screens use it for cards, bars and dots. */
@@ -520,7 +540,11 @@ fun NekoRecordTheme(
     ) {
         MaterialTheme(
             colorScheme = colorScheme,
-            typography = if (cute) CuteTypography else Typography(),
+            typography = when {
+                cute -> CuteTypography
+                anime -> AnimeTypography
+                else -> Typography()
+            },
             shapes = when {
                 cute -> CuteShapes
                 glass -> GlassShapes
