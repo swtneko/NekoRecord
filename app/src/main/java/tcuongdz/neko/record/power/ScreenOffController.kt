@@ -71,15 +71,39 @@ object ScreenOffController {
         return true
     }
 
-    /** Re-apply the display-off command so a foreground app cannot light it up again. */
+    /**
+     * Keep the display off while recording. Only re-apply power-off when the
+     * primary display clearly reports an ON state; calling power-off while it is
+     * already off can crash some ROMs. Stop after repeated failures.
+     */
     private fun startKeepOff(context: Context, method: ScreenOffMethod) {
         stopKeepOff()
         keepOffJob = scope.launch {
+            var consecutiveFailures = 0
             while (turnedOffByUs) {
-                delay(2000)
+                delay(4000)
                 if (!turnedOffByUs) break
-                runCatching { NekoAdb.autoConnect(context) }
-                runShellSilent(context, "cmd display power-off 0")
+                if (!NekoAdb.autoConnect(context)) continue
+                // Only re-apply if the display clearly reports ON.
+                val state = runCatching { displayState(context) }.getOrNull()
+                if (state != DisplayState.ON) {
+                    consecutiveFailures = 0
+                    continue
+                }
+                val ok = runCatching { NekoAdb.shell(context, "cmd display power-off 0").getOrNull() }.getOrNull()
+                val success = ok != null && !ok.lowercase().let {
+                    it.contains("error") || it.contains("exception") || it.contains("unknown command") ||
+                        it.contains("not found") || it.contains("usage:")
+                }
+                if (success) {
+                    consecutiveFailures = 0
+                } else {
+                    consecutiveFailures++
+                    if (consecutiveFailures >= 3) {
+                        // Stop hammering; the device may not support repeated calls.
+                        break
+                    }
+                }
             }
         }
     }
@@ -87,6 +111,39 @@ object ScreenOffController {
     private fun stopKeepOff() {
         keepOffJob?.cancel()
         keepOffJob = null
+    }
+
+    private enum class DisplayState { ON, OFF, UNKNOWN }
+
+    /**
+     * Reads the primary display state. Returns ON only when a field clearly says
+     * ON; OFF when clearly OFF; UNKNOWN otherwise (treated as "do not re-apply",
+     * to avoid crashes).
+     */
+    private suspend fun displayState(context: Context): DisplayState {
+        val displayOut = NekoAdb.shell(context, "dumpsys display").getOrNull()
+        if (displayOut != null) {
+            val lower = displayOut.lowercase()
+            val committed = Regex("committedstate[^a-z0-9]*(on|off|doze)").find(lower)?.groupValues?.get(1)
+            val state = committed ?: Regex("state[^a-z0-9]*(on|off|doze)").find(lower)?.groupValues?.get(1)
+            val chosen = committed ?: state
+            when (chosen) {
+                "on" -> return DisplayState.ON
+                "off", "doze" -> return DisplayState.OFF
+            }
+        }
+        val powerOut = NekoAdb.shell(context, "dumpsys power").getOrNull()
+        if (powerOut != null) {
+            val lower = powerOut.lowercase()
+            val m = Regex("display power[^a-z0-9]*(on|off)").find(lower)
+                ?: Regex("minteractive[^a-z0-9]*(true|false)").find(lower)
+            val v = m?.groupValues?.get(1)
+            when (v) {
+                "on", "true" -> return DisplayState.ON
+                "off", "false" -> return DisplayState.OFF
+            }
+        }
+        return DisplayState.UNKNOWN
     }
 
     private suspend fun runShell(context: Context, command: String): Boolean {
