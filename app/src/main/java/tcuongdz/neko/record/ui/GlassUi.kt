@@ -32,6 +32,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -178,23 +179,28 @@ fun GlassRow(
 ) {
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
-    val scale by animateFloatAsState(
-        targetValue = if (pressed && onClick != null && glassAnimatorsOn()) 0.985f else 1f,
-        animationSpec = GlassSpring,
-        label = "glassRowScale"
+    val scaleX by animateFloatAsState(
+        targetValue = if (pressed && onClick != null && glassAnimatorsOn()) 1.012f else 1f,
+        animationSpec = spring(dampingRatio = 0.45f, stiffness = 420f),
+        label = "glassRowX"
+    )
+    val scaleY by animateFloatAsState(
+        targetValue = if (pressed && onClick != null && glassAnimatorsOn()) 0.975f else 1f,
+        animationSpec = spring(dampingRatio = 0.45f, stiffness = 420f),
+        label = "glassRowY"
     )
     Column(modifier = modifier.fillMaxWidth()) {
         Row(
             Modifier
                 .fillMaxWidth()
                 .graphicsLayer {
-                    scaleX = scale
-                    scaleY = scale
+                    this.scaleX = scaleX
+                    this.scaleY = scaleY
                 }
                 .then(
                     if (onClick != null) Modifier.clickable(
                         interactionSource = interaction,
-                        indication = null,
+                        indication = ripple(color = MaterialTheme.colorScheme.primary.copy(alpha = 0.18f), bounded = true),
                         onClick = onClick
                     ) else Modifier
                 )
@@ -252,16 +258,21 @@ fun GlassCard(
 ) {
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
-    val scale by animateFloatAsState(
-        targetValue = if (pressed && onClick != null && glassAnimatorsOn()) 0.97f else 1f,
-        animationSpec = GlassSpringBouncy,
-        label = "glassCardScale"
+    val scaleX by animateFloatAsState(
+        targetValue = if (pressed && onClick != null && glassAnimatorsOn()) 1.03f else 1f,
+        animationSpec = spring(dampingRatio = 0.45f, stiffness = 340f),
+        label = "glassCardX"
+    )
+    val scaleY by animateFloatAsState(
+        targetValue = if (pressed && onClick != null && glassAnimatorsOn()) 0.96f else 1f,
+        animationSpec = spring(dampingRatio = 0.45f, stiffness = 340f),
+        label = "glassCardY"
     )
     Column(
         modifier
             .graphicsLayer {
-                scaleX = scale
-                scaleY = scale
+                this.scaleX = scaleX
+                this.scaleY = scaleY
             }
             .shadow(
                 elevation = 8.dp,
@@ -279,7 +290,7 @@ fun GlassCard(
             .then(
                 if (onClick != null) Modifier.clickable(
                     interactionSource = interaction,
-                    indication = null,
+                    indication = ripple(color = MaterialTheme.colorScheme.primary.copy(alpha = 0.22f), bounded = true),
                     onClick = onClick
                 ) else Modifier
             )
@@ -374,6 +385,8 @@ fun GlassTabBar(
         ) {
             items.forEachIndexed { index, item ->
                 val isSelected = index == selected
+                val interaction = remember { MutableInteractionSource() }
+                val pressed by interaction.collectIsPressedAsState()
                 val pillAlpha by animateFloatAsState(
                     targetValue = if (isSelected) 1f else 0f,
                     animationSpec = GlassSpring,
@@ -384,14 +397,28 @@ fun GlassTabBar(
                     animationSpec = GlassSpringBouncy,
                     label = "icon$index"
                 )
+                val tabScaleX by animateFloatAsState(
+                    targetValue = if (pressed) 1.06f else 1f,
+                    animationSpec = spring(dampingRatio = 0.42f, stiffness = 400f),
+                    label = "tabX$index"
+                )
+                val tabScaleY by animateFloatAsState(
+                    targetValue = if (pressed) 0.92f else 1f,
+                    animationSpec = spring(dampingRatio = 0.42f, stiffness = 400f),
+                    label = "tabY$index"
+                )
                 Box(
                     Modifier
                         .weight(1f)
                         .height(52.dp)
+                        .graphicsLayer {
+                            this.scaleX = tabScaleX
+                            this.scaleY = tabScaleY
+                        }
                         .clip(RoundedCornerShape(22.dp))
                         .clickable(
-                            interactionSource = remember { MutableInteractionSource() },
-                            indication = null
+                            interactionSource = interaction,
+                            indication = ripple(color = MaterialTheme.colorScheme.primary.copy(alpha = 0.18f), bounded = true)
                         ) { onSelect(index) },
                     contentAlignment = Alignment.Center
                 ) {
@@ -438,7 +465,11 @@ fun GlassTabBar(
     }
 }
 
-/** Primary filled button with iOS spring press. */
+/**
+ * Liquid-glass primary button.
+ * Pressed state deforms like a water droplet: it squishes (wider + shorter)
+ * with a bouncy spring-back, plus a water-ripple indication on touch.
+ */
 @Composable
 fun GlassPrimaryButton(
     text: String,
@@ -448,16 +479,33 @@ fun GlassPrimaryButton(
 ) {
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
-    val scale by animateFloatAsState(
-        targetValue = if (pressed && enabled && glassAnimatorsOn()) 0.96f else 1f,
-        animationSpec = GlassSpringBouncy,
-        label = "glassBtn"
+    val scaleX by animateFloatAsState(
+        targetValue = if (pressed && enabled && glassAnimatorsOn()) 1.05f else 1f,
+        animationSpec = spring(dampingRatio = 0.42f, stiffness = 360f),
+        label = "glassBtnX"
     )
+    val scaleY by animateFloatAsState(
+        targetValue = if (pressed && enabled && glassAnimatorsOn()) 0.90f else 1f,
+        animationSpec = spring(dampingRatio = 0.42f, stiffness = 360f),
+        label = "glassBtnY"
+    )
+    // Water-droplet splash that expands from the centre on press.
+    val droplet = remember { Animatable(0f) }
+    LaunchedEffect(pressed) {
+        if (pressed && enabled && glassAnimatorsOn()) {
+            droplet.snapTo(0f)
+            droplet.animateTo(1f, tween(420))
+        } else {
+            droplet.animateTo(0f, tween(260))
+        }
+    }
+    val rippleColor = if (enabled) Color.White.copy(alpha = 0.35f)
+    else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.18f)
     Box(
         modifier
             .graphicsLayer {
-                scaleX = scale
-                scaleY = scale
+                this.scaleX = scaleX
+                this.scaleY = scaleY
                 alpha = if (enabled) 1f else 0.45f
             }
             .clip(RoundedCornerShape(14.dp))
@@ -465,12 +513,25 @@ fun GlassPrimaryButton(
             .clickable(
                 enabled = enabled,
                 interactionSource = interaction,
-                indication = null,
+                indication = ripple(color = rippleColor, bounded = true),
                 onClick = onClick
             )
             .padding(horizontal = 20.dp, vertical = 14.dp),
         contentAlignment = Alignment.Center
     ) {
+        val p = droplet.value
+        if (p > 0f) {
+            Box(
+                Modifier
+                    .matchParentSize()
+                    .graphicsLayer {
+                        alpha = (1f - p) * 0.45f
+                        this.scaleX = 0.3f + p * 1.9f
+                        this.scaleY = 0.3f + p * 1.9f
+                    }
+                    .background(Color.White.copy(alpha = 0.5f), CircleShape)
+            )
+        }
         Text(
             text = text,
             color = if (enabled) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,

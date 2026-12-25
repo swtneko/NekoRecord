@@ -158,6 +158,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -308,6 +309,7 @@ fun NekoRecordApp(
     val animeTheme = activeTheme == AppTheme.ANIME
     val cuteFx = rememberCuteFxController()
     val cuteScrolled = scrollStates.getOrNull(tab)?.value?.let { it > 16 } == true
+    val glassScrolled = scrollStates.getOrNull(tab)?.value?.let { it > 16 } == true
     val cuteTopTitle = if (tab == 4 && settingsSection != null) {
         settingsSectionTitle(settingsSection)
     } else when (tab) {
@@ -376,6 +378,25 @@ fun NekoRecordApp(
                         containerColor = MaterialTheme.colorScheme.surface
                     ),
                     modifier = Modifier.onGloballyPositioned { targetRects["appbar"] = it.boundsInRoot() }
+                )
+            } else if (glassTheme) {
+                GlassLargeTitle(
+                    title = "NekoRecord",
+                    scrolled = glassScrolled,
+                    modifier = Modifier.onGloballyPositioned { targetRects["appbar"] = it.boundsInRoot() },
+                    trailing = {
+                        StatusBadge(state.phase)
+                        Spacer(Modifier.width(12.dp))
+                    }
+                )
+            } else if (animeTheme) {
+                AnimeHeader(
+                    title = "NekoRecord",
+                    modifier = Modifier.onGloballyPositioned { targetRects["appbar"] = it.boundsInRoot() },
+                    trailing = {
+                        StatusBadge(state.phase)
+                        Spacer(Modifier.width(12.dp))
+                    }
                 )
             } else {
                 LargeTopAppBar(
@@ -802,8 +823,34 @@ private fun Section(
     modifier: Modifier = Modifier,
     content: @Composable ColumnScope.() -> Unit
 ) {
+    val appTheme = LocalAppTheme.current
+    val glass = appTheme == AppTheme.LIQUID_GLASS
+    val anime = appTheme == AppTheme.ANIME
     if (LocalCuteTheme.current) {
         CuteSectionCard(title, subtitle, modifier) { content() }
+        return
+    }
+    if (glass) {
+        GlassGroup(
+            header = title.uppercase(),
+            footer = subtitle,
+            modifier = modifier
+        ) { content() }
+        return
+    }
+    if (anime) {
+        Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            AnimeSectionLabel(title)
+            if (subtitle != null) {
+                Text(
+                    subtitle,
+                    color = AnimeTokens.inkMuted,
+                    fontSize = 12.sp,
+                    modifier = Modifier.padding(start = 4.dp, bottom = 4.dp)
+                )
+            }
+            AnimePanel { content() }
+        }
         return
     }
     Card(
@@ -827,8 +874,29 @@ private fun Section(
 
 @Composable
 private fun RowDivider(inset: Dp = 56.dp) {
+    val appTheme = LocalAppTheme.current
     if (LocalCuteTheme.current) {
         CuteDashedDivider()
+        return
+    }
+    if (appTheme == AppTheme.LIQUID_GLASS) {
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .padding(start = inset)
+                .height(0.5.dp)
+                .background(GlassTokens.hairline())
+        )
+        return
+    }
+    if (appTheme == AppTheme.ANIME) {
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .padding(start = inset)
+                .height(1.dp)
+                .background(AnimeTokens.neonViolet.copy(alpha = 0.22f))
+        )
         return
     }
     HorizontalDivider(
@@ -850,8 +918,64 @@ private fun ListRow(
     onClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
+    val appTheme = LocalAppTheme.current
     if (LocalCuteTheme.current) {
         CuteListRow(title, supporting, leadingIcon, onClick, trailing, modifier)
+        return
+    }
+    if (appTheme == AppTheme.LIQUID_GLASS) {
+        GlassRow(
+            title = title,
+            subtitle = supporting,
+            leading = if (leadingIcon != null) {
+                {
+                    Icon(
+                        leadingIcon,
+                        contentDescription = null,
+                        tint = leadingTint ?: MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(22.dp)
+                    )
+                }
+            } else null,
+            trailing = trailing,
+            onClick = onClick,
+            modifier = modifier
+        )
+        return
+    }
+    if (appTheme == AppTheme.ANIME) {
+        AnimeRow(
+            title = title,
+            subtitle = supporting,
+            leading = if (leadingIcon != null) {
+                {
+                    Box(
+                        Modifier
+                            .size(30.dp)
+                            .background(
+                                (leadingTint ?: AnimeTokens.neonPink).copy(alpha = 0.18f),
+                                RoundedCornerShape(8.dp)
+                            )
+                            .border(
+                                1.dp,
+                                (leadingTint ?: AnimeTokens.neonPink).copy(alpha = 0.6f),
+                                RoundedCornerShape(8.dp)
+                            ),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            leadingIcon,
+                            contentDescription = null,
+                            tint = leadingTint ?: AnimeTokens.neonPink,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                }
+            } else null,
+            trailing = trailing,
+            onClick = onClick,
+            modifier = modifier
+        )
         return
     }
     ListItem(
@@ -1042,23 +1166,13 @@ private fun MonitorTab(
                 }
             )
         }
+        val glassTheme = LocalAppTheme.current == AppTheme.LIQUID_GLASS
+        val animeTheme = LocalAppTheme.current == AppTheme.ANIME
         if (!cute) {
-        // Filled card: one surface tone, no shadow, the same corner radius as
-        // the rest of the Material theme.
-        Card(
-            colors = CardDefaults.cardColors(
-                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
-            ),
-            elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-            shape = MaterialTheme.shapes.large,
-            modifier = Modifier
-                .fillMaxWidth()
-                .onGloballyPositioned { targets["home.status"] = it.boundsInRoot() }
-        ) {
-            Column(
-                modifier = Modifier.padding(NekoSpacing.xl),
-                verticalArrangement = Arrangement.spacedBy(NekoSpacing.lg)
-            ) {
+        val statusModifier = Modifier
+            .fillMaxWidth()
+            .onGloballyPositioned { targets["home.status"] = it.boundsInRoot() }
+        val statusBody: @Composable ColumnScope.() -> Unit = {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(NekoSpacing.sm)
@@ -1108,6 +1222,28 @@ private fun MonitorTab(
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+            }
+        if (glassTheme) {
+            GlassCard(modifier = statusModifier) {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) { statusBody() }
+            }
+        } else if (animeTheme) {
+            AnimeCard(title = "Trạng thái", rarity = AnimeRarity.SSR, modifier = statusModifier) {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) { statusBody() }
+            }
+        } else {
+            Card(
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
+                ),
+                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+                shape = MaterialTheme.shapes.large,
+                modifier = statusModifier
+            ) {
+                Column(
+                    modifier = Modifier.padding(NekoSpacing.xl),
+                    verticalArrangement = Arrangement.spacedBy(NekoSpacing.lg)
+                ) { statusBody() }
             }
         }
         }
@@ -1672,11 +1808,9 @@ private fun LogTab() {
         }
         if (lines.isEmpty()) {
             item(key = "empty") {
-                Surface(
-                    shape = MaterialTheme.shapes.medium,
-                    color = MaterialTheme.colorScheme.surfaceContainerLow,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
+                val glass = LocalAppTheme.current == AppTheme.LIQUID_GLASS
+                val anime = LocalAppTheme.current == AppTheme.ANIME
+                val emptyBody: @Composable () -> Unit = {
                     Column(
                         modifier = Modifier.padding(
                             vertical = NekoSpacing.xxl,
@@ -1697,6 +1831,17 @@ private fun LogTab() {
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
+                }
+                if (glass) {
+                    GlassCard(modifier = Modifier.fillMaxWidth()) { emptyBody() }
+                } else if (anime) {
+                    AnimeCard(rarity = AnimeRarity.R, modifier = Modifier.fillMaxWidth()) { emptyBody() }
+                } else {
+                    Surface(
+                        shape = MaterialTheme.shapes.medium,
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        modifier = Modifier.fillMaxWidth()
+                    ) { emptyBody() }
                 }
             }
         }
@@ -1813,27 +1958,17 @@ private fun SwitchRow(
     onChange: (Boolean) -> Unit
 ) {
     val cute = LocalCuteTheme.current
-    ListItem(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
-            .toggleable(value = checked, role = Role.Switch, onValueChange = onChange),
-        headlineContent = { Text(label, style = MaterialTheme.typography.bodyLarge) },
-        supportingContent = {
-            Text(
-                description,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        },
-        trailingContent = {
+    ListRow(
+        title = label,
+        supporting = description,
+        trailing = {
             if (cute) {
                 CuteSwitch(checked = checked, onChange = onChange)
             } else {
                 Switch(checked = checked, onCheckedChange = null)
             }
         },
-        colors = ListItemDefaults.colors(containerColor = Color.Transparent)
+        onClick = { onChange(!checked) }
     )
 }
 
