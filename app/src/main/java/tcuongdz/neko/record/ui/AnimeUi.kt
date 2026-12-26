@@ -45,6 +45,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
@@ -134,7 +135,7 @@ private fun burstPath(center: Offset, radius: Float, points: Int = 14, spin: Flo
 }
 
 /** A burst that plays once each time [trigger] turns true. */
-private fun Modifier.impactBurst(trigger: Boolean, color: Color): Modifier = androidx.compose.ui.composed {
+private fun Modifier.impactBurst(trigger: Boolean, color: Color): Modifier = composed {
     val t = remember { Animatable(1f) }
     LaunchedEffect(trigger) {
         if (trigger && animeAnimOn()) {
