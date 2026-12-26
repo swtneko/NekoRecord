@@ -2512,33 +2512,29 @@ private fun SettingsTab(
                         ) { v -> onUpdate { it.copy(floatingBallEnabled = v) } }
                         Spacer(Modifier.height(8.dp))
                         FieldLabel("Kích thước bóng: ${settings.floatingBallSizePercent}%")
-                        val onBallSizeChange: (Float) -> Unit = { v ->
-                            val p = (v / 5f).roundToInt() * 5
-                            if (p != settings.floatingBallSizePercent) {
-                                onUpdate { it.copy(floatingBallSizePercent = p) }
-                            }
-                        }
-                        if (LocalAppTheme.current == AppTheme.LIQUID_GLASS) {
-                            GlassSlider(
-                                value = settings.floatingBallSizePercent.toFloat(),
-                                onValueChange = onBallSizeChange,
-                                valueRange = 50f..180f
-                            )
-                        } else {
-                            androidx.compose.material3.Slider(
-                                value = settings.floatingBallSizePercent.toFloat(),
-                                onValueChange = onBallSizeChange,
-                                valueRange = 50f..180f,
-                                colors = when (LocalAppTheme.current) {
-                                    AppTheme.ANIME -> SliderDefaults.colors(
-                                        thumbColor = AnimeTokens.ink,
-                                        activeTrackColor = AnimeTokens.neonPink,
-                                        inactiveTrackColor = AnimeTokens.ink.copy(alpha = 0.20f)
-                                    )
-                                    else -> SliderDefaults.colors()
+                        androidx.compose.material3.Slider(
+                            value = settings.floatingBallSizePercent.toFloat(),
+                            onValueChange = { v ->
+                                val p = (v / 5f).roundToInt() * 5
+                                if (p != settings.floatingBallSizePercent) {
+                                    onUpdate { it.copy(floatingBallSizePercent = p) }
                                 }
-                            )
-                        }
+                            },
+                            valueRange = 50f..180f,
+                            colors = when (LocalAppTheme.current) {
+                                AppTheme.LIQUID_GLASS -> SliderDefaults.colors(
+                                    thumbColor = Color.White,
+                                    activeTrackColor = MaterialTheme.colorScheme.primary,
+                                    inactiveTrackColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)
+                                )
+                                AppTheme.ANIME -> SliderDefaults.colors(
+                                    thumbColor = AnimeTokens.ink,
+                                    activeTrackColor = AnimeTokens.neonPink,
+                                    inactiveTrackColor = AnimeTokens.ink.copy(alpha = 0.20f)
+                                )
+                                else -> SliderDefaults.colors()
+                            }
+                        )
                         Spacer(Modifier.height(8.dp))
                         InfoText(
                             "Chạm bóng để mở menu. Giữ và kéo để đổi vị trí. " +
