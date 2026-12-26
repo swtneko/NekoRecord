@@ -8,14 +8,20 @@ import android.content.pm.ServiceInfo
 import android.graphics.Color
 import android.graphics.PixelFormat
 import android.graphics.PorterDuff
+import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.os.Build
+import android.os.Handler
 import android.os.IBinder
+import android.os.Looper
+import android.os.SystemClock
 import android.provider.Settings
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
+import android.view.ViewConfiguration
+import android.view.ViewOutlineProvider
 import android.view.WindowManager
 import android.widget.FrameLayout
 import android.widget.ImageView
@@ -26,24 +32,40 @@ import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import tcuongdz.neko.record.App
 import tcuongdz.neko.record.R
+import tcuongdz.neko.record.data.SettingsRepository
 import tcuongdz.neko.record.power.ScreenDimmer
 import tcuongdz.neko.record.ui.MainActivity
+import java.util.Locale
 
 /**
- * Floating ball in the style of the LiveNow app: a small "NekoRecord" pill
- * that opens a vertical menu of round buttons (Live Now, Settings, Start)
- * and a close button.
+ * Floating ball in the style of the LiveNow app, in the blue of the logo.
+ * Idle: NekoRecord, Cài đặt, Bắt đầu. Running: the recorded time, with Dừng,
+ * Tạm dừng and Che màn. The dim switch is always there.
  */
 class FloatingBallService : Service() {
 
     private var windowManager: WindowManager? = null
-    private var root: LinearLayout? = null
+    private var root: FrameLayout? = null
     private var ball: View? = null
     private var menu: LinearLayout? = null
     private var params: WindowManager.LayoutParams? = null
 
-    private val red = Color.parseColor("#FF0033")
+    private var logoView: View? = null
+    private var timerView: TextView? = null
+    private var ballX = 0
+    private var ballY = 0
+    private var shownMenuKey = ""
+
+    private val blue = Color.parseColor("#2C69D9")
     private val white = Color.WHITE
+
+    private val handler = Handler(Looper.getMainLooper())
+    private val tick = object : Runnable {
+        override fun run() {
+            refreshBall()
+            handler.postDelayed(this, 500)
+        }
+    }
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -60,6 +82,7 @@ class FloatingBallService : Service() {
     }
 
     override fun onDestroy() {
+        handler.removeCallbacks(tick)
         root?.let { windowManager?.removeView(it) }
         root = null
         runCatching { ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE) }
@@ -100,34 +123,30 @@ class FloatingBallService : Service() {
 
     private fun showBall() {
         if (root != null) return
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !Settings.canDrawOverlays(this)) return
+        if (!Settings.canDrawOverlays(this)) return
         val wm = getSystemService(WINDOW_SERVICE) as WindowManager
         windowManager = wm
 
-        val container = LinearLayout(this).apply {
+        val container = FrameLayout(this)
+        val collapsed = buildBall()
+        val expanded = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
+            visibility = View.GONE
         }
-
-        val collapsed = buildCollapsed()
-        val expanded = buildMenu()
-        expanded.visibility = View.GONE
         container.addView(collapsed)
         container.addView(expanded)
 
         val lp = WindowManager.LayoutParams(
             WindowManager.LayoutParams.WRAP_CONTENT,
             WindowManager.LayoutParams.WRAP_CONTENT,
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O)
-                WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
-            else
-                WindowManager.LayoutParams.TYPE_PHONE,
+            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
             PixelFormat.TRANSLUCENT
         ).apply {
             gravity = Gravity.TOP or Gravity.START
-            x = (resources.displayMetrics.widthPixels - dp(92)).coerceAtLeast(0)
-            y = dp(240)
+            x = (resources.displayMetrics.widthPixels - dp(BALL_DP)).coerceAtLeast(0)
+            y = dp(320)
         }
 
         wm.addView(container, lp)
@@ -135,49 +154,45 @@ class FloatingBallService : Service() {
         ball = collapsed
         menu = expanded
         params = lp
+
+        handler.removeCallbacks(tick)
+        handler.post(tick)
     }
 
     // ------------------------------------------------------------- collapsed
 
-    private fun buildCollapsed(): View {
-        // A small rounded label in the theme accent, like the pills in the app.
-        val accent = accentColor()
-        val pill = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
+    /** The app logo while idle; a blue timer while running. */
+    private fun buildBall(): View {
+        val logo = ImageView(this).apply {
+            setImageResource(R.drawable.ball_logo)
+            scaleType = ImageView.ScaleType.CENTER_CROP
+            background = circleDrawable(blue)
+            outlineProvider = ViewOutlineProvider.BACKGROUND
+            clipToOutline = true
+        }
+        val timer = TextView(this).apply {
             gravity = Gravity.CENTER
-            background = GradientDrawable().apply {
-                orientation = GradientDrawable.Orientation.TL_BR
-                colors = intArrayOf(accent, darken(accent, 0.3f))
-                cornerRadius = dp(20).toFloat()
-                setStroke(dp(1), Color.parseColor("#40FFFFFF"))
-            }
-            setPadding(dp(8), dp(4), dp(8), dp(4))
-            elevation = dp(2).toFloat()
-        }
-
-        val label = TextView(this).apply {
-            text = "NekoRecord"
             setTextColor(white)
-            textSize = 8f
-            maxLines = 1
-            setTypeface(typeface, android.graphics.Typeface.BOLD)
-            letterSpacing = 0.03f
+            textSize = 12f
+            setTypeface(typeface, Typeface.BOLD)
+            background = circleDrawable(blue).apply { setStroke(dp(2), white) }
+            visibility = View.GONE
         }
-        pill.addView(label)
-
-        // Transparent padding keeps the touch target big without a bigger ball.
-        val touchTarget = FrameLayout(this).apply {
-            setPadding(dp(10), dp(8), dp(10), dp(8))
-            addView(pill)
+        val holder = FrameLayout(this).apply {
+            addView(logo, FrameLayout.LayoutParams(dp(BALL_DP), dp(BALL_DP)))
+            addView(timer, FrameLayout.LayoutParams(dp(BALL_DP), dp(BALL_DP)))
         }
+        logoView = logo
+        timerView = timer
 
+        val slop = ViewConfiguration.get(this).scaledTouchSlop
         var downX = 0f
         var downY = 0f
         var startX = 0
         var startY = 0
         var moved = false
 
-        touchTarget.setOnTouchListener { view, event ->
+        holder.setOnTouchListener { _, event ->
             val lp = params ?: return@setOnTouchListener false
             when (event.action) {
                 MotionEvent.ACTION_DOWN -> {
@@ -191,114 +206,133 @@ class FloatingBallService : Service() {
                 MotionEvent.ACTION_MOVE -> {
                     val dx = (event.rawX - downX).toInt()
                     val dy = (event.rawY - downY).toInt()
-                    if (kotlin.math.abs(dx) > 8 || kotlin.math.abs(dy) > 8) moved = true
-                    lp.x = startX + dx
-                    lp.y = startY + dy
-                    windowManager?.updateViewLayout(root, lp)
+                    if (kotlin.math.abs(dx) > slop || kotlin.math.abs(dy) > slop) moved = true
+                    if (moved) {
+                        lp.x = startX + dx
+                        lp.y = startY + dy
+                        updateWindow()
+                    }
                     true
                 }
                 MotionEvent.ACTION_UP -> {
-                    if (!moved) expand()
+                    if (moved) {
+                        // Stick to the nearer side of the screen.
+                        val width = resources.displayMetrics.widthPixels
+                        lp.x = if (lp.x + dp(BALL_DP) / 2 < width / 2) 0 else width - dp(BALL_DP)
+                        updateWindow()
+                    } else {
+                        expand()
+                    }
                     true
                 }
                 else -> false
             }
         }
-
-        return touchTarget
+        return holder
     }
 
-    /** Android 12+ theme accent, so the ball matches the app. */
-    private fun accentColor(): Int =
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            runCatching { getColor(android.R.color.system_accent1_600) }.getOrDefault(red)
-        } else {
-            red
+    private fun refreshBall() {
+        val state = MonitorBus.state.value
+        logoView?.visibility = if (state.running) View.GONE else View.VISIBLE
+        timerView?.apply {
+            visibility = if (state.running) View.VISIBLE else View.GONE
+            text = when {
+                !state.capturing -> "Chờ\nlive"
+                state.paused -> "${clock(state)}\nTạm dừng"
+                state.covered -> "${clock(state)}\nĐang che"
+                else -> clock(state)
+            }
         }
+        // The buttons follow the state, also when a live ends with the menu open.
+        if (menu?.visibility == View.VISIBLE && menuKey() != shownMenuKey) expand()
+    }
 
-    private fun darken(color: Int, amount: Float): Int = Color.rgb(
-        (Color.red(color) * (1f - amount)).toInt().coerceIn(0, 255),
-        (Color.green(color) * (1f - amount)).toInt().coerceIn(0, 255),
-        (Color.blue(color) * (1f - amount)).toInt().coerceIn(0, 255)
-    )
+    private fun clock(state: MonitorState): String {
+        val total = state.recordedMs(SystemClock.elapsedRealtime()) / 1000
+        val h = total / 3600
+        val m = total % 3600 / 60
+        val s = total % 60
+        return if (h > 0) {
+            String.format(Locale.US, "%d:%02d:%02d", h, m, s)
+        } else {
+            String.format(Locale.US, "%02d:%02d", m, s)
+        }
+    }
 
     // ---------------------------------------------------------------- expanded
 
-    private fun buildMenu(): LinearLayout {
-        val column = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER_HORIZONTAL
+    private fun menuKey(): String {
+        val s = MonitorBus.state.value
+        return "${s.running}|${s.capturing}|${s.paused}|${s.covered}|${ScreenDimmer.isDimmed}"
+    }
+
+    private fun fillMenu(column: LinearLayout) {
+        column.removeAllViews()
+        val state = MonitorBus.state.value
+        if (!state.running) {
+            column.addView(menuItem(R.drawable.ball_ic_record, "NekoRecord") { openApp(tab = 0) })
+            column.addView(menuItem(R.drawable.ball_ic_settings, "Cài đặt") { openApp(tab = 4) })
+            column.addView(menuItem(R.drawable.ball_ic_start, "Bắt đầu") {
+                openApp(tab = 0, autoStart = true)
+            })
+            column.addView(dimItem())
+        } else {
+            column.addView(menuItem(R.drawable.ball_ic_stop, "Dừng") {
+                send(MonitorService.ACTION_STOP)
+            })
+            if (state.capturing) {
+                column.addView(menuItem(
+                    if (state.paused) R.drawable.ball_ic_resume else R.drawable.ball_ic_pause,
+                    if (state.paused) "Tiếp tục" else "Tạm dừng"
+                ) { send(MonitorService.ACTION_TOGGLE_PAUSE) })
+                column.addView(menuItem(
+                    if (state.covered) R.drawable.ball_ic_uncover else R.drawable.ball_ic_cover,
+                    if (state.covered) "Bỏ che" else "Che màn"
+                ) { send(MonitorService.ACTION_TOGGLE_COVER) })
+            } else {
+                column.addView(menuItem(R.drawable.ball_ic_settings, "Cài đặt") { openApp(tab = 4) })
+            }
+            column.addView(dimItem())
         }
-        column.addView(menuItem(android.R.drawable.ic_menu_camera, "Live Now") {
-            openApp(tab = 1)
-        })
-        column.addView(menuItem(android.R.drawable.ic_menu_preferences, "Settings") {
-            openApp(tab = 4)
-        })
-        column.addView(menuItem(android.R.drawable.ic_menu_view, "Giảm/Bật sáng") {
-            val now = ScreenDimmer.toggle(this@FloatingBallService)
-            android.widget.Toast.makeText(
-                this@FloatingBallService,
-                if (now) "Đã giảm sáng" else "Đã bật sáng",
-                android.widget.Toast.LENGTH_SHORT
-            ).show()
-            collapse()
-        })
-        column.addView(recordItem("Start") {
-            openApp(tab = 0, autoStart = true)
-        })
         column.addView(closeItem())
-        return column
+    }
+
+    private fun dimItem(): View {
+        val dimmed = ScreenDimmer.isDimmed
+        return menuItem(
+            if (dimmed) R.drawable.ball_ic_bright else R.drawable.ball_ic_dim,
+            if (dimmed) "Bật sáng" else "Giảm sáng"
+        ) {
+            val s = SettingsRepository(this).current
+            ScreenDimmer.setLevel(s.dimLevelPercent / 100f)
+            ScreenDimmer.setColor(s.dimColor.color.toInt())
+            ScreenDimmer.toggle(this)
+            collapse()
+        }
     }
 
     private fun menuItem(iconRes: Int, label: String, onClick: () -> Unit): View {
         val button = FrameLayout(this).apply {
             background = circleDrawable(white)
-            isClickable = true
+            contentDescription = label
             setOnClickListener { onClick() }
         }
         val icon = ImageView(this).apply {
             setImageResource(iconRes)
-            setColorFilter(accentColor(), PorterDuff.Mode.SRC_IN)
+            setColorFilter(blue, PorterDuff.Mode.SRC_IN)
         }
-        button.addView(icon, FrameLayout.LayoutParams(dp(26), dp(26), Gravity.CENTER))
-        return item(button, label)
-    }
-
-    /** A red ring, like the record button on a camera. */
-    private fun recordItem(label: String, onClick: () -> Unit): View {
-        val inner = View(this).apply {
-            background = GradientDrawable().apply {
-                shape = GradientDrawable.OVAL
-                setStroke(dp(3), accentColor())
-                setColor(Color.TRANSPARENT)
-            }
-        }
-        val button = FrameLayout(this).apply {
-            background = circleDrawable(white)
-            isClickable = true
-            setOnClickListener { onClick() }
-        }
-        button.addView(inner, FrameLayout.LayoutParams(dp(26), dp(26), Gravity.CENTER))
+        button.addView(icon, FrameLayout.LayoutParams(dp(24), dp(24), Gravity.CENTER))
         return item(button, label)
     }
 
     private fun closeItem(): View {
         val button = FrameLayout(this).apply {
-            background = circleDrawable(Color.parseColor("#CC444444"))
-            isClickable = true
+            background = circleDrawable(Color.parseColor("#CC0E2A5E"))
+            contentDescription = "Đóng"
             setOnClickListener { collapse() }
         }
-        val cross = TextView(this).apply {
-            text = "✕"
-            setTextColor(white)
-            textSize = 20f
-        }
-        button.addView(cross, FrameLayout.LayoutParams(
-            FrameLayout.LayoutParams.WRAP_CONTENT,
-            FrameLayout.LayoutParams.WRAP_CONTENT,
-            Gravity.CENTER
-        ))
+        val icon = ImageView(this).apply { setImageResource(R.drawable.ball_ic_close) }
+        button.addView(icon, FrameLayout.LayoutParams(dp(22), dp(22), Gravity.CENTER))
         return item(button, null)
     }
 
@@ -306,19 +340,19 @@ class FloatingBallService : Service() {
         val column = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
-            setPadding(0, dp(6), 0, dp(10))
+            setPadding(0, dp(3), 0, dp(3))
         }
-        column.addView(button, LinearLayout.LayoutParams(dp(56), dp(56)))
+        column.addView(button, LinearLayout.LayoutParams(dp(48), dp(48)))
         if (label != null) {
             val text = TextView(this).apply {
                 text = label
                 setTextColor(white)
-                textSize = 12f
+                textSize = 11f
                 gravity = Gravity.CENTER
-                setShadowLayer(4f, 0f, 1f, Color.BLACK)
-                setPadding(0, dp(4), 0, 0)
+                maxLines = 1
+                setShadowLayer(6f, 0f, 1f, Color.BLACK)
             }
-            column.addView(text)
+            column.addView(text, LinearLayout.LayoutParams(dp(MENU_DP), LinearLayout.LayoutParams.WRAP_CONTENT))
         }
         return column
     }
@@ -330,16 +364,45 @@ class FloatingBallService : Service() {
 
     // ---------------------------------------------------------------- actions
 
+    /** Opens the menu upwards, so the close button stays near the ball. */
     private fun expand() {
+        val lp = params ?: return
+        val column = menu ?: return
+        if (column.visibility != View.VISIBLE) {
+            ballX = lp.x
+            ballY = lp.y
+        }
+        fillMenu(column)
+        shownMenuKey = menuKey()
         ball?.visibility = View.GONE
-        menu?.visibility = View.VISIBLE
-        root?.let { r -> params?.let { windowManager?.updateViewLayout(r, it) } }
+        column.visibility = View.VISIBLE
+        column.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED)
+        val metrics = resources.displayMetrics
+        lp.x = ballX.coerceIn(0, (metrics.widthPixels - column.measuredWidth).coerceAtLeast(0))
+        lp.y = (ballY + dp(BALL_DP) - column.measuredHeight)
+            .coerceIn(0, (metrics.heightPixels - column.measuredHeight).coerceAtLeast(0))
+        updateWindow()
     }
 
     private fun collapse() {
+        val lp = params ?: return
+        if (menu?.visibility != View.VISIBLE) return
         menu?.visibility = View.GONE
         ball?.visibility = View.VISIBLE
-        root?.let { r -> params?.let { windowManager?.updateViewLayout(r, it) } }
+        lp.x = ballX
+        lp.y = ballY
+        updateWindow()
+    }
+
+    private fun updateWindow() {
+        val view = root ?: return
+        val lp = params ?: return
+        windowManager?.updateViewLayout(view, lp)
+    }
+
+    private fun send(action: String) {
+        collapse()
+        runCatching { startService(Intent(this, MonitorService::class.java).setAction(action)) }
     }
 
     private fun openApp(tab: Int, autoStart: Boolean = false) {
@@ -354,6 +417,8 @@ class FloatingBallService : Service() {
 
     companion object {
         private const val NOTIF_ID = 43
+        private const val BALL_DP = 56
+        private const val MENU_DP = 76
 
         fun start(context: Context) {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M &&

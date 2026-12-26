@@ -1,5 +1,6 @@
 package tcuongdz.neko.record.service
 
+import android.os.SystemClock
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import java.text.SimpleDateFormat
@@ -14,8 +15,23 @@ data class MonitorState(
     val details: String = "",
     val hasProjection: Boolean = false,
     val currentBitrateKbps: Int = 0,
-    val log: List<String> = emptyList()
-)
+    val log: List<String> = emptyList(),
+    /** True between the start and the end of one recording/stream. */
+    val capturing: Boolean = false,
+    val paused: Boolean = false,
+    val covered: Boolean = false,
+    /** [SystemClock.elapsedRealtime] values used for the timer. */
+    val captureStartMs: Long = 0L,
+    val pauseStartMs: Long = 0L,
+    val pausedTotalMs: Long = 0L
+) {
+    /** Recorded time, without the paused parts. */
+    fun recordedMs(now: Long): Long {
+        if (!capturing) return 0L
+        val end = if (paused) pauseStartMs else now
+        return (end - captureStartMs - pausedTotalMs).coerceAtLeast(0L)
+    }
+}
 
 /** Shared state between the service and the UI. */
 object MonitorBus {
@@ -39,6 +55,32 @@ object MonitorBus {
 
     fun setBitrate(kbps: Int) {
         _state.value = _state.value.copy(currentBitrateKbps = kbps)
+    }
+
+    fun captureStarted() {
+        _state.value = _state.value.copy(
+            capturing = true, paused = false, covered = false,
+            captureStartMs = SystemClock.elapsedRealtime(), pauseStartMs = 0L, pausedTotalMs = 0L
+        )
+    }
+
+    fun captureStopped() {
+        _state.value = _state.value.copy(capturing = false, paused = false, covered = false)
+    }
+
+    fun setPaused(paused: Boolean) {
+        val s = _state.value
+        if (s.paused == paused) return
+        val now = SystemClock.elapsedRealtime()
+        _state.value = if (paused) {
+            s.copy(paused = true, pauseStartMs = now)
+        } else {
+            s.copy(paused = false, pausedTotalMs = s.pausedTotalMs + (now - s.pauseStartMs))
+        }
+    }
+
+    fun setCovered(covered: Boolean) {
+        _state.value = _state.value.copy(covered = covered)
     }
 
     fun log(message: String) {

@@ -155,6 +155,28 @@ class MonitorService : Service() {
                 return START_STICKY
             }
 
+            ACTION_TOGGLE_PAUSE -> {
+                val pause = !MonitorBus.state.value.paused
+                if (MonitorBus.state.value.capturing && engine?.setPaused(pause, repo.current) == true) {
+                    MonitorBus.setPaused(pause)
+                    log(if (pause) "Đã tạm dừng" else "Đã tiếp tục")
+                } else {
+                    log("Không tạm dừng/tiếp tục được")
+                }
+                return START_STICKY
+            }
+
+            ACTION_TOGGLE_COVER -> {
+                val cover = !MonitorBus.state.value.covered
+                if (MonitorBus.state.value.capturing && engine?.setCovered(cover, repo.current) == true) {
+                    MonitorBus.setCovered(cover)
+                    log(if (cover) "Đã che màn hình với người xem" else "Đã bỏ che màn hình")
+                } else {
+                    log("Không che được màn hình")
+                }
+                return START_STICKY
+            }
+
             ACTION_START -> {
                 startAsForeground("Starting")
                 MonitorBus.setRunning(true)
@@ -352,6 +374,7 @@ class MonitorService : Service() {
         val sendEndpoint = if (s.streamMode == StreamMode.SCREEN_RECORD) null else endpoint
         val recordPath = capture.startCapture(s, sendEndpoint)
         recordedFile = recordPath?.let { File(it) }
+        if (recordPath != null || sendEndpoint != null) MonitorBus.captureStarted()
 
         if (recordPath != null) log("Đang quay video: ${File(recordPath).name} (sẽ lưu vào Movies/NekoRecord khi kết thúc)")
 
@@ -425,6 +448,7 @@ class MonitorService : Service() {
 
         engine?.stopCapture()
         streaming = false
+        MonitorBus.captureStopped()
 
         runCatching { ScreenDimmer.restore(applicationContext) }
 
@@ -649,6 +673,7 @@ class MonitorService : Service() {
         engine = null
         streaming = false
         projectionAlive = false
+        MonitorBus.captureStopped()
         // Save the recorded MP4 to the user-visible location before dropping
         // the reference, so a manual stop or service death does not leave the
         // file stuck in the app-private Android/data directory.
@@ -756,6 +781,8 @@ class MonitorService : Service() {
         const val ACTION_START = "tcuongdz.neko.record.action.START"
         const val ACTION_STOP = "tcuongdz.neko.record.action.STOP"
         const val ACTION_TOGGLE_DIM = "tcuongdz.neko.record.action.TOGGLE_DIM"
+        const val ACTION_TOGGLE_PAUSE = "tcuongdz.neko.record.action.TOGGLE_PAUSE"
+        const val ACTION_TOGGLE_COVER = "tcuongdz.neko.record.action.TOGGLE_COVER"
         const val ACTION_TEST = "tcuongdz.neko.record.action.TEST"
         const val EXTRA_RESULT_CODE = "result_code"
         const val EXTRA_RESULT_DATA = "result_data"

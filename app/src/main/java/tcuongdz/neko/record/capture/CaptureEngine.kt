@@ -287,7 +287,11 @@ class CaptureEngine(
         // selected fps so the stream and the MP4 keep a steady frame rate.
         runCatching { gs.getGlInterface().setForceRender(true, settings.activeQuality.fps.coerceIn(1, 60)) }
 
-        startLogo(gs, settings)
+        covered = false
+        paused = false
+        logoStep = 0 // bottom-left first
+        applyOverlays(gs, settings)
+        startLogoJumps()
 
         running = true
         recordPath
@@ -298,7 +302,7 @@ class CaptureEngine(
         val gs = stream ?: return@onMainThread
         runCatching { gs.stopStream() }
         runCatching { if (gs.isRecording) gs.stopRecord() }
-        stopLogo(gs)
+        clearOverlays(gs)
         runCatching { gs.getGlInterface().setForceRender(false) }
         lastBitrateKbps = 0
         running = true
@@ -333,7 +337,7 @@ class CaptureEngine(
     }
 
     private fun releaseInternal() {
-        stream?.let { stopLogo(it) }
+        stream?.let { clearOverlays(it) }
         val gs = stream
         stream = null
         running = false
@@ -417,8 +421,77 @@ class CaptureEngine(
         }
     }
 
-    /** Draws the logo into every frame, so the MP4 and the stream both have it. */
-    private fun startLogo(gs: GenericStream, settings: Settings) {
+    // ------------------------------------------------------------ overlays
+
+    private var covered = false
+    private var paused = false
+
+    /** Hides the screen from viewers. The phone itself keeps working as usual. */
+    fun setCovered(cover: Boolean, settings: Settings): Boolean = onMainThread {
+        val gs = stream ?: return@onMainThread false
+        covered = cover
+        applyOverlays(gs, settings)
+    }
+
+    /**
+     * Pauses one live. The MP4 skips the paused part. A stream cannot stop
+     * sending, so viewers see the cover picture and hear nothing.
+     */
+    fun setPaused(pause: Boolean, settings: Settings): Boolean = onMainThread {
+        val gs = stream ?: return@onMainThread false
+        paused = pause
+        runCatching {
+            if (gs.isRecording) {
+                if (pause) gs.pauseRecord() else gs.resumeRecord()
+            }
+            setMuted(gs, pause)
+        }.onFailure {
+            onLog("Tạm dừng lỗi: ${it.message}")
+            return@onMainThread false
+        }
+        applyOverlays(gs, settings)
+        true
+    }
+
+    private fun setMuted(gs: GenericStream, mute: Boolean) {
+        when (val source = gs.audioSource) {
+            is MicrophoneSource -> if (mute) source.mute() else source.unMute()
+            is InternalAudioSource -> if (mute) source.mute() else source.unMute()
+            is MixAudioSource -> if (mute) source.mute() else source.unMute()
+            else -> Unit
+        }
+    }
+
+    /**
+     * Draws into every frame, so the MP4 and the stream both have it. The cover
+     * goes first, so the logo always stays on top.
+     */
+    private fun applyOverlays(gs: GenericStream, settings: Settings): Boolean {
+        val q = settings.activeQuality
+        val portrait = q.orientation == Orientation.PORTRAIT
+        val frameW = if (portrait) minOf(q.videoWidth, q.videoHeight) else maxOf(q.videoWidth, q.videoHeight)
+        val frameH = if (portrait) maxOf(q.videoWidth, q.videoHeight) else minOf(q.videoWidth, q.videoHeight)
+
+        logoFilter = null
+        runCatching { gs.getGlInterface().clearFilters() }
+
+        var ok = true
+        if (covered || paused) {
+            ok = runCatching {
+                val picture = CoverImage.render(context, frameW, frameH)
+                val filter = ImageFilterRender()
+                gs.getGlInterface().addFilter(filter)
+                filter.setImage(picture)
+                filter.setScale(100f, 100f)
+                filter.setPosition(TranslateTo.TOP_LEFT)
+                filter.alpha = 1f
+            }.onFailure { onLog("Che màn hình: lỗi (${it.message})") }.isSuccess
+        }
+        addLogo(gs, frameW, frameH)
+        return ok
+    }
+
+    private fun addLogo(gs: GenericStream, frameW: Int, frameH: Int) {
         val bmp = runCatching {
             context.assets.open("watermark.png").use { BitmapFactory.decodeStream(it) }
         }.getOrNull()
@@ -427,10 +500,6 @@ class CaptureEngine(
             return
         }
         runCatching {
-            val q = settings.activeQuality
-            val portrait = q.orientation == Orientation.PORTRAIT
-            val frameW = if (portrait) minOf(q.videoWidth, q.videoHeight) else maxOf(q.videoWidth, q.videoHeight)
-            val frameH = if (portrait) maxOf(q.videoWidth, q.videoHeight) else minOf(q.videoWidth, q.videoHeight)
             // Width = 30% of the short side; height keeps the logo aspect.
             val widthPx = minOf(frameW, frameH) * LOGO_WIDTH_RATIO
             val heightPx = widthPx * bmp.height / bmp.width
@@ -438,27 +507,30 @@ class CaptureEngine(
             val percentY = heightPx / frameH * 100f
 
             val filter = ImageFilterRender()
-            gs.getGlInterface().setFilter(filter)
+            gs.getGlInterface().addFilter(filter)
             filter.setImage(bmp)
             filter.setScale(percentX, percentY)
-            filter.setPosition(TranslateTo.BOTTOM_LEFT)
+            filter.setPosition(corners[logoStep])
             filter.alpha = 1f
             logoFilter = filter
-            logoStep = 0 // bottom-left first
-            mainHandler.removeCallbacks(logoTick)
-            mainHandler.postDelayed(logoTick, LOGO_STAY_MS)
         }.onFailure {
             onLog("Logo: không bật được (${it.message})")
             logoFilter = null
         }
     }
 
-    private fun stopLogo(gs: GenericStream) {
+    private fun startLogoJumps() {
         mainHandler.removeCallbacks(logoTick)
-        if (logoFilter != null) {
-            runCatching { gs.getGlInterface().clearFilters() }
-            logoFilter = null
-        }
+        mainHandler.postDelayed(logoTick, LOGO_STAY_MS)
+    }
+
+    private fun clearOverlays(gs: GenericStream) {
+        mainHandler.removeCallbacks(logoTick)
+        logoFilter = null
+        runCatching { gs.getGlInterface().clearFilters() }
+        if (paused) runCatching { setMuted(gs, false) }
+        covered = false
+        paused = false
     }
 
     private companion object {

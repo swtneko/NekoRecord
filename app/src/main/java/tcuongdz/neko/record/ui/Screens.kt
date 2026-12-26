@@ -133,6 +133,7 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.boundsInRoot
@@ -2113,7 +2114,7 @@ private fun SettingsTab(
                 RowDivider()
                 ListRow(
                     "Màn hình",
-                    "Giảm sáng, màu và mức dim",
+                    "Ảnh che màn hình, giảm sáng",
                     Icons.Rounded.Visibility,
                     onClick = { onSectionChange("screen") },
                     trailing = { Icon(Icons.Rounded.ChevronRight, contentDescription = null) }
@@ -2349,7 +2350,7 @@ private fun SettingsTab(
                     Section("Bóng nổi", "Bóng NekoRecord nổi trên màn hình.") {
                         SwitchRow(
                             "Bật bóng nổi",
-                            "Hiện bóng NekoRecord, Settings, Start trên màn hình",
+                            "Menu gồm NekoRecord, Cài đặt, Bắt đầu; khi quay có Dừng, Tạm dừng, Che màn",
                             settings.floatingBallEnabled
                         ) { v -> onUpdate { it.copy(floatingBallEnabled = v) } }
                         Spacer(Modifier.height(8.dp))
@@ -2360,6 +2361,12 @@ private fun SettingsTab(
                     }
                 }
                 "screen" -> {
+                    Section(
+                        "Ảnh che màn hình",
+                        "Khi bấm Che màn hoặc Tạm dừng trên bóng nổi, người xem chỉ thấy ảnh này."
+                    ) {
+                        CoverImagePicker()
+                    }
                     val context = LocalContext.current
                     var dimmed by remember { mutableStateOf(tcuongdz.neko.record.power.ScreenDimmer.isDimmed) }
                     Section("Giảm sáng màn hình (dim)", "Bật/tắt và chỉnh mức giảm sáng. Hoạt động cả khi chưa live và đang live.") {
@@ -2782,4 +2789,47 @@ private fun TutorialDialog(onDismiss: () -> Unit) {
             OutlinedButton(onClick = onDismiss) { Text("Bỏ qua") }
         }
     )
+}
+
+@Composable
+private fun CoverImagePicker() {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var version by remember { mutableStateOf(0) }
+    val preview = remember(version) {
+        tcuongdz.neko.record.capture.CoverImage.render(context, 270, 480).asImageBitmap()
+    }
+    val hasCustom = remember(version) { tcuongdz.neko.record.capture.CoverImage.exists(context) }
+    val picker = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.GetContent()
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            val ok = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                tcuongdz.neko.record.capture.CoverImage.save(context, uri)
+            }
+            if (ok) version++
+            else android.widget.Toast.makeText(context, "Không đọc được ảnh", android.widget.Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    androidx.compose.foundation.Image(
+        bitmap = preview,
+        contentDescription = "Ảnh che màn hình hiện tại",
+        modifier = Modifier.fillMaxWidth().height(200.dp)
+    )
+    Spacer(Modifier.height(8.dp))
+    Button(onClick = { picker.launch("image/*") }, modifier = Modifier.fillMaxWidth()) {
+        Text("Chọn ảnh")
+    }
+    if (hasCustom) {
+        Spacer(Modifier.height(8.dp))
+        OutlinedButton(
+            onClick = {
+                tcuongdz.neko.record.capture.CoverImage.delete(context)
+                version++
+            },
+            modifier = Modifier.fillMaxWidth()
+        ) { Text("Dùng ảnh mặc định") }
+    }
 }
