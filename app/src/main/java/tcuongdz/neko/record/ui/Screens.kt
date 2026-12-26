@@ -42,7 +42,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -83,8 +82,7 @@ import androidx.compose.material.icons.rounded.Videocam
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button as M3Button
-import androidx.compose.material3.OutlinedButton as M3OutlinedButton
+import androidx.compose.material3.Button
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -101,11 +99,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SliderDefaults
-import androidx.compose.material3.TextFieldColors
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
@@ -135,7 +132,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -333,7 +329,6 @@ fun NekoRecordApp(
     ) {
     Box(Modifier.fillMaxSize()) {
     if (cute) CuteBackground()
-    if (glassTheme) GlassBackdropHost(glassBackdrops)
     if (animeTheme) AnimeBackdrop()
     Scaffold(
         containerColor = if (cute || glassTheme || animeTheme) Color.Transparent else MaterialTheme.colorScheme.surface,
@@ -365,35 +360,6 @@ fun NekoRecordApp(
                     },
                     modifier = Modifier.onGloballyPositioned { targetRects["appbar"] = it.boundsInRoot() }
                 )
-            } else if (glassTheme) {
-                val inSection = tab == 4 && settingsSection != null
-                val backAction: (() -> Unit)? = if (inSection) ({ settingsSection = null }) else null
-                GlassLargeTitle(
-                    title = if (inSection) settingsSectionTitle(settingsSection) else "NekoRecord",
-                    scrolled = glassScrolled,
-                    onBack = backAction,
-                    modifier = Modifier.onGloballyPositioned { targetRects["appbar"] = it.boundsInRoot() },
-                    trailing = if (inSection) null else {
-                        {
-                            StatusBadge(state.phase)
-                            Spacer(Modifier.width(12.dp))
-                        }
-                    }
-                )
-            } else if (animeTheme) {
-                val inSection = tab == 4 && settingsSection != null
-                val backAction: (() -> Unit)? = if (inSection) ({ settingsSection = null }) else null
-                AnimeHeader(
-                    title = if (inSection) settingsSectionTitle(settingsSection) else "NekoRecord",
-                    onBack = backAction,
-                    modifier = Modifier.onGloballyPositioned { targetRects["appbar"] = it.boundsInRoot() },
-                    trailing = if (inSection) null else {
-                        {
-                            StatusBadge(state.phase)
-                            Spacer(Modifier.width(12.dp))
-                        }
-                    }
-                )
             } else if (tab == 4 && settingsSection != null) {
                 // Sub screen of Settings: small app bar with a back arrow.
                 TopAppBar(
@@ -414,6 +380,25 @@ fun NekoRecordApp(
                         containerColor = MaterialTheme.colorScheme.surface
                     ),
                     modifier = Modifier.onGloballyPositioned { targetRects["appbar"] = it.boundsInRoot() }
+                )
+            } else if (glassTheme) {
+                GlassLargeTitle(
+                    title = "NekoRecord",
+                    scrolled = glassScrolled,
+                    modifier = Modifier.onGloballyPositioned { targetRects["appbar"] = it.boundsInRoot() },
+                    trailing = {
+                        StatusBadge(state.phase)
+                        Spacer(Modifier.width(12.dp))
+                    }
+                )
+            } else if (animeTheme) {
+                AnimeHeader(
+                    title = "NekoRecord",
+                    modifier = Modifier.onGloballyPositioned { targetRects["appbar"] = it.boundsInRoot() },
+                    trailing = {
+                        StatusBadge(state.phase)
+                        Spacer(Modifier.width(12.dp))
+                    }
                 )
             } else {
                 LargeTopAppBar(
@@ -438,7 +423,7 @@ fun NekoRecordApp(
             }
         },
         floatingActionButton = {
-            if (!cute && !glassTheme && !animeTheme && tab == 0) {
+            if (!cute && tab == 0) {
                 ExtendedFloatingActionButton(
                     onClick = if (state.running) onStop else onStart,
                     shape = MaterialTheme.shapes.large,
@@ -519,6 +504,7 @@ fun NekoRecordApp(
             }
         }
     ) { padding ->
+        GlassSceneIf(glassTheme, glassBackdrops) {
         AnimatedContent(
             targetState = tab,
             transitionSpec = {
@@ -585,6 +571,7 @@ fun NekoRecordApp(
                     }
                 }
             }
+        }
         }
     }
 
@@ -856,20 +843,17 @@ private fun Section(
         return
     }
     if (anime) {
-        val accent = animeAccent(title)
-        Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            AnimeSectionLabel(title, accent = accent)
+        Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            AnimeSectionLabel(title)
             if (subtitle != null) {
                 Text(
                     subtitle,
                     color = AnimeTokens.inkMuted,
                     fontSize = 12.sp,
-                    fontWeight = androidx.compose.ui.text.font.FontWeight.Medium,
-                    modifier = Modifier.padding(start = 4.dp, bottom = 2.dp)
+                    modifier = Modifier.padding(start = 4.dp, bottom = 4.dp)
                 )
             }
-            Spacer(Modifier.height(2.dp))
-            AnimePanel(accent = accent) { content() }
+            AnimePanel { content() }
         }
         return
     }
@@ -1194,15 +1178,6 @@ private fun MonitorTab(
         val glassTheme = LocalAppTheme.current == AppTheme.LIQUID_GLASS
         val animeTheme = LocalAppTheme.current == AppTheme.ANIME
         if (!cute) {
-        if (animeTheme) {
-            AnimeHero(
-                chapter = "01",
-                title = "Điều khiển",
-                kicker = "Live control",
-                subtitle = "Theo dõi TikTok và phát live tự động",
-                accent = AnimeTokens.neonPink
-            )
-        }
         val statusModifier = Modifier
             .fillMaxWidth()
             .onGloballyPositioned { targets["home.status"] = it.boundsInRoot() }
@@ -1257,32 +1232,13 @@ private fun MonitorTab(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
-        val startLabel = if (state.running) "Dừng theo dõi" else "Bắt đầu theo dõi"
-        val startIcon = if (state.running) Icons.Rounded.Stop else Icons.Rounded.PlayArrow
         if (glassTheme) {
             GlassCard(modifier = statusModifier) {
-                Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                    statusBody()
-                    GlassPrimaryButton(
-                        text = startLabel,
-                        onClick = if (state.running) onStop else onStart,
-                        modifier = Modifier.fillMaxWidth(),
-                        tint = if (state.running) Color(0xFFFF3B30) else null,
-                        icon = startIcon
-                    )
-                }
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) { statusBody() }
             }
         } else if (animeTheme) {
             AnimeCard(title = "Trạng thái", rarity = AnimeRarity.SSR, modifier = statusModifier) {
-                Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                    statusBody()
-                    AnimePrimaryButton(
-                        text = startLabel,
-                        onClick = if (state.running) onStop else onStart,
-                        modifier = Modifier.fillMaxWidth(),
-                        accent = if (state.running) AnimeTokens.neonCyan else AnimeTokens.neonPink
-                    )
-                }
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) { statusBody() }
             }
         } else {
             Card(
@@ -1611,15 +1567,6 @@ private fun OutputTab(
                 subtitle = "Chọn nơi gửi hình và tiếng xinh xắn 🌷"
             )
         }
-        if (LocalAppTheme.current == AppTheme.ANIME) {
-            AnimeHero(
-                chapter = "02",
-                title = "Phát sóng",
-                kicker = "Stream output",
-                subtitle = "Chọn nơi gửi hình và tiếng",
-                accent = AnimeTokens.neonCyan
-            )
-        }
         Section(
             "Cách phát",
             "Chọn nơi gửi hình và tiếng.",
@@ -1697,15 +1644,6 @@ private fun EndTab(
                 iconRes = R.drawable.cute_ic_live,
                 tone = CuteTone.PINK,
                 subtitle = "Cách biết live đã hết & tự khởi động lại 🔎"
-            )
-        }
-        if (LocalAppTheme.current == AppTheme.ANIME) {
-            AnimeHero(
-                chapter = "03",
-                title = "Kết thúc",
-                kicker = "Auto end",
-                subtitle = "Cách biết live đã hết và restart máy",
-                accent = AnimeTokens.neonGold
             )
         }
         Section(
@@ -1838,7 +1776,6 @@ private fun LogTab() {
         }
         return
     }
-    val logAnimeTheme = LocalAppTheme.current == AppTheme.ANIME
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
@@ -1851,17 +1788,6 @@ private fun LogTab() {
         ),
         verticalArrangement = Arrangement.spacedBy(NekoSpacing.xs)
     ) {
-        if (logAnimeTheme) {
-            item(key = "animeHero") {
-                AnimeHero(
-                    chapter = "04",
-                    title = "Nhật ký",
-                    kicker = "Battle log",
-                    subtitle = "Mọi hoạt động của app ở đây",
-                    accent = AnimeTokens.neonViolet
-                )
-            }
-        }
         item(key = "header") {
             Row(
                 modifier = Modifier
@@ -1929,29 +1855,17 @@ private fun LogTab() {
             }
         }
         items(lines) { line ->
-            val theme = LocalAppTheme.current
-            val animeLines = theme == AppTheme.ANIME
-            val glassLines = theme == AppTheme.LIQUID_GLASS
-            val lineBg = when {
-                animeLines -> AnimeTokens.panelElevated
-                glassLines -> if (GlassTokens.isDark()) Color(0xFF18202E).copy(alpha = 0.55f)
-                else Color.White.copy(alpha = 0.38f)
-                else -> MaterialTheme.colorScheme.surfaceContainerLow
-            }
-            val lineShape = when {
-                animeLines -> RoundedCornerShape(4.dp)
-                glassLines -> RoundedCornerShape(14.dp)
-                else -> MaterialTheme.shapes.small
-            }
             Text(
                 text = line,
                 style = MaterialTheme.typography.bodySmall,
                 fontFamily = FontFamily.Monospace,
-                color = if (animeLines) AnimeTokens.ink.copy(alpha = 0.88f)
-                else MaterialTheme.colorScheme.onSurfaceVariant,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(lineBg, lineShape)
+                    .background(
+                        MaterialTheme.colorScheme.surfaceContainerLow,
+                        MaterialTheme.shapes.small
+                    )
                     .padding(
                         horizontal = NekoSpacing.md,
                         vertical = NekoSpacing.sm
@@ -1972,6 +1886,8 @@ private fun TextFieldRow(
     password: Boolean = false,
     singleLine: Boolean = true
 ) {
+    val cute = LocalCuteTheme.current
+    val p = LocalCutePalette.current
     OutlinedTextField(
         value = value,
         onValueChange = onChange,
@@ -1980,70 +1896,17 @@ private fun TextFieldRow(
         singleLine = singleLine,
         minLines = if (singleLine) 1 else 4,
         visualTransformation = if (password) PasswordVisualTransformation() else VisualTransformation.None,
-        shape = nekoFieldShape(),
-        colors = nekoFieldColors(),
-        modifier = Modifier.fillMaxWidth()
-    )
-}
-
-/** Rounded field shape per theme. */
-@Composable
-private fun nekoFieldShape(): Shape {
-    return when {
-        LocalCuteTheme.current -> RoundedCornerShape(16.dp)
-        LocalAppTheme.current == AppTheme.LIQUID_GLASS -> RoundedCornerShape(18.dp)
-        LocalAppTheme.current == AppTheme.ANIME -> RoundedCornerShape(4.dp)
-        else -> OutlinedTextFieldDefaults.shape
-    }
-}
-
-/** Field colors per theme so text boxes sit inside glass and manga panels. */
-@Composable
-private fun nekoFieldColors(): TextFieldColors {
-    val theme = LocalAppTheme.current
-    val p = LocalCutePalette.current
-    val cs = MaterialTheme.colorScheme
-    return when {
-        LocalCuteTheme.current -> OutlinedTextFieldDefaults.colors(
+        shape = if (cute) RoundedCornerShape(16.dp) else OutlinedTextFieldDefaults.shape,
+        colors = if (cute) OutlinedTextFieldDefaults.colors(
             focusedContainerColor = p.field,
             unfocusedContainerColor = p.field,
             focusedBorderColor = p.ac,
             unfocusedBorderColor = p.line,
             focusedTextColor = p.tx,
             unfocusedTextColor = p.tx
-        )
-        theme == AppTheme.LIQUID_GLASS -> {
-            val dark = GlassTokens.isDark()
-            OutlinedTextFieldDefaults.colors(
-                focusedContainerColor = if (dark) Color.White.copy(alpha = 0.10f) else Color.White.copy(alpha = 0.32f),
-                unfocusedContainerColor = if (dark) Color.White.copy(alpha = 0.06f) else Color.White.copy(alpha = 0.22f),
-                disabledContainerColor = cs.onSurface.copy(alpha = 0.05f),
-                focusedBorderColor = cs.primary,
-                unfocusedBorderColor = if (dark) Color.White.copy(alpha = 0.28f) else Color.Black.copy(alpha = 0.14f),
-                focusedTextColor = cs.onSurface,
-                unfocusedTextColor = cs.onSurface,
-                focusedLabelColor = cs.primary,
-                unfocusedLabelColor = cs.onSurfaceVariant,
-                focusedPlaceholderColor = cs.onSurfaceVariant.copy(alpha = 0.75f),
-                unfocusedPlaceholderColor = cs.onSurfaceVariant.copy(alpha = 0.75f),
-                cursorColor = cs.primary
-            )
-        }
-        theme == AppTheme.ANIME -> OutlinedTextFieldDefaults.colors(
-            focusedContainerColor = AnimeTokens.panelElevated,
-            unfocusedContainerColor = AnimeTokens.panel,
-            focusedBorderColor = AnimeTokens.neonPink,
-            unfocusedBorderColor = AnimeTokens.ink.copy(alpha = 0.35f),
-            focusedTextColor = AnimeTokens.ink,
-            unfocusedTextColor = AnimeTokens.ink,
-            focusedLabelColor = AnimeTokens.neonPink,
-            unfocusedLabelColor = AnimeTokens.inkMuted,
-            focusedPlaceholderColor = AnimeTokens.inkMuted,
-            unfocusedPlaceholderColor = AnimeTokens.inkMuted,
-            cursorColor = AnimeTokens.neonPink
-        )
-        else -> OutlinedTextFieldDefaults.colors()
-    }
+        ) else OutlinedTextFieldDefaults.colors(),
+        modifier = Modifier.fillMaxWidth()
+    )
 }
 
 @Composable
@@ -2061,6 +1924,8 @@ private fun NumberRow(label: String, value: Int, onChange: (Int) -> Unit) {
             if (fixed != latestValue) latestOnChange(fixed)
         }
     }
+    val cute = LocalCuteTheme.current
+    val p = LocalCutePalette.current
     OutlinedTextField(
         value = text,
         onValueChange = { raw ->
@@ -2070,8 +1935,16 @@ private fun NumberRow(label: String, value: Int, onChange: (Int) -> Unit) {
         },
         label = { Text(label) },
         singleLine = true,
-        shape = nekoFieldShape(),
-        colors = nekoFieldColors(),
+        shape = if (cute) RoundedCornerShape(16.dp)
+        else OutlinedTextFieldDefaults.shape,
+        colors = if (cute) OutlinedTextFieldDefaults.colors(
+            focusedContainerColor = p.field,
+            unfocusedContainerColor = p.field,
+            focusedBorderColor = p.ac,
+            unfocusedBorderColor = p.line,
+            focusedTextColor = p.tx,
+            unfocusedTextColor = p.tx
+        ) else OutlinedTextFieldDefaults.colors(),
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
         modifier = Modifier
             .fillMaxWidth()
@@ -2186,15 +2059,6 @@ private fun SettingsTab(
                     iconRes = R.drawable.cute_ic_pal,
                     tone = CuteTone.PINK,
                     subtitle = "Chỉnh cho vừa ý bạn nhé ⚙️"
-                )
-            }
-            if (LocalAppTheme.current == AppTheme.ANIME) {
-                AnimeHero(
-                    chapter = "05",
-                    title = "Cài đặt",
-                    kicker = "System menu",
-                    subtitle = "Tùy chỉnh NekoRecord theo ý bạn",
-                    accent = AnimeTokens.neonViolet
                 )
             }
             val tutorialRow: @Composable () -> Unit = {
@@ -2324,8 +2188,8 @@ private fun SettingsTab(
                         InfoText(
                             when (settings.appTheme) {
                                 AppTheme.CUTE -> "Cute: nền kem chấm bi, thẻ pastel, chữ tròn, thanh tab nổi."
-                                AppTheme.LIQUID_GLASS -> "Liquid Glass: nền kính màu, thẻ kính trong, tab bar nổi, nút kính tinted kiểu iOS."
-                                AppTheme.ANIME -> "Anime: trang bìa manga, hero banner theo tab, mỗi mục một màu, dock game nổi."
+                                AppTheme.LIQUID_GLASS -> "Liquid Glass: kiểu iOS Settings — group list, tab bar trong mờ, large title, spring."
+                                AppTheme.ANIME -> "Anime Gacha: card nổi, badge rarity, dock game, glow neon (không dùng Material nav)."
                                 AppTheme.MATERIAL -> "Material 3: kiểu Pixel, màu theo hệ thống."
                             }
                         )
@@ -2520,20 +2384,7 @@ private fun SettingsTab(
                                     onUpdate { it.copy(floatingBallSizePercent = p) }
                                 }
                             },
-                            valueRange = 50f..180f,
-                            colors = when (LocalAppTheme.current) {
-                                AppTheme.LIQUID_GLASS -> SliderDefaults.colors(
-                                    thumbColor = Color.White,
-                                    activeTrackColor = MaterialTheme.colorScheme.primary,
-                                    inactiveTrackColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)
-                                )
-                                AppTheme.ANIME -> SliderDefaults.colors(
-                                    thumbColor = AnimeTokens.ink,
-                                    activeTrackColor = AnimeTokens.neonPink,
-                                    inactiveTrackColor = AnimeTokens.ink.copy(alpha = 0.20f)
-                                )
-                                else -> SliderDefaults.colors()
-                            }
+                            valueRange = 50f..180f
                         )
                         Spacer(Modifier.height(8.dp))
                         InfoText(
@@ -2657,8 +2508,6 @@ private fun SettingsTab(
                                 onValueChange = { port = it.filter(Char::isDigit) },
                                 label = { Text("Cổng ghép đôi") },
                                 singleLine = true,
-                                shape = nekoFieldShape(),
-                                colors = nekoFieldColors(),
                                 modifier = Modifier.fillMaxWidth()
                             )
                             Spacer(Modifier.height(8.dp))
@@ -2667,8 +2516,6 @@ private fun SettingsTab(
                                 onValueChange = { code = it.filter(Char::isDigit) },
                                 label = { Text("Mã ghép đôi 6 số") },
                                 singleLine = true,
-                                shape = nekoFieldShape(),
-                                colors = nekoFieldColors(),
                                 modifier = Modifier.fillMaxWidth()
                             )
                             Spacer(Modifier.height(8.dp))
@@ -3020,88 +2867,6 @@ private fun CoverImagePicker() {
     }
 }
 
-
-/** Shared button that renders in the active theme (Material, Glass or Anime). */
-@Composable
-private fun Button(
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    enabled: Boolean = true,
-    contentPadding: PaddingValues? = null,
-    content: @Composable RowScope.() -> Unit
-) {
-    when (LocalAppTheme.current) {
-        AppTheme.LIQUID_GLASS -> GlassActionButton(
-            onClick = onClick,
-            modifier = modifier,
-            enabled = enabled,
-            content = content
-        )
-        AppTheme.ANIME -> AnimeButton(
-            onClick = onClick,
-            modifier = modifier,
-            enabled = enabled,
-            content = content
-        )
-        else -> if (contentPadding != null) {
-            M3Button(
-                onClick = onClick,
-                modifier = modifier,
-                enabled = enabled,
-                contentPadding = contentPadding,
-                content = content
-            )
-        } else {
-            M3Button(
-                onClick = onClick,
-                modifier = modifier,
-                enabled = enabled,
-                content = content
-            )
-        }
-    }
-}
-
-/** Shared outline button that renders in the active theme. */
-@Composable
-private fun OutlinedButton(
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    enabled: Boolean = true,
-    contentPadding: PaddingValues? = null,
-    content: @Composable RowScope.() -> Unit
-) {
-    when (LocalAppTheme.current) {
-        AppTheme.LIQUID_GLASS -> GlassOutlinedButton(
-            onClick = onClick,
-            modifier = modifier,
-            enabled = enabled,
-            content = content
-        )
-        AppTheme.ANIME -> AnimeOutlinedButton(
-            onClick = onClick,
-            modifier = modifier,
-            enabled = enabled,
-            content = content
-        )
-        else -> if (contentPadding != null) {
-            M3OutlinedButton(
-                onClick = onClick,
-                modifier = modifier,
-                enabled = enabled,
-                contentPadding = contentPadding,
-                content = content
-            )
-        } else {
-            M3OutlinedButton(
-                onClick = onClick,
-                modifier = modifier,
-                enabled = enabled,
-                content = content
-            )
-        }
-    }
-}
 
 @Composable
 private fun GlassSceneIf(
