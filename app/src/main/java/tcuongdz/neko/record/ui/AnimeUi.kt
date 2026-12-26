@@ -110,7 +110,7 @@ fun AnimeRarity.label(): String = name
 private val PanelShape = CutCornerShape(topStart = 0.dp, topEnd = 16.dp, bottomEnd = 0.dp, bottomStart = 16.dp)
 
 /** Parallelogram, leaning right like a speed-lined panel edge. */
-private fun slant(lean: Float): Shape = GenericShape { size, _ ->
+internal fun slant(lean: Float): Shape = GenericShape { size, _ ->
     val d = size.height * lean
     moveTo(d, 0f)
     lineTo(size.width, 0f)
@@ -135,7 +135,7 @@ private fun burstPath(center: Offset, radius: Float, points: Int = 14, spin: Flo
 }
 
 /** A burst that plays once each time [trigger] turns true. */
-private fun Modifier.impactBurst(trigger: Boolean, color: Color): Modifier = composed {
+internal fun Modifier.impactBurst(trigger: Boolean, color: Color): Modifier = composed {
     val t = remember { Animatable(1f) }
     LaunchedEffect(trigger) {
         if (trigger && animeAnimOn()) {

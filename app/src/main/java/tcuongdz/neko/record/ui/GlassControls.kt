@@ -64,6 +64,9 @@ import com.kyant.shapes.RoundedRectangle
 private val glassOn: Boolean
     @Composable get() = LocalAppTheme.current == AppTheme.LIQUID_GLASS
 
+private val animeOn: Boolean
+    @Composable get() = LocalAppTheme.current == AppTheme.ANIME
+
 private val terminalOn: Boolean
     @Composable get() = LocalAppTheme.current == AppTheme.TERMINAL
 
@@ -310,6 +313,58 @@ fun OutlinedTextField(
             }
             if (supportingText != null) {
                 CompositionLocalProvider(LocalContentColor provides TerminalTokens.dim) { supportingText() }
+            }
+        }
+        return
+    }
+    if (animeOn) {
+        val cut = androidx.compose.foundation.shape.CutCornerShape(topStart = 0.dp, topEnd = 14.dp, bottomEnd = 0.dp, bottomStart = 14.dp)
+        Column(
+            modifier
+                .clip(cut)
+                .background(AnimeTokens.deepVoid)
+                .border(2.dp, if (isError) AnimeTokens.neonPink else AnimeTokens.neonViolet, cut)
+                .padding(horizontal = 14.dp, vertical = 8.dp)
+        ) {
+            if (label != null) {
+                CompositionLocalProvider(
+                    LocalContentColor provides AnimeTokens.neonGold,
+                    LocalTextStyle provides MaterialTheme.typography.labelMedium.copy(fontSize = 11.sp, fontWeight = FontWeight.Black)
+                ) { label() }
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.weight(1f)) {
+                    BasicTextField(
+                        value = value,
+                        onValueChange = onValueChange,
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp),
+                        enabled = enabled,
+                        readOnly = readOnly,
+                        textStyle = textStyle.copy(color = AnimeTokens.ink, fontSize = 17.sp, fontWeight = FontWeight.Bold),
+                        cursorBrush = SolidColor(AnimeTokens.neonPink),
+                        visualTransformation = visualTransformation,
+                        keyboardOptions = keyboardOptions,
+                        keyboardActions = keyboardActions,
+                        singleLine = singleLine,
+                        maxLines = maxLines,
+                        minLines = minLines,
+                        decorationBox = { inner ->
+                            Box {
+                                if (value.isEmpty() && placeholder != null) {
+                                    CompositionLocalProvider(
+                                        LocalContentColor provides AnimeTokens.inkMuted,
+                                        LocalTextStyle provides textStyle.copy(fontSize = 17.sp)
+                                    ) { placeholder() }
+                                }
+                                inner()
+                            }
+                        }
+                    )
+                }
+                if (trailingIcon != null) trailingIcon()
+            }
+            if (supportingText != null) {
+                CompositionLocalProvider(LocalContentColor provides AnimeTokens.inkMuted) { supportingText() }
             }
         }
         return

@@ -425,7 +425,7 @@ fun NekoRecordApp(
             }
         },
         floatingActionButton = {
-            if (!cute && tab == 0) {
+            if (!cute && !animeTheme && tab == 0) {
                 ExtendedFloatingActionButton(
                     onClick = if (state.running) onStop else onStart,
                     shape = MaterialTheme.shapes.large,
@@ -1070,7 +1070,7 @@ private fun ListRow(
 }
 
 @Composable
-private fun InfoText(text: String) {
+internal fun InfoText(text: String) {
     Text(
         text,
         style = MaterialTheme.typography.bodySmall,
@@ -1079,7 +1079,7 @@ private fun InfoText(text: String) {
 }
 
 @Composable
-private fun FieldLabel(text: String) {
+internal fun FieldLabel(text: String) {
     Text(
         text,
         style = MaterialTheme.typography.labelLarge,
@@ -1118,7 +1118,7 @@ private fun StatusBadge(phase: Phase) {
     }
 }
 
-private data class Permissions(
+internal data class Permissions(
     val overlay: Boolean,
     val battery: Boolean,
     val notifications: Boolean,
@@ -1155,7 +1155,7 @@ private fun readPermissions(context: Context): Permissions {
     )
 }
 
-private fun statusText(phase: Phase): String = when (phase) {
+internal fun statusText(phase: Phase): String = when (phase) {
     Phase.IDLE -> "Chưa chạy"
     Phase.WAITING -> "Đang chờ"
     Phase.OPENING -> "Đang mở"
@@ -1165,12 +1165,12 @@ private fun statusText(phase: Phase): String = when (phase) {
 }
 
 // Fixed status colors. They stay readable with every theme, in light and dark.
-private val StatusLiveColor = Color(0xFF1B873B)
-private val StatusWarnColor = Color(0xFFB25300)
+internal val StatusLiveColor = Color(0xFF1B873B)
+internal val StatusWarnColor = Color(0xFFB25300)
 private val StatusInfoColor = Color(0xFF0A6FEB)
 
 @Composable
-private fun statusColor(phase: Phase): Color = when (phase) {
+internal fun statusColor(phase: Phase): Color = when (phase) {
     Phase.LIVE -> StatusLiveColor
     Phase.REBOOT, Phase.ENDING -> StatusWarnColor
     Phase.OPENING -> StatusInfoColor
@@ -1199,6 +1199,14 @@ private fun MonitorTab(
     val state by MonitorBus.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val targets = LocalTutorialTargets.current
+
+    if (LocalAppTheme.current == AppTheme.ANIME) {
+        AnimeHomeScreen(
+            settings, onUpdate, state, permissions, onStart, onStop,
+            onOverlayPermission, onBatteryPermission, onNotificationSettings, scrollState
+        )
+        return
+    }
 
     Column(
         modifier = Modifier
@@ -1415,7 +1423,7 @@ private fun PermissionRow(
 }
 
 @Composable
-private fun UpdateSectionContent(
+internal fun UpdateSectionContent(
     settings: Settings,
     onUpdate: ((Settings) -> Settings) -> Unit
 ) {
@@ -1613,6 +1621,10 @@ private fun OutputTab(
     scrollState: ScrollState = rememberScrollState()
 ) {
     val targets = LocalTutorialTargets.current
+    if (LocalAppTheme.current == AppTheme.ANIME) {
+        AnimeOutputScreen(settings, onUpdate, scrollState)
+        return
+    }
     TabContent(scrollState = scrollState) {
         if (LocalCuteTheme.current) {
             CutePageHeader(
@@ -1692,6 +1704,10 @@ private fun EndTab(
     scrollState: ScrollState = rememberScrollState()
 ) {
     val targets = LocalTutorialTargets.current
+    if (LocalAppTheme.current == AppTheme.ANIME) {
+        AnimeEndScreen(settings, onUpdate, scrollState)
+        return
+    }
     TabContent(scrollState = scrollState) {
         if (LocalCuteTheme.current) {
             CutePageHeader(
@@ -1778,6 +1794,10 @@ private fun LogTab() {
     val targets = LocalTutorialTargets.current
     val cute = LocalCuteTheme.current
     val lines = state.log
+    if (LocalAppTheme.current == AppTheme.ANIME) {
+        AnimeLogScreen()
+        return
+    }
     if (cute) {
         val p = LocalCutePalette.current
         Column(
@@ -1935,7 +1955,7 @@ private fun LogTab() {
 // ------------------------------------------------------------- small parts
 
 @Composable
-private fun TextFieldRow(
+internal fun TextFieldRow(
     label: String,
     value: String,
     onChange: (String) -> Unit,
@@ -1967,7 +1987,7 @@ private fun TextFieldRow(
 }
 
 @Composable
-private fun NumberRow(label: String, value: Int, onChange: (Int) -> Unit) {
+internal fun NumberRow(label: String, value: Int, onChange: (Int) -> Unit) {
     var text by remember { mutableStateOf(value.toString()) }
     var focused by remember { mutableStateOf(false) }
     val latestValue by androidx.compose.runtime.rememberUpdatedState(value)
@@ -2017,7 +2037,7 @@ private fun NumberRow(label: String, value: Int, onChange: (Int) -> Unit) {
 }
 
 @Composable
-private fun SwitchRow(
+internal fun SwitchRow(
     label: String,
     description: String,
     checked: Boolean,
@@ -2046,7 +2066,7 @@ private fun SwitchRow(
 }
 
 @Composable
-private fun <T> ChipRow(
+internal fun <T> ChipRow(
     options: List<Pair<T, String>>,
     selected: T,
     onSelect: (T) -> Unit
@@ -2115,7 +2135,9 @@ private fun SettingsTab(
     BackHandler(enabled = section != null) { onSectionChange(null) }
 
     TabContent(scrollState = scrollState) {
-        if (section == null) {
+        if (section == null && LocalAppTheme.current == AppTheme.ANIME) {
+            AnimeSettingsMenu(onSectionChange, onStartTutorial)
+        } else if (section == null) {
             if (LocalCuteTheme.current) {
                 CutePageHeader(
                     title = "Cài đặt",
