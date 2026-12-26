@@ -50,6 +50,7 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.kyant.shapes.Capsule
+import tcuongdz.neko.record.data.AppTheme
 import com.kyant.shapes.RoundedRectangle
 
 /*
