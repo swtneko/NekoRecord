@@ -515,7 +515,7 @@ class MonitorService : Service() {
                 projection.registerCallback(callback, Handler(Looper.getMainLooper()))
                 val size = 64
                 val reader = ImageReader.newInstance(size, size, PixelFormat.RGBA_8888, 2)
-                val display: VirtualDisplay = projection.createVirtualDisplay(
+                val display: VirtualDisplay? = projection.createVirtualDisplay(
                     "NekoRecordTest",
                     size,
                     size,
@@ -526,7 +526,7 @@ class MonitorService : Service() {
                     null
                 )
                 delay(4000)
-                runCatching { display.release() }
+                runCatching { display?.release() }
                 runCatching { reader.close() }
                 runCatching { projection.unregisterCallback(callback) }
                 runCatching { projection.stop() }
