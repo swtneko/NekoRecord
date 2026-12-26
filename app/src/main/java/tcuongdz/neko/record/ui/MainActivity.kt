@@ -175,6 +175,7 @@ class MainActivity : ComponentActivity() {
             val settings by repo.state.collectAsStateWithLifecycle()
             val dark = when {
                 settings.appTheme == tcuongdz.neko.record.data.AppTheme.ANIME -> true
+                settings.appTheme == tcuongdz.neko.record.data.AppTheme.TERMINAL -> true
                 settings.appTheme == tcuongdz.neko.record.data.AppTheme.CUTE &&
                     settings.cuteColorTheme == tcuongdz.neko.record.data.CuteColorTheme.COCOA -> true
                 settings.displayMode == DisplayMode.LIGHT -> false

@@ -16,7 +16,10 @@ enum class AppTheme {
     ANIME,
 
     /** Cute look: cream paper, pastel cards, round font. */
-    CUTE
+    CUTE,
+
+    /** Terminal: green phosphor CRT, monospace, flat framed blocks. */
+    TERMINAL
 }
 
 /** Light or dark look. */

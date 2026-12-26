@@ -302,6 +302,7 @@ fun NekoRecordApp(
     val activeTheme = LocalAppTheme.current
     val glassTheme = activeTheme == AppTheme.LIQUID_GLASS
     val animeTheme = activeTheme == AppTheme.ANIME
+    val terminalTheme = activeTheme == AppTheme.TERMINAL
     val cuteFx = rememberCuteFxController()
     val glassBackdrops = rememberGlassBackdrops()
     val cuteScrolled = scrollStates.getOrNull(tab)?.value?.let { it > 16 } == true
@@ -324,12 +325,13 @@ fun NekoRecordApp(
     Box(Modifier.fillMaxSize()) {
     if (cute) CuteBackground()
     if (animeTheme) AnimeBackdrop()
+    if (terminalTheme) TerminalBackdrop()
     Scaffold(
-        containerColor = if (cute || glassTheme || animeTheme) Color.Transparent else MaterialTheme.colorScheme.surface,
+        containerColor = if (cute || glassTheme || animeTheme || terminalTheme) Color.Transparent else MaterialTheme.colorScheme.surface,
         // The Cute theme has a fixed header and no collapsing app bar. Keep the
         // app-bar scroll link off there: with no top bar to measure it, it eats
         // every drag and the page cannot scroll.
-        modifier = if (cute || glassTheme || animeTheme) Modifier
+        modifier = if (cute || glassTheme || animeTheme || terminalTheme) Modifier
         else Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         topBar = {
             if (cute) {
@@ -384,6 +386,12 @@ fun NekoRecordApp(
                         StatusBadge(state.phase)
                         Spacer(Modifier.width(12.dp))
                     }
+                )
+            } else if (terminalTheme) {
+                TerminalHeader(
+                    title = "NekoRecord",
+                    modifier = Modifier.onGloballyPositioned { targetRects["appbar"] = it.boundsInRoot() },
+                    trailing = { StatusBadge(state.phase) }
                 )
             } else if (animeTheme) {
                 AnimeHeader(
@@ -451,6 +459,13 @@ fun NekoRecordApp(
                     items = GlassNavItems,
                     selected = tab,
                     onSelect = { tab = it }
+                )
+            } else if (terminalTheme) {
+                TerminalDock(
+                    labels = NekoNavLabels,
+                    selected = tab,
+                    onSelect = { tab = it },
+                    modifier = Modifier.onGloballyPositioned { targetRects["nav"] = it.boundsInRoot() }
                 )
             } else if (animeTheme) {
                 AnimeDock(
@@ -828,6 +843,23 @@ private fun Section(
         CuteSectionCard(title, subtitle, modifier) { content() }
         return
     }
+    if (appTheme == AppTheme.TERMINAL) {
+        Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            TerminalPanel(title = title) {
+                if (subtitle != null) {
+                    Text(
+                        subtitle,
+                        color = TerminalTokens.dim,
+                        fontFamily = TerminalTokens.mono,
+                        fontSize = 12.sp,
+                        modifier = Modifier.padding(bottom = 6.dp)
+                    )
+                }
+                content()
+            }
+        }
+        return
+    }
     if (glass) {
         GlassGroup(
             header = title.uppercase(),
@@ -877,6 +909,10 @@ private fun RowDivider(inset: Dp = 56.dp) {
         CuteDashedDivider()
         return
     }
+    if (appTheme == AppTheme.TERMINAL) {
+        TerminalDivider()
+        return
+    }
     if (appTheme == AppTheme.LIQUID_GLASS) {
         Box(
             Modifier
@@ -919,6 +955,26 @@ private fun ListRow(
     val appTheme = LocalAppTheme.current
     if (LocalCuteTheme.current) {
         CuteListRow(title, supporting, leadingIcon, onClick, trailing, modifier)
+        return
+    }
+    if (appTheme == AppTheme.TERMINAL) {
+        TerminalRow(
+            title = title,
+            subtitle = supporting,
+            leading = if (leadingIcon != null) {
+                {
+                    Icon(
+                        leadingIcon,
+                        contentDescription = null,
+                        tint = leadingTint ?: TerminalTokens.fg,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+            } else null,
+            trailing = trailing,
+            onClick = onClick,
+            modifier = modifier
+        )
         return
     }
     if (appTheme == AppTheme.LIQUID_GLASS) {
@@ -1038,6 +1094,7 @@ private fun StatusBadge(phase: Phase) {
     when (LocalAppTheme.current) {
         AppTheme.LIQUID_GLASS -> { GlassPill(statusText(phase), statusColor(phase)); return }
         AppTheme.ANIME -> { AnimePill(statusText(phase), statusColor(phase)); return }
+        AppTheme.TERMINAL -> { TerminalPill(statusText(phase), statusColor(phase)); return }
         else -> Unit
     }
     Surface(shape = CircleShape, color = MaterialTheme.colorScheme.surfaceContainerHigh) {
@@ -1228,6 +1285,10 @@ private fun MonitorTab(
             }
         if (glassTheme) {
             GlassCard(modifier = statusModifier) {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) { statusBody() }
+            }
+        } else if (LocalAppTheme.current == AppTheme.TERMINAL) {
+            TerminalPanel(title = "trạng thái", accent = TerminalTokens.fg, modifier = statusModifier) {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) { statusBody() }
             }
         } else if (animeTheme) {
@@ -1835,7 +1896,9 @@ private fun LogTab() {
                         )
                     }
                 }
-                if (glass) {
+                if (LocalAppTheme.current == AppTheme.TERMINAL) {
+                    TerminalPanel(title = "log") { emptyBody() }
+                } else if (glass) {
                     GlassCard(modifier = Modifier.fillMaxWidth()) { emptyBody() }
                 } else if (anime) {
                     AnimeCard(rarity = AnimeRarity.R, modifier = Modifier.fillMaxWidth()) { emptyBody() }
@@ -1968,6 +2031,8 @@ private fun SwitchRow(
         trailing = {
             if (cute) {
                 CuteSwitch(checked = checked, onChange = onChange)
+            } else if (appTheme == AppTheme.TERMINAL) {
+                TerminalSwitch(checked = checked)
             } else if (appTheme == AppTheme.LIQUID_GLASS) {
                 GlassSwitch(checked = checked, onChange = onChange)
             } else if (appTheme == AppTheme.ANIME) {
@@ -1992,6 +2057,10 @@ private fun <T> ChipRow(
     }
     if (LocalAppTheme.current == AppTheme.LIQUID_GLASS) {
         GlassChipRow(options, selected, onSelect)
+        return
+    }
+    if (LocalAppTheme.current == AppTheme.TERMINAL) {
+        TerminalChipRow(options, selected, onSelect)
         return
     }
     if (LocalAppTheme.current == AppTheme.ANIME) {
@@ -2171,7 +2240,8 @@ private fun SettingsTab(
                                 AppTheme.MATERIAL to "Material 3",
                                 AppTheme.LIQUID_GLASS to "Liquid Glass",
                                 AppTheme.ANIME to "Anime Game",
-                                AppTheme.CUTE to "Cute"
+                                AppTheme.CUTE to "Cute",
+                                AppTheme.TERMINAL to "Terminal"
                             ),
                             selected = settings.appTheme,
                             onSelect = { theme ->
@@ -2184,6 +2254,7 @@ private fun SettingsTab(
                                 AppTheme.CUTE -> "Cute: nền kem chấm bi, thẻ pastel, chữ tròn, thanh tab nổi."
                                 AppTheme.LIQUID_GLASS -> "Liquid Glass: kiểu iOS Settings — group list, tab bar trong mờ, large title, spring."
                                 AppTheme.ANIME -> "Anime Gacha: card nổi, badge rarity, dock game, glow neon (không dùng Material nav)."
+                                AppTheme.TERMINAL -> "Terminal: màn hình CRT xanh lá, chữ monospace, khối khung vuông, thanh lệnh phía dưới."
                                 AppTheme.MATERIAL -> "Material 3: kiểu Pixel, màu theo hệ thống."
                             }
                         )
