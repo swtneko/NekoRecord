@@ -1038,6 +1038,11 @@ private fun FieldLabel(text: String) {
 // neutral label, so the text always keeps its contrast.
 @Composable
 private fun StatusBadge(phase: Phase) {
+    when (LocalAppTheme.current) {
+        AppTheme.LIQUID_GLASS -> { GlassPill(statusText(phase), statusColor(phase)); return }
+        AppTheme.ANIME -> { AnimePill(statusText(phase), statusColor(phase)); return }
+        else -> Unit
+    }
     Surface(shape = CircleShape, color = MaterialTheme.colorScheme.surfaceContainerHigh) {
         Row(
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
@@ -1959,12 +1964,17 @@ private fun SwitchRow(
     onChange: (Boolean) -> Unit
 ) {
     val cute = LocalCuteTheme.current
+    val appTheme = LocalAppTheme.current
     ListRow(
         title = label,
         supporting = description,
         trailing = {
             if (cute) {
                 CuteSwitch(checked = checked, onChange = onChange)
+            } else if (appTheme == AppTheme.LIQUID_GLASS) {
+                GlassSwitch(checked = checked)
+            } else if (appTheme == AppTheme.ANIME) {
+                AnimeSwitch(checked = checked)
             } else {
                 Switch(checked = checked, onCheckedChange = null)
             }
@@ -1981,6 +1991,14 @@ private fun <T> ChipRow(
 ) {
     if (LocalCuteTheme.current) {
         CutePillRow(options, selected, onSelect)
+        return
+    }
+    if (LocalAppTheme.current == AppTheme.LIQUID_GLASS) {
+        GlassChipRow(options, selected, onSelect)
+        return
+    }
+    if (LocalAppTheme.current == AppTheme.ANIME) {
+        AnimeChipRow(options, selected, onSelect)
         return
     }
     Row(

@@ -1,8 +1,8 @@
 package tcuongdz.neko.record.ui
 
 import android.os.Build
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -14,6 +14,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -29,35 +30,39 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CutCornerShape
+import androidx.compose.foundation.shape.GenericShape
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.unit.sp
+import kotlin.math.PI
+import kotlin.math.cos
 import kotlin.math.sin
 
 private fun animeAnimOn(): Boolean =
@@ -65,39 +70,112 @@ private fun animeAnimOn(): Boolean =
         android.animation.ValueAnimator.areAnimatorsEnabled()
     else true
 
-val AnimeBounce = spring<Float>(dampingRatio = 0.55f, stiffness = 420f)
-val AnimeSnappy = spring<Float>(dampingRatio = 0.78f, stiffness = 500f)
+/** Manga timing: it hits hard and settles with one small rebound. */
+val AnimeBounce = spring<Float>(dampingRatio = 0.5f, stiffness = 520f)
+val AnimeSnappy = spring<Float>(dampingRatio = 0.75f, stiffness = 600f)
 
+/**
+ * Manga page: black paper, white ink, screentone dots, speed lines, and one
+ * spot color (red) like a magazine's color page.
+ */
 object AnimeTokens {
-    val panelRadius = 20.dp
-    val cardRadius = 18.dp
-    val dockHeight = 72.dp
+    val panelRadius = 14.dp
+    val cardRadius = 14.dp
+    val dockHeight = 74.dp
 
-    val neonPink = Color(0xFFFF6EC7)
-    val neonViolet = Color(0xFFB388FF)
-    val neonGold = Color(0xFFFFD54F)
-    val neonCyan = Color(0xFF64FFDA)
-    val deepVoid = Color(0xFF0A0614)
-    val panel = Color(0xFF1A1228)
-    val panelElevated = Color(0xFF241A36)
-    val ink = Color(0xFFFFF0FA)
-    val inkMuted = Color(0xFFC9B8D4)
+    // The names stay from the old palette; the values are manga ink now.
+    val neonPink = Color(0xFFFF3B5C)    // spot red
+    val neonViolet = Color(0xFFEDE7DA)  // paper white
+    val neonGold = Color(0xFFFFD23F)    // highlight yellow
+    val neonCyan = Color(0xFF3DD6FF)    // screen-tone blue
+    val deepVoid = Color(0xFF0B0B10)
+    val panel = Color(0xFF15151C)
+    val panelElevated = Color(0xFF1D1D27)
+    val ink = Color(0xFFF7F2E8)
+    val inkMuted = Color(0xFFB9B4A8)
 }
 
 enum class AnimeRarity { N, R, SR, SSR }
 
 fun AnimeRarity.accent(): Color = when (this) {
-    AnimeRarity.N -> Color(0xFF9E9E9E)
+    AnimeRarity.N -> Color(0xFFB9B4A8)
     AnimeRarity.R -> AnimeTokens.neonCyan
-    AnimeRarity.SR -> AnimeTokens.neonViolet
+    AnimeRarity.SR -> AnimeTokens.neonPink
     AnimeRarity.SSR -> AnimeTokens.neonGold
 }
 
 fun AnimeRarity.label(): String = name
 
-/** Deep void + soft radial glow blobs — not a Material gradient remake. */
+private val PanelShape = CutCornerShape(topStart = 0.dp, topEnd = 16.dp, bottomEnd = 0.dp, bottomStart = 16.dp)
+
+/** Parallelogram, leaning right like a speed-lined panel edge. */
+private fun slant(lean: Float): Shape = GenericShape { size, _ ->
+    val d = size.height * lean
+    moveTo(d, 0f)
+    lineTo(size.width, 0f)
+    lineTo(size.width - d, size.height)
+    lineTo(0f, size.height)
+    close()
+}
+
+/** A jagged impact star, like the burst behind a manga sound effect. */
+private fun burstPath(center: Offset, radius: Float, points: Int = 14, spin: Float = 0f): Path {
+    val p = Path()
+    val n = points * 2
+    for (i in 0 until n) {
+        val r = if (i % 2 == 0) radius else radius * 0.52f
+        val a = spin + i * (PI.toFloat() * 2f / n)
+        val x = center.x + cos(a) * r
+        val y = center.y + sin(a) * r
+        if (i == 0) p.moveTo(x, y) else p.lineTo(x, y)
+    }
+    p.close()
+    return p
+}
+
+/** A burst that plays once each time [trigger] turns true. */
+private fun Modifier.impactBurst(trigger: Boolean, color: Color): Modifier = androidx.compose.ui.composed {
+    val t = remember { Animatable(1f) }
+    LaunchedEffect(trigger) {
+        if (trigger && animeAnimOn()) {
+            t.snapTo(0f)
+            t.animateTo(1f, tween(380))
+        }
+    }
+    drawWithContent {
+        drawContent()
+        val v = t.value
+        if (v < 1f) {
+            val c = Offset(size.width / 2f, size.height / 2f)
+            val r = size.maxDimension * (0.25f + 0.55f * v)
+            drawPath(
+                burstPath(c, r, spin = v * 0.4f),
+                color = color.copy(alpha = 0.55f * (1f - v)),
+                style = Stroke(width = 3.dp.toPx() * (1f - v) + 0.5f)
+            )
+        }
+    }
+}
+
+// ---------------------------------------------------------------- backdrop
+
+/**
+ * Black page with screentone dots fading toward the bottom, and speed lines
+ * that turn very slowly around a point at the top. No gradients, no glow:
+ * only ink.
+ */
 @Composable
 fun AnimeBackdrop(modifier: Modifier = Modifier) {
+    val spin = if (remember { animeAnimOn() }) {
+        val inf = rememberInfiniteTransition(label = "speedLines")
+        val v by inf.animateFloat(
+            initialValue = 0f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(tween(90_000, easing = LinearEasing), RepeatMode.Restart),
+            label = "spin"
+        )
+        v
+    } else 0f
     Box(
         modifier
             .fillMaxSize()
@@ -105,43 +183,92 @@ fun AnimeBackdrop(modifier: Modifier = Modifier) {
             .drawBehind {
                 val w = size.width
                 val h = size.height
-                drawCircle(
-                    brush = Brush.radialGradient(
-                        colors = listOf(
-                            AnimeTokens.neonPink.copy(alpha = 0.22f),
-                            Color.Transparent
-                        ),
-                        center = Offset(w * 0.12f, h * 0.08f),
-                        radius = w * 0.7f
-                    ),
-                    radius = w * 0.7f,
-                    center = Offset(w * 0.12f, h * 0.08f)
-                )
-                drawCircle(
-                    brush = Brush.radialGradient(
-                        colors = listOf(
-                            AnimeTokens.neonViolet.copy(alpha = 0.2f),
-                            Color.Transparent
-                        ),
-                        center = Offset(w * 0.92f, h * 0.55f),
-                        radius = w * 0.65f
-                    ),
-                    radius = w * 0.65f,
-                    center = Offset(w * 0.92f, h * 0.55f)
-                )
-                drawRect(
-                    brush = Brush.verticalGradient(
-                        listOf(
-                            Color.Transparent,
-                            AnimeTokens.deepVoid.copy(alpha = 0.35f),
-                            AnimeTokens.deepVoid.copy(alpha = 0.85f)
-                        )
+                // Speed lines.
+                val focus = Offset(w * 0.5f, h * 0.18f)
+                val lines = 56
+                for (i in 0 until lines) {
+                    val a = (i.toFloat() / lines + spin) * 2f * PI.toFloat()
+                    val thick = if (i % 5 == 0) 2.6f else 1f
+                    val inner = h * (0.30f + 0.10f * ((i * 7) % 5) / 4f)
+                    val from = Offset(focus.x + cos(a) * inner, focus.y + sin(a) * inner)
+                    val to = Offset(focus.x + cos(a) * h * 1.4f, focus.y + sin(a) * h * 1.4f)
+                    drawLine(
+                        color = Color.White.copy(alpha = if (i % 5 == 0) 0.07f else 0.04f),
+                        start = from,
+                        end = to,
+                        strokeWidth = thick.dp.toPx()
                     )
-                )
+                }
+                // Screentone.
+                val step = 13.dp.toPx()
+                var y = step / 2f
+                var row = 0
+                while (y < h) {
+                    val fade = ((y / h - 0.35f) / 0.65f).coerceIn(0f, 1f)
+                    if (fade > 0f) {
+                        var x = if (row % 2 == 0) step / 2f else step
+                        while (x < w) {
+                            drawCircle(
+                                color = Color.White.copy(alpha = 0.10f),
+                                radius = step * 0.34f * fade,
+                                center = Offset(x, y)
+                            )
+                            x += step
+                        }
+                    }
+                    y += step / 2f
+                    row++
+                }
             }
     )
 }
 
+// ------------------------------------------------------------------ panels
+
+@Composable
+fun AnimePanel(
+    modifier: Modifier = Modifier,
+    accent: Color = AnimeTokens.neonViolet,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    val shadow = 6.dp
+    Box(modifier.padding(end = shadow, bottom = shadow)) {
+        // Hard shadow: the same panel, moved down and right, filled with the spot color.
+        Box(
+            Modifier
+                .matchParentSize()
+                .offset(shadow, shadow)
+                .background(AnimeTokens.neonPink.copy(alpha = 0.85f), PanelShape)
+        )
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .clip(PanelShape)
+                .background(AnimeTokens.panel)
+                .border(2.5.dp, accent, PanelShape)
+                .drawBehind {
+                    // Little hatch marks in the corner, like pen shading.
+                    val c = accent.copy(alpha = 0.20f)
+                    for (i in 0 until 6) {
+                        val o = 8.dp.toPx() * i
+                        drawLine(
+                            c,
+                            Offset(size.width - 30.dp.toPx() + o, size.height),
+                            Offset(size.width + o, size.height - 30.dp.toPx()),
+                            strokeWidth = 1.dp.toPx()
+                        )
+                    }
+                }
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+            content = content
+        )
+    }
+}
+
+/**
+ * A manga panel that jolts when touched: the whole panel hops toward its shadow
+ * and an impact star bursts out of it. Has a label tab, and a rarity stamp.
+ */
 @Composable
 fun AnimeCard(
     modifier: Modifier = Modifier,
@@ -152,138 +279,112 @@ fun AnimeCard(
 ) {
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
-    val scale by animateFloatAsState(
-        targetValue = if (pressed && onClick != null && animeAnimOn()) 0.96f else 1f,
-        animationSpec = AnimeBounce,
-        label = "animeCardScale"
-    )
     val accent = rarity.accent()
-    val glowPulse = if (rarity == AnimeRarity.SSR && animeAnimOn()) {
-        val inf = rememberInfiniteTransition(label = "ssrGlow")
-        val t by inf.animateFloat(
-            0f, 1f,
-            infiniteRepeatable(tween(1600, easing = FastOutSlowInEasing), RepeatMode.Reverse),
-            label = "ssrT"
+    val shadow = 7.dp
+    val sink by animateFloatAsState(
+        targetValue = if (pressed && onClick != null) 1f else 0f,
+        animationSpec = AnimeBounce,
+        label = "cardSink"
+    )
+    Box(modifier.padding(end = shadow, bottom = shadow, top = if (title != null) 14.dp else 0.dp)) {
+        Box(
+            Modifier
+                .matchParentSize()
+                .offset(shadow, shadow)
+                .background(accent, PanelShape)
         )
-        t
-    } else 0.5f
-
-    Box(
-        modifier
-            .graphicsLayer {
-                scaleX = scale
-                scaleY = scale
-            }
-            .shadow(
-                elevation = 14.dp,
-                shape = RoundedCornerShape(AnimeTokens.cardRadius),
-                ambientColor = accent.copy(alpha = 0.25f),
-                spotColor = accent.copy(alpha = 0.35f)
-            )
-            .drawBehind {
-                val spread = 6.dp.toPx() * (0.6f + 0.4f * glowPulse)
-                drawRoundRect(
-                    color = accent.copy(alpha = 0.18f + 0.12f * glowPulse),
-                    topLeft = Offset(-spread, -spread),
-                    size = Size(size.width + spread * 2, size.height + spread * 2),
-                    cornerRadius = CornerRadius(AnimeTokens.cardRadius.toPx() + spread)
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .offset((shadow.value * sink).dp, (shadow.value * sink).dp)
+                .clip(PanelShape)
+                .background(AnimeTokens.panelElevated)
+                .border(2.5.dp, AnimeTokens.ink, PanelShape)
+                .impactBurst(pressed && onClick != null, accent)
+                .then(
+                    if (onClick != null) Modifier.clickable(
+                        interactionSource = interaction,
+                        indication = null,
+                        onClick = onClick
+                    ) else Modifier
                 )
-            }
-            .clip(RoundedCornerShape(AnimeTokens.cardRadius))
-            .background(
-                Brush.verticalGradient(
-                    listOf(AnimeTokens.panelElevated, AnimeTokens.panel)
-                )
-            )
-            .border(
-                width = 1.5.dp,
-                brush = Brush.linearGradient(
-                    listOf(
-                        accent.copy(alpha = 0.9f),
-                        accent.copy(alpha = 0.25f),
-                        AnimeTokens.neonPink.copy(alpha = 0.4f)
-                    )
-                ),
-                shape = RoundedCornerShape(AnimeTokens.cardRadius)
-            )
-            .then(
-                if (onClick != null) Modifier.clickable(
-                    interactionSource = interaction,
-                    indication = null,
-                    onClick = onClick
-                ) else Modifier
-            )
-            .padding(14.dp)
-    ) {
-        Column {
+                .padding(start = 16.dp, end = 16.dp, top = if (title != null) 22.dp else 14.dp, bottom = 14.dp),
+            content = content
+        )
+        if (title != null) {
             Row(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+                Modifier
+                    .align(Alignment.TopStart)
+                    .offset(14.dp, (-14).dp)
+                    .graphicsLayer { rotationZ = -2f }
             ) {
-                if (title != null) {
-                    Text(
-                        text = title,
-                        color = AnimeTokens.ink,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 16.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f)
-                    )
-                } else {
-                    Spacer(Modifier.weight(1f))
-                }
-                AnimeBadge(rarity = rarity)
+                Text(
+                    text = title.uppercase(),
+                    color = AnimeTokens.deepVoid,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Black,
+                    fontStyle = FontStyle.Italic,
+                    letterSpacing = 1.sp,
+                    modifier = Modifier
+                        .clip(slant(0.3f))
+                        .background(AnimeTokens.ink)
+                        .padding(horizontal = 16.dp, vertical = 4.dp)
+                )
+                Spacer(Modifier.width(6.dp))
+                AnimeBadge(rarity)
             }
-            if (title != null) Spacer(Modifier.height(10.dp))
-            content()
         }
     }
 }
 
+/** A rank stamp. */
 @Composable
 fun AnimeBadge(
     rarity: AnimeRarity,
     modifier: Modifier = Modifier
 ) {
     val accent = rarity.accent()
-    Box(
-        modifier
-            .clip(RoundedCornerShape(8.dp))
-            .background(accent.copy(alpha = 0.18f))
-            .border(1.dp, accent.copy(alpha = 0.7f), RoundedCornerShape(8.dp))
-            .padding(horizontal = 8.dp, vertical = 3.dp)
-    ) {
+    Text(
+        text = rarity.label(),
+        color = AnimeTokens.deepVoid,
+        fontSize = 12.sp,
+        fontWeight = FontWeight.Black,
+        fontStyle = FontStyle.Italic,
+        letterSpacing = 0.8.sp,
+        modifier = modifier
+            .clip(slant(0.3f))
+            .background(accent)
+            .padding(horizontal = 12.dp, vertical = 4.dp)
+    )
+}
+
+@Composable
+fun AnimeSectionLabel(text: String, modifier: Modifier = Modifier) {
+    Row(modifier.padding(start = 4.dp, bottom = 8.dp, top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(
+            Modifier
+                .size(width = 10.dp, height = 18.dp)
+                .clip(slant(0.3f))
+                .background(AnimeTokens.neonPink)
+        )
+        Spacer(Modifier.width(8.dp))
         Text(
-            text = rarity.label(),
-            color = accent,
-            fontSize = 11.sp,
-            fontWeight = FontWeight.ExtraBold,
-            letterSpacing = 0.8.sp
+            text = text.uppercase(),
+            color = AnimeTokens.ink,
+            fontSize = 14.sp,
+            fontWeight = FontWeight.Black,
+            fontStyle = FontStyle.Italic,
+            letterSpacing = 1.2.sp
         )
     }
 }
 
-@Composable
-fun AnimePanel(
-    modifier: Modifier = Modifier,
-    content: @Composable ColumnScope.() -> Unit
-) {
-    Column(
-        modifier
-            .clip(RoundedCornerShape(AnimeTokens.panelRadius))
-            .background(AnimeTokens.panel.copy(alpha = 0.92f))
-            .border(
-                1.dp,
-                AnimeTokens.neonViolet.copy(alpha = 0.28f),
-                RoundedCornerShape(AnimeTokens.panelRadius)
-            )
-            .padding(14.dp),
-        content = content
-    )
-}
+// ------------------------------------------------------------------ chrome
 
+/**
+ * Chapter heading: huge italic title printed twice (white over red, a little
+ * off register like bad printing), with a slash under it.
+ */
 @Composable
 fun AnimeHeader(
     title: String,
@@ -295,17 +396,37 @@ fun AnimeHeader(
         modifier
             .fillMaxWidth()
             .statusBarsPadding()
-            .padding(horizontal = 16.dp, vertical = 12.dp),
+            .padding(horizontal = 18.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Column(Modifier.weight(1f)) {
-            Text(
-                text = title,
-                color = AnimeTokens.ink,
-                fontSize = 26.sp,
-                fontWeight = FontWeight.Black,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
+            Box {
+                Text(
+                    text = title,
+                    color = AnimeTokens.neonPink,
+                    fontSize = 30.sp,
+                    fontWeight = FontWeight.Black,
+                    fontStyle = FontStyle.Italic,
+                    maxLines = 1,
+                    modifier = Modifier.offset(3.dp, 3.dp)
+                )
+                Text(
+                    text = title,
+                    color = AnimeTokens.ink,
+                    fontSize = 30.sp,
+                    fontWeight = FontWeight.Black,
+                    fontStyle = FontStyle.Italic,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            Spacer(Modifier.height(4.dp))
+            Box(
+                Modifier
+                    .width(96.dp)
+                    .height(4.dp)
+                    .clip(slant(0.9f))
+                    .background(AnimeTokens.ink)
             )
             if (subtitle != null) {
                 Text(
@@ -325,6 +446,10 @@ data class AnimeNavItem(
     val label: String
 )
 
+/**
+ * Bottom strip of manga panels. The chosen panel turns white, tilts and hops,
+ * and an impact star pops out of it.
+ */
 @Composable
 fun AnimeDock(
     items: List<AnimeNavItem>,
@@ -335,115 +460,87 @@ fun AnimeDock(
     Box(
         modifier
             .fillMaxWidth()
+            .background(AnimeTokens.deepVoid)
+            .drawBehind {
+                drawRect(AnimeTokens.ink, size = androidx.compose.ui.geometry.Size(size.width, 3.dp.toPx()))
+            }
             .navigationBarsPadding()
-            .padding(horizontal = 16.dp, vertical = 10.dp)
+            .padding(horizontal = 8.dp, vertical = 8.dp)
     ) {
         Row(
             Modifier
                 .fillMaxWidth()
-                .height(AnimeTokens.dockHeight)
-                .shadow(
-                    20.dp,
-                    RoundedCornerShape(24.dp),
-                    ambientColor = AnimeTokens.neonPink.copy(alpha = 0.2f),
-                    spotColor = AnimeTokens.neonViolet.copy(alpha = 0.35f)
-                )
-                .clip(RoundedCornerShape(24.dp))
-                .background(
-                    Brush.horizontalGradient(
-                        listOf(
-                            AnimeTokens.panelElevated,
-                            Color(0xFF1E1530),
-                            AnimeTokens.panelElevated
-                        )
-                    )
-                )
-                .border(
-                    1.5.dp,
-                    Brush.linearGradient(
-                        listOf(
-                            AnimeTokens.neonPink.copy(alpha = 0.55f),
-                            AnimeTokens.neonViolet.copy(alpha = 0.35f),
-                            AnimeTokens.neonGold.copy(alpha = 0.25f)
-                        )
-                    ),
-                    RoundedCornerShape(24.dp)
-                )
-                .padding(horizontal = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceEvenly
+                .height(AnimeTokens.dockHeight - 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             items.forEachIndexed { index, item ->
-                val isSelected = index == selected
+                val isSel = index == selected
                 val lift by animateFloatAsState(
-                    targetValue = if (isSelected) -6f else 0f,
+                    targetValue = if (isSel) -7f else 0f,
                     animationSpec = AnimeBounce,
                     label = "dockLift$index"
                 )
-                val iconScale by animateFloatAsState(
-                    targetValue = if (isSelected) 1.15f else 1f,
+                val tilt by animateFloatAsState(
+                    targetValue = if (isSel) -3f else 0f,
                     animationSpec = AnimeBounce,
-                    label = "dockIcon$index"
+                    label = "dockTilt$index"
                 )
-                val accent = when (index % 4) {
-                    0 -> AnimeTokens.neonPink
-                    1 -> AnimeTokens.neonViolet
-                    2 -> AnimeTokens.neonGold
-                    else -> AnimeTokens.neonCyan
-                }
-                Column(
+                val fill by animateColorAsState(
+                    targetValue = if (isSel) AnimeTokens.ink else AnimeTokens.panel,
+                    animationSpec = tween(120),
+                    label = "dockFill$index"
+                )
+                val fg = if (isSel) AnimeTokens.deepVoid else AnimeTokens.inkMuted
+                Box(
                     Modifier
                         .weight(1f)
-                        .offset(y = lift.dp)
+                        .fillMaxSize()
+                        .graphicsLayer {
+                            translationY = lift.dp.toPx()
+                            rotationZ = tilt
+                        }
+                        .impactBurst(isSel, AnimeTokens.neonPink)
+                        .clip(slant(0.12f))
+                        .background(fill)
+                        .border(
+                            if (isSel) 2.5.dp else 1.5.dp,
+                            if (isSel) AnimeTokens.neonPink else AnimeTokens.inkMuted.copy(alpha = 0.5f),
+                            slant(0.12f)
+                        )
                         .clickable(
                             interactionSource = remember { MutableInteractionSource() },
                             indication = null
-                        ) { onSelect(index) }
-                        .padding(vertical = 6.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
+                        ) { onSelect(index) },
+                    contentAlignment = Alignment.Center
                 ) {
-                    Box(
-                        Modifier
-                            .size(if (isSelected) 40.dp else 34.dp)
-                            .graphicsLayer {
-                                scaleX = iconScale
-                                scaleY = iconScale
-                            }
-                            .then(
-                                if (isSelected) Modifier
-                                    .shadow(
-                                        8.dp,
-                                        CircleShape,
-                                        ambientColor = accent.copy(alpha = 0.4f),
-                                        spotColor = accent.copy(alpha = 0.5f)
-                                    )
-                                    .background(accent.copy(alpha = 0.22f), CircleShape)
-                                    .border(1.5.dp, accent.copy(alpha = 0.8f), CircleShape)
-                                else Modifier
-                            ),
-                        contentAlignment = Alignment.Center
-                    ) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Icon(
                             imageVector = item.icon,
                             contentDescription = item.label,
-                            tint = if (isSelected) accent else AnimeTokens.inkMuted,
-                            modifier = Modifier.size(22.dp)
+                            tint = fg,
+                            modifier = Modifier.size(24.dp)
+                        )
+                        Text(
+                            text = item.label,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Black,
+                            fontStyle = FontStyle.Italic,
+                            color = fg,
+                            maxLines = 1
                         )
                     }
-                    Spacer(Modifier.height(2.dp))
-                    Text(
-                        text = item.label,
-                        fontSize = 10.sp,
-                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                        color = if (isSelected) accent else AnimeTokens.inkMuted,
-                        maxLines = 1
-                    )
                 }
             }
         }
     }
 }
 
+// ---------------------------------------------------------------- controls
+
+/**
+ * Comic button: slanted, thick white border, hard red shadow. Pressing it
+ * slams the button into its shadow and an impact star bursts out.
+ */
 @Composable
 fun AnimePrimaryButton(
     text: String,
@@ -454,81 +551,161 @@ fun AnimePrimaryButton(
 ) {
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
-    val scale by animateFloatAsState(
-        targetValue = if (pressed && enabled && animeAnimOn()) 0.94f else 1f,
+    val shadow = 6.dp
+    val sink by animateFloatAsState(
+        targetValue = if (pressed && enabled) 1f else 0f,
         animationSpec = AnimeBounce,
-        label = "animeBtn"
+        label = "btnSink"
     )
-    val shimmer = if (enabled && animeAnimOn()) {
-        val inf = rememberInfiniteTransition(label = "btnShimmer")
-        val t by inf.animateFloat(
-            0f, 1f,
-            infiniteRepeatable(tween(2200, easing = LinearEasing), RepeatMode.Restart),
-            label = "shimmerT"
+    val shape = slant(0.18f)
+    Box(modifier.padding(end = shadow, bottom = shadow).graphicsLayer { alpha = if (enabled) 1f else 0.45f }) {
+        Box(
+            Modifier
+                .matchParentSize()
+                .offset(shadow, shadow)
+                .background(AnimeTokens.ink, shape)
         )
-        t
-    } else 0f
-
-    Box(
-        modifier
-            .graphicsLayer {
-                scaleX = scale
-                scaleY = scale
-                alpha = if (enabled) 1f else 0.4f
-            }
-            .shadow(
-                12.dp,
-                RoundedCornerShape(16.dp),
-                ambientColor = accent.copy(alpha = 0.35f),
-                spotColor = accent.copy(alpha = 0.45f)
-            )
-            .clip(RoundedCornerShape(16.dp))
-            .background(
-                Brush.horizontalGradient(
-                    listOf(
-                        accent,
-                        accent.copy(alpha = 0.85f),
-                        AnimeTokens.neonViolet.copy(alpha = 0.9f)
-                    )
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .offset((shadow.value * sink).dp, (shadow.value * sink).dp)
+                .impactBurst(pressed && enabled, AnimeTokens.ink)
+                .clip(shape)
+                .background(accent)
+                .border(2.5.dp, AnimeTokens.ink, shape)
+                .clickable(
+                    enabled = enabled,
+                    interactionSource = interaction,
+                    indication = null,
+                    onClick = onClick
                 )
-            )
-            .clickable(
-                enabled = enabled,
-                interactionSource = interaction,
-                indication = null,
-                onClick = onClick
-            )
-            .padding(horizontal = 22.dp, vertical = 14.dp),
-        contentAlignment = Alignment.Center
-    ) {
-        if (enabled) {
-            Box(
-                Modifier
-                    .matchParentSize()
-                    .graphicsLayer {
-                        alpha = 0.15f + 0.1f * sin(shimmer * Math.PI * 2).toFloat()
-                    }
-                    .background(
-                        Brush.horizontalGradient(
-                            listOf(
-                                Color.Transparent,
-                                Color.White.copy(alpha = 0.35f),
-                                Color.Transparent
-                            )
-                        )
-                    )
+                .padding(horizontal = 28.dp, vertical = 12.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                text = text.uppercase(),
+                color = AnimeTokens.ink,
+                fontWeight = FontWeight.Black,
+                fontStyle = FontStyle.Italic,
+                fontSize = 17.sp,
+                letterSpacing = 1.sp,
+                maxLines = 1
             )
         }
-        Text(
-            text = text,
-            color = Color.White,
-            fontWeight = FontWeight.ExtraBold,
-            fontSize = 16.sp,
-            textAlign = TextAlign.Center
+    }
+}
+
+/** Switch drawn like a panel with a slanted slider. On = red, off = ink. */
+@Composable
+fun AnimeSwitch(checked: Boolean, modifier: Modifier = Modifier) {
+    val p by animateFloatAsState(
+        targetValue = if (checked) 1f else 0f,
+        animationSpec = AnimeBounce,
+        label = "animeSwitch"
+    )
+    val track by animateColorAsState(
+        targetValue = if (checked) AnimeTokens.neonPink else AnimeTokens.panel,
+        animationSpec = tween(120),
+        label = "animeSwitchTrack"
+    )
+    Box(
+        modifier
+            .size(width = 58.dp, height = 30.dp)
+            .clip(slant(0.25f))
+            .background(track)
+            .border(2.dp, AnimeTokens.ink, slant(0.25f))
+    ) {
+        Box(
+            Modifier
+                .offset((4f + p * 28f).dp, 3.dp)
+                .size(width = 20.dp, height = 20.dp)
+                .clip(slant(0.3f))
+                .background(AnimeTokens.ink)
         )
     }
 }
 
+/** Choices as slanted tags. The picked one fills white with a red edge. */
+@Composable
+fun <T> AnimeChipRow(
+    options: List<Pair<T, String>>,
+    selected: T,
+    onSelect: (T) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Row(
+        modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState())
+            .padding(vertical = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        options.forEach { (value, label) ->
+            val isSel = value == selected
+            val lift by animateFloatAsState(
+                targetValue = if (isSel) -3f else 0f,
+                animationSpec = AnimeBounce,
+                label = "chipLift"
+            )
+            Text(
+                text = label,
+                color = if (isSel) AnimeTokens.deepVoid else AnimeTokens.ink,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Black,
+                fontStyle = FontStyle.Italic,
+                maxLines = 1,
+                modifier = Modifier
+                    .graphicsLayer {
+                        translationY = lift.dp.toPx()
+                        rotationZ = if (isSel) -2f else 0f
+                    }
+                    .impactBurst(isSel, AnimeTokens.neonPink)
+                    .clip(slant(0.2f))
+                    .background(if (isSel) AnimeTokens.ink else AnimeTokens.panel)
+                    .border(
+                        2.dp,
+                        if (isSel) AnimeTokens.neonPink else AnimeTokens.inkMuted.copy(alpha = 0.55f),
+                        slant(0.2f)
+                    )
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null
+                    ) { onSelect(value) }
+                    .padding(horizontal = 20.dp, vertical = 8.dp)
+            )
+        }
+    }
+}
+
+/** Status shown like a speech-bubble tag. */
+@Composable
+fun AnimePill(text: String, dot: Color, modifier: Modifier = Modifier) {
+    Row(
+        modifier
+            .clip(slant(0.25f))
+            .background(AnimeTokens.ink)
+            .padding(horizontal = 14.dp, vertical = 5.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(
+            Modifier
+                .size(9.dp)
+                .clip(slant(0.3f))
+                .background(dot)
+        )
+        Spacer(Modifier.width(6.dp))
+        Text(
+            text = text,
+            color = AnimeTokens.deepVoid,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.Black,
+            fontStyle = FontStyle.Italic,
+            maxLines = 1
+        )
+    }
+}
+
+/** Panels slam into the page one after another, with a tiny overshoot. */
 @Composable
 fun Modifier.animeEnter(index: Int, key: Any? = Unit): Modifier {
     if (!remember { animeAnimOn() }) return this
@@ -540,23 +717,10 @@ fun Modifier.animeEnter(index: Int, key: Any? = Unit): Modifier {
     }
     return graphicsLayer {
         val v = progress.value
-        alpha = v
-        translationY = (1f - v) * 28f
-        scaleX = 0.92f + 0.08f * v
-        scaleY = 0.92f + 0.08f * v
+        alpha = v.coerceIn(0f, 1f)
+        translationX = (1f - v) * -40f
+        rotationZ = (1f - v) * -2f
     }
-}
-
-@Composable
-fun AnimeSectionLabel(text: String, modifier: Modifier = Modifier) {
-    Text(
-        text = text.uppercase(),
-        color = AnimeTokens.neonViolet.copy(alpha = 0.9f),
-        fontSize = 12.sp,
-        fontWeight = FontWeight.Bold,
-        letterSpacing = 1.2.sp,
-        modifier = modifier.padding(start = 4.dp, bottom = 8.dp, top = 4.dp)
-    )
 }
 
 @Composable
@@ -571,18 +735,25 @@ fun AnimeRow(
 ) {
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
-    val scale by animateFloatAsState(
-        targetValue = if (pressed && onClick != null && animeAnimOn()) 0.985f else 1f,
+    val nudge by animateFloatAsState(
+        targetValue = if (pressed && onClick != null) 6f else 0f,
         animationSpec = AnimeSnappy,
-        label = "animeRowScale"
+        label = "rowNudge"
     )
     Column(modifier = modifier.fillMaxWidth()) {
         Row(
             Modifier
                 .fillMaxWidth()
-                .graphicsLayer {
-                    scaleX = scale
-                    scaleY = scale
+                .graphicsLayer { translationX = nudge.dp.toPx() }
+                .drawBehind {
+                    if (nudge > 0f) {
+                        // Pressed: a white slash marks the row.
+                        drawRect(
+                            AnimeTokens.neonPink,
+                            topLeft = Offset(-6.dp.toPx(), 0f),
+                            size = androidx.compose.ui.geometry.Size(3.dp.toPx(), size.height)
+                        )
+                    }
                 }
                 .then(
                     if (onClick != null) Modifier.clickable(
@@ -591,20 +762,20 @@ fun AnimeRow(
                         onClick = onClick
                     ) else Modifier
                 )
-                .padding(horizontal = 14.dp, vertical = 12.dp),
+                .padding(horizontal = 4.dp, vertical = 11.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             if (leading != null) {
-                Box(Modifier.size(30.dp), contentAlignment = Alignment.Center) { leading() }
+                Box(Modifier.size(32.dp), contentAlignment = Alignment.Center) { leading() }
                 Spacer(Modifier.width(12.dp))
             }
             Column(Modifier.weight(1f)) {
                 Text(
                     text = title,
                     color = AnimeTokens.ink,
-                    fontWeight = FontWeight.Bold,
+                    fontWeight = FontWeight.ExtraBold,
                     fontSize = 16.sp,
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
                 if (subtitle != null) {
@@ -613,7 +784,7 @@ fun AnimeRow(
                         color = AnimeTokens.inkMuted,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Medium,
-                        maxLines = 2,
+                        maxLines = 3,
                         overflow = TextOverflow.Ellipsis
                     )
                 }
@@ -624,12 +795,25 @@ fun AnimeRow(
             }
         }
         if (showDivider) {
+            // Dashed ink line, like a pen-drawn panel gutter.
             Box(
                 Modifier
                     .fillMaxWidth()
-                    .padding(start = if (leading != null) 56.dp else 14.dp, end = 14.dp)
-                    .height(1.dp)
-                    .background(AnimeTokens.neonViolet.copy(alpha = 0.22f))
+                    .padding(start = if (leading != null) 48.dp else 4.dp)
+                    .height(2.dp)
+                    .drawBehind {
+                        var x = 0f
+                        val dash = 8.dp.toPx()
+                        while (x < size.width) {
+                            drawLine(
+                                AnimeTokens.inkMuted.copy(alpha = 0.35f),
+                                Offset(x, size.height / 2f),
+                                Offset((x + dash).coerceAtMost(size.width), size.height / 2f),
+                                strokeWidth = 1.dp.toPx()
+                            )
+                            x += dash * 1.8f
+                        }
+                    }
             )
         }
     }
