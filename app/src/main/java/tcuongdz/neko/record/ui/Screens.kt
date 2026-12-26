@@ -309,6 +309,7 @@ fun NekoRecordApp(
     val glassTheme = activeTheme == AppTheme.LIQUID_GLASS
     val animeTheme = activeTheme == AppTheme.ANIME
     val cuteFx = rememberCuteFxController()
+    val glassBackdrops = rememberGlassBackdrops()
     val cuteScrolled = scrollStates.getOrNull(tab)?.value?.let { it > 16 } == true
     val glassScrolled = scrollStates.getOrNull(tab)?.value?.let { it > 16 } == true
     val cuteTopTitle = if (tab == 4 && settingsSection != null) {
@@ -323,11 +324,11 @@ fun NekoRecordApp(
 
     CompositionLocalProvider(
         LocalTutorialTargets provides targetRects,
-        LocalCuteFx provides cuteFx
+        LocalCuteFx provides cuteFx,
+        LocalGlass provides glassBackdrops
     ) {
     Box(Modifier.fillMaxSize()) {
     if (cute) CuteBackground()
-    if (glassTheme) GlassBackdrop()
     if (animeTheme) AnimeBackdrop()
     Scaffold(
         containerColor = if (cute || glassTheme || animeTheme) Color.Transparent else MaterialTheme.colorScheme.surface,
@@ -503,6 +504,7 @@ fun NekoRecordApp(
             }
         }
     ) { padding ->
+        GlassSceneIf(glassTheme, glassBackdrops) {
         AnimatedContent(
             targetState = tab,
             transitionSpec = {
@@ -569,6 +571,7 @@ fun NekoRecordApp(
                     }
                 }
             }
+        }
         }
     }
 
@@ -2862,4 +2865,14 @@ private fun CoverImagePicker() {
             modifier = Modifier.fillMaxWidth()
         ) { Text("Dùng ảnh mặc định") }
     }
+}
+
+
+@Composable
+private fun GlassSceneIf(
+    enabled: Boolean,
+    backdrops: GlassBackdrops,
+    content: @Composable () -> Unit
+) {
+    if (enabled) GlassScene(backdrops, content = content) else content()
 }
