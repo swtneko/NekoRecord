@@ -179,7 +179,7 @@ fun GlassScene(
 }
 
 @Composable
-private fun contentBackdrop(): Backdrop = LocalGlass.current?.content ?: rememberLayerBackdrop()
+internal fun contentBackdrop(): Backdrop = LocalGlass.current?.content ?: rememberLayerBackdrop()
 
 @Composable
 private fun sceneBackdrop(): Backdrop = LocalGlass.current?.scene ?: rememberLayerBackdrop()
@@ -324,7 +324,7 @@ fun GlassGroup(
             Modifier
                 .fillMaxWidth()
                 .glassPlate(RoundedRectangle(GlassTokens.groupRadius), blurRadius = 12.dp)
-                .padding(vertical = 4.dp)
+                .padding(horizontal = 14.dp, vertical = 6.dp)
         ) {
             content()
         }
@@ -379,7 +379,7 @@ fun GlassRow(
         Row(
             Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 18.dp, vertical = 13.dp),
+                .padding(horizontal = 4.dp, vertical = 13.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             if (leading != null) {
@@ -410,7 +410,7 @@ fun GlassRow(
         if (showDivider) {
             Box(
                 Modifier
-                    .padding(start = 18.dp)
+                    .padding(start = 4.dp)
                     .fillMaxWidth()
                     .height(0.5.dp)
                     .background(hair)
@@ -683,8 +683,8 @@ fun GlassTabBar(
                 .graphicsLayer(colorFilter = ColorFilter.tint(accent)),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            items.forEach { item ->
-                GlassTab(onClick = {}, scale = { lerp(1f, 1.2f, drag.pressProgress) }) {
+            items.forEachIndexed { i, item ->
+                GlassTab(onClick = { currentIndex = i }, scale = { lerp(1f, 1.2f, drag.pressProgress) }) {
                     Icon(item.icon, contentDescription = null, modifier = Modifier.size(24.dp))
                     Text(item.label, fontSize = 10.sp, fontWeight = FontWeight.Medium, maxLines = 1, softWrap = false)
                 }
@@ -771,10 +771,7 @@ private fun RowScope.GlassTab(
 
 // ---------------------------------------------------------------- controls
 
-/**
- * Glass button: a capsule that refracts the page, swells under the finger and
- * lights up where it is pressed. Pass [tint] to color it (red to stop).
- */
+/** Library glass button. Pass [tint] to color it (red to stop). */
 @Composable
 fun GlassPrimaryButton(
     text: String,
@@ -784,95 +781,29 @@ fun GlassPrimaryButton(
     tint: Color? = null,
     icon: ImageVector? = null
 ) {
-    val backdrop = contentBackdrop()
-    val interaction = remember { MutableInteractionSource() }
-    val pressed by interaction.collectIsPressedAsState()
-    val press by animateFloatAsState(
-        targetValue = if (pressed && enabled) 1f else 0f,
-        animationSpec = spring(0.5f, 400f),
-        label = "glassBtn"
-    )
     val color = tint ?: MaterialTheme.colorScheme.primary
     val fg = if (enabled) Color.White else MaterialTheme.colorScheme.onSurfaceVariant
-    val fill = if (enabled) color.copy(alpha = if (hasBlur) 0.78f else 0.92f)
-    else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f)
-    Row(
-        modifier
-            .drawBackdrop(
-                backdrop = backdrop,
-                shape = { Capsule() },
-                effects = {
-                    vibrancy()
-                    blur(2f.dp.toPx())
-                    lens(12f.dp.toPx(), 24f.dp.toPx())
-                },
-                layerBlock = {
-                    val sc = 1f + 0.06f * press
-                    scaleX = sc
-                    scaleY = sc
-                },
-                onDrawSurface = { drawRect(fill) }
-            )
-            .clickable(
-                interactionSource = interaction,
-                indication = null,
-                enabled = enabled,
-                role = Role.Button,
-                onClick = onClick
-            )
-            .height(52.dp)
-            .padding(horizontal = 24.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
-        verticalAlignment = Alignment.CenterVertically
+    LiquidButton(
+        onClick = { if (enabled) onClick() },
+        backdrop = contentBackdrop(),
+        modifier = modifier.alpha(if (enabled) 1f else 0.5f),
+        isInteractive = enabled,
+        tint = if (enabled) color else Color.Unspecified
     ) {
         if (icon != null) Icon(icon, contentDescription = null, tint = fg, modifier = Modifier.size(20.dp))
         Text(text, color = fg, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
     }
 }
 
-/**
- * Switch with a glass thumb. The thumb stretches like a drop while it
- * travels, and swells when it lands. Taps are handled by the row around it.
- */
+/** Library glass toggle: press the thumb and it turns into a lens, drag or tap to flip. */
 @Composable
-fun GlassSwitch(checked: Boolean, modifier: Modifier = Modifier) {
-    val backdrop = contentBackdrop()
-    val dark = GlassTokens.isDark()
-    val p by animateFloatAsState(
-        targetValue = if (checked) 1f else 0f,
-        animationSpec = spring(dampingRatio = 0.55f, stiffness = 420f),
-        label = "glassSwitch"
+fun GlassSwitch(checked: Boolean, onChange: ((Boolean) -> Unit)? = null, modifier: Modifier = Modifier) {
+    LiquidToggle(
+        selected = { checked },
+        onSelect = { onChange?.invoke(it) },
+        backdrop = contentBackdrop(),
+        modifier = modifier
     )
-    val track by animateColorAsState(
-        targetValue = if (checked) GlassTokens.iosGreen
-        else if (dark) Color.White.copy(alpha = 0.20f) else Color(0x33787880),
-        animationSpec = tween(240),
-        label = "glassSwitchTrack"
-    )
-    val stretch = (10f * sin(PI.toFloat() * p.coerceIn(0f, 1f))).coerceAtLeast(0f)
-    Box(modifier.size(width = 64.dp, height = 30.dp)) {
-        Box(
-            Modifier
-                .matchParentSize()
-                .clip(Capsule())
-                .background(track)
-        )
-        Box(
-            Modifier
-                .offset(x = (2f + p * 22f).dp, y = 2.dp)
-                .size(width = (38f + stretch).dp, height = 26.dp)
-                .drawBackdrop(
-                    backdrop = backdrop,
-                    shape = { Capsule() },
-                    effects = {
-                        vibrancy()
-                        blur(1f.dp.toPx())
-                    },
-                    shadow = { Shadow(radius = 6.dp, alpha = 0.28f) },
-                    onDrawSurface = { drawRect(Color.White.copy(alpha = 0.94f)) }
-                )
-        )
-    }
 }
 
 /** Capsule choices. The picked one is a tinted glass capsule that refracts the page. */

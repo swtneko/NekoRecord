@@ -82,8 +82,6 @@ import androidx.compose.material.icons.rounded.Videocam
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
@@ -92,22 +90,18 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LargeTopAppBar
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberTopAppBarState
@@ -1975,7 +1969,7 @@ private fun SwitchRow(
             if (cute) {
                 CuteSwitch(checked = checked, onChange = onChange)
             } else if (appTheme == AppTheme.LIQUID_GLASS) {
-                GlassSwitch(checked = checked)
+                GlassSwitch(checked = checked, onChange = onChange)
             } else if (appTheme == AppTheme.ANIME) {
                 AnimeSwitch(checked = checked)
             } else {
@@ -2376,7 +2370,7 @@ private fun SettingsTab(
                         ) { v -> onUpdate { it.copy(floatingBallEnabled = v) } }
                         Spacer(Modifier.height(8.dp))
                         FieldLabel("Kích thước bóng: ${settings.floatingBallSizePercent}%")
-                        androidx.compose.material3.Slider(
+                        NekoSlider(
                             value = settings.floatingBallSizePercent.toFloat(),
                             onValueChange = { v ->
                                 val p = (v / 5f).roundToInt() * 5
