@@ -785,8 +785,13 @@ fun GlassPrimaryButton(
     icon: ImageVector? = null
 ) {
     val backdrop = contentBackdrop()
-    val animationScope = rememberCoroutineScope()
-    val highlight = remember(animationScope) { InteractiveHighlight(animationScope) }
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val press by animateFloatAsState(
+        targetValue = if (pressed && enabled) 1f else 0f,
+        animationSpec = spring(0.5f, 400f),
+        label = "glassBtn"
+    )
     val color = tint ?: MaterialTheme.colorScheme.primary
     val fg = if (enabled) Color.White else MaterialTheme.colorScheme.onSurfaceVariant
     val fill = if (enabled) color.copy(alpha = if (hasBlur) 0.78f else 0.92f)
@@ -802,33 +807,19 @@ fun GlassPrimaryButton(
                     lens(12f.dp.toPx(), 24f.dp.toPx())
                 },
                 layerBlock = {
-                    val width = size.width
-                    val height = size.height
-                    val progress = highlight.pressProgress
-                    val scale = lerp(1f, 1f + 4f.dp.toPx() / size.height, progress)
-                    val maxOffset = size.minDimension
-                    val initialDerivative = 0.05f
-                    val offset = highlight.offset
-                    translationX = maxOffset * kotlin.math.tanh(initialDerivative * offset.x / maxOffset)
-                    translationY = maxOffset * kotlin.math.tanh(initialDerivative * offset.y / maxOffset)
-                    val maxDragScale = 4f.dp.toPx() / size.height
-                    val offsetAngle = kotlin.math.atan2(offset.y, offset.x)
-                    scaleX = scale + maxDragScale * abs(cos(offsetAngle) * offset.x / size.maxDimension) *
-                        (width / height).fastCoerceIn(0f, 1f)
-                    scaleY = scale + maxDragScale * abs(sin(offsetAngle) * offset.y / size.maxDimension) *
-                        (height / width).fastCoerceIn(0f, 1f)
+                    val sc = 1f + 0.06f * press
+                    scaleX = sc
+                    scaleY = sc
                 },
                 onDrawSurface = { drawRect(fill) }
             )
             .clickable(
-                interactionSource = remember { MutableInteractionSource() },
+                interactionSource = interaction,
                 indication = null,
                 enabled = enabled,
                 role = Role.Button,
                 onClick = onClick
             )
-            .then(if (enabled) highlight.modifier else Modifier)
-            .then(if (enabled) highlight.gestureModifier else Modifier)
             .height(52.dp)
             .padding(horizontal = 24.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
