@@ -2,6 +2,7 @@ import java.util.Properties
 
 plugins {
     id("com.android.application")
+    id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
     id("org.jetbrains.kotlin.plugin.serialization")
 }
@@ -29,14 +30,14 @@ val googleClientSecret: String = run {
 
 android {
     namespace = "tcuongdz.neko.record"
-    compileSdk = 37
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "tcuongdz.neko.record"
         minSdk = 26
         targetSdk = 34
         versionCode = buildNumber
-        versionName = "2009.$buildNumber"
+        versionName = "1.$buildNumber"
         buildConfigField("String", "GOOGLE_CLIENT_SECRET", "\"$googleClientSecret\"")
         vectorDrawables { useSupportLibrary = true }
     }
@@ -98,8 +99,8 @@ dependencies {
     implementation("androidx.compose.material3:material3")
     implementation("androidx.compose.material:material-icons-extended")
     // Liquid Glass theme: real backdrop blur / refraction / highlights.
-    implementation("io.github.kyant0:backdrop:2.0.2")
-    implementation("io.github.kyant0:shapes:1.2.1")
+    implementation("io.github.kyant0:backdrop:1.0.6")
+    implementation("io.github.kyant0:shapes:1.2.0")
     debugImplementation("androidx.compose.ui:ui-tooling")
 
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")

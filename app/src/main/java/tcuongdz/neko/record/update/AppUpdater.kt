@@ -217,7 +217,7 @@ object AppUpdater {
         context.startActivity(intent)
     }
 
-    /** Takes the last number in the tag, e.g. "v2009.42" -> 42. */
+    /** Takes the last number in the tag, e.g. "v1.0.42" -> 42. */
     private fun parseVersionCode(tag: String): Int {
         val numbers = Regex("\\d+").findAll(tag).map { it.value }.toList()
         return numbers.lastOrNull()?.toIntOrNull() ?: 0
