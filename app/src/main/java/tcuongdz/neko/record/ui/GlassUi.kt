@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -33,7 +34,10 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.ArrowBack
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -163,18 +167,30 @@ fun rememberGlassBackdrops(): GlassBackdrops {
     return remember(content, scene) { GlassBackdrops(content, scene) }
 }
 
-/** Hosts the page: wallpaper first, then the page above it. */
+/**
+ * Hosts the wallpaper for the whole screen and records it in both backdrop
+ * layers. Bars, cards and buttons sit outside these layers, so they sample a
+ * finished picture of the wallpaper and never sample themselves.
+ */
 @Composable
 fun GlassScene(
     backdrops: GlassBackdrops,
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit
 ) {
-    Box(modifier.fillMaxSize().layerBackdrop(backdrops.scene)) {
+    Box(modifier.fillMaxSize()) {
+        GlassBackdropHost(backdrops)
+        content()
+    }
+}
+
+/** Records the animated wallpaper in [GlassBackdrops.content] and [GlassBackdrops.scene]. */
+@Composable
+fun GlassBackdropHost(backdrops: GlassBackdrops) {
+    Box(Modifier.fillMaxSize().layerBackdrop(backdrops.scene)) {
         Box(Modifier.fillMaxSize().layerBackdrop(backdrops.content)) {
             GlassBackdrop()
         }
-        content()
     }
 }
 
@@ -187,9 +203,10 @@ private fun sceneBackdrop(): Backdrop = LocalGlass.current?.scene ?: rememberLay
 @Composable
 private fun glassFill(): Color {
     val dark = GlassTokens.isDark()
-    // Without blur the surface has to carry more of the look itself.
-    return if (dark) Color(0xFF20242E).copy(alpha = if (hasBlur) 0.42f else 0.72f)
-    else Color.White.copy(alpha = if (hasBlur) 0.46f else 0.78f)
+    // Clear glass: most of the look comes from blur, refraction and highlight.
+    // Without blur the surface has to carry more of the tint itself.
+    return if (dark) Color(0xFF18202E).copy(alpha = if (hasBlur) 0.30f else 0.72f)
+    else Color.White.copy(alpha = if (hasBlur) 0.26f else 0.74f)
 }
 
 /**
@@ -200,9 +217,9 @@ private fun glassFill(): Color {
 fun Modifier.glassPlate(
     shape: Shape,
     backdrop: Backdrop = contentBackdrop(),
-    blurRadius: Dp = 10.dp,
-    lensHeight: Dp = 0.dp,
-    lensAmount: Dp = 0.dp,
+    blurRadius: Dp = 16.dp,
+    lensHeight: Dp = 10.dp,
+    lensAmount: Dp = 16.dp,
     tint: Color? = null,
     shadow: Boolean = true,
     layerBlock: (androidx.compose.ui.graphics.GraphicsLayerScope.() -> Unit)? = null
@@ -217,9 +234,9 @@ fun Modifier.glassPlate(
             blur(blurRadius.toPx())
             if (lensHeight > 0.dp) lens(lensHeight.toPx(), lensAmount.toPx())
         },
-        highlight = { Highlight.Default.copy(alpha = if (dark) 0.75f else 1f) },
+        highlight = { Highlight.Default.copy(alpha = if (dark) 0.85f else 1f) },
         shadow = if (shadow) {
-            { Shadow(radius = 18.dp, alpha = if (dark) 0.35f else 0.14f) }
+            { Shadow(radius = 22.dp, alpha = if (dark) 0.42f else 0.16f) }
         } else null,
         layerBlock = layerBlock,
         onDrawSurface = {
@@ -237,55 +254,57 @@ fun Modifier.glassPlate(
  */
 @Composable
 fun GlassBackdrop(modifier: Modifier = Modifier) {
-    val cs = MaterialTheme.colorScheme
     val dark = GlassTokens.isDark()
     val animated = remember { glassAnimatorsOn() }
     LaunchedEffect(animated) {
         if (animated) {
             while (true) {
                 androidx.compose.runtime.withFrameNanos { t ->
-                    GlassLight.phase = ((t / 1_000_000L) % 16_000L) / 16_000f
+                    GlassLight.phase = ((t / 1_000_000L) % 18_000L) / 18_000f
                 }
             }
         }
     }
-    val lights = listOf(
-        cs.primary,
-        cs.tertiary,
-        Color(0xFF5AC8FA),
-        Color(0xFFFF7AB6)
+    // iOS-style wallpaper: a deep base and bright color masses that the glass
+    // can blur, bend and light up. Details matter: a flat fill looks dead.
+    val base = if (dark) listOf(Color(0xFF050912), Color(0xFF0B1530), Color(0xFF180E2C))
+    else listOf(Color(0xFFD9E9FF), Color(0xFFEAF4FF), Color(0xFFFFE8F2))
+    val lights = if (dark) listOf(
+        Color(0xFF0A84FF), Color(0xFFBF5AF2), Color(0xFF30D5C8),
+        Color(0xFFFF375F), Color(0xFFFFD60A)
+    ) else listOf(
+        Color(0xFF1E7BFF), Color(0xFF8A6CFF), Color(0xFF2BD9E8),
+        Color(0xFFFF6FA8), Color(0xFFFFC24D)
     )
-    val alpha = if (dark) 0.42f else 0.40f
+    val spec = listOf(
+        floatArrayOf(0.14f, 0.16f, 0.86f, 1f, 0.00f),
+        floatArrayOf(0.88f, 0.28f, 0.74f, 2f, 0.30f),
+        floatArrayOf(0.20f, 0.72f, 0.82f, 1f, 0.55f),
+        floatArrayOf(0.86f, 0.86f, 0.74f, 2f, 0.80f),
+        floatArrayOf(0.56f, 0.46f, 0.44f, 1f, 0.42f)
+    )
+    val alpha = if (dark) 0.92f else 0.86f
     Box(
         modifier
             .fillMaxSize()
             .drawBehind {
-                drawRect(
-                    Brush.verticalGradient(
-                        listOf(
-                            cs.background,
-                            cs.primaryContainer.copy(alpha = if (dark) 0.25f else 0.35f),
-                            cs.background
-                        )
-                    )
-                )
+                drawRect(Brush.verticalGradient(base))
                 val p = GlassLight.phase
                 val w = size.width
                 val h = size.height
-                val spec = listOf(
-                    floatArrayOf(0.18f, 0.12f, 0.75f, 1f, 0.00f),
-                    floatArrayOf(0.88f, 0.34f, 0.70f, 2f, 0.30f),
-                    floatArrayOf(0.20f, 0.66f, 0.80f, 1f, 0.55f),
-                    floatArrayOf(0.86f, 0.90f, 0.72f, 2f, 0.80f)
-                )
                 spec.forEachIndexed { i, s ->
                     val t = 2f * PI.toFloat() * (p * s[3] + s[4])
-                    val cx = w * (s[0] + 0.10f * sin(t))
-                    val cy = h * (s[1] + 0.07f * cos(t * 1.3f))
+                    val cx = w * (s[0] + 0.11f * sin(t))
+                    val cy = h * (s[1] + 0.08f * cos(t * 1.3f))
                     val r = w * s[2]
+                    val c = lights[i]
                     drawCircle(
                         brush = Brush.radialGradient(
-                            colors = listOf(lights[i].copy(alpha = alpha), lights[i].copy(alpha = 0f)),
+                            colorStops = arrayOf(
+                                0f to c.copy(alpha = alpha),
+                                0.45f to c.copy(alpha = alpha * 0.62f),
+                                1f to c.copy(alpha = 0f)
+                            ),
                             center = Offset(cx, cy),
                             radius = r
                         ),
@@ -293,6 +312,36 @@ fun GlassBackdrop(modifier: Modifier = Modifier) {
                         center = Offset(cx, cy)
                     )
                 }
+                // Bright center light and long wet-looking curves add detail for
+                // the lens to refract, even on the plain parts of the page.
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        listOf(Color.White.copy(alpha = if (dark) 0.16f else 0.44f), Color.Transparent),
+                        center = Offset(w * 0.50f, h * 0.42f),
+                        radius = w * 0.55f
+                    ),
+                    radius = w * 0.55f,
+                    center = Offset(w * 0.50f, h * 0.42f)
+                )
+                val wobble = sin(p * 2f * PI.toFloat()) * h * 0.025f
+                val curve = androidx.compose.ui.graphics.Path().apply {
+                    moveTo(-w * 0.1f, h * 0.30f + wobble)
+                    cubicTo(w * 0.30f, h * 0.12f, w * 0.62f, h * 0.50f, w * 1.1f, h * 0.24f)
+                }
+                drawPath(
+                    curve,
+                    Color.White.copy(alpha = if (dark) 0.13f else 0.34f),
+                    style = androidx.compose.ui.graphics.drawscope.Stroke(width = 18.dp.toPx())
+                )
+                val curve2 = androidx.compose.ui.graphics.Path().apply {
+                    moveTo(-w * 0.1f, h * 0.78f - wobble)
+                    cubicTo(w * 0.34f, h * 0.60f, w * 0.66f, h * 0.96f, w * 1.1f, h * 0.70f)
+                }
+                drawPath(
+                    curve2,
+                    Color.White.copy(alpha = if (dark) 0.07f else 0.20f),
+                    style = androidx.compose.ui.graphics.drawscope.Stroke(width = 34.dp.toPx())
+                )
             }
     )
 }
@@ -323,7 +372,7 @@ fun GlassGroup(
         Column(
             Modifier
                 .fillMaxWidth()
-                .glassPlate(RoundedRectangle(GlassTokens.groupRadius), blurRadius = 12.dp)
+                .glassPlate(RoundedRectangle(GlassTokens.groupRadius), blurRadius = 18.dp, lensHeight = 12.dp, lensAmount = 20.dp)
                 .padding(vertical = 4.dp)
         ) {
             content()
@@ -438,9 +487,9 @@ fun GlassCard(
         modifier
             .glassPlate(
                 RoundedRectangle(GlassTokens.cardRadius),
-                blurRadius = 8.dp,
-                lensHeight = 12.dp,
-                lensAmount = 22.dp,
+                blurRadius = 16.dp,
+                lensHeight = 16.dp,
+                lensAmount = 28.dp,
                 layerBlock = {
                     scaleX = scale
                     scaleY = scale
@@ -461,11 +510,13 @@ fun GlassCard(
 // ---------------------------------------------------------------- nav bar
 
 /** Large title that shrinks and frosts the page under it once the list scrolls. */
+/** Large title that shrinks and frosts the page under it once the list scrolls. */
 @Composable
 fun GlassLargeTitle(
     title: String,
     scrolled: Boolean,
     modifier: Modifier = Modifier,
+    onBack: (() -> Unit)? = null,
     trailing: (@Composable () -> Unit)? = null
 ) {
     val shrink by animateFloatAsState(
@@ -485,11 +536,11 @@ fun GlassLargeTitle(
                     shape = { RectangleShape },
                     effects = {
                         vibrancy()
-                        blur(16.dp.toPx())
+                        blur(22.dp.toPx())
                     },
                     highlight = null,
                     shadow = null,
-                    layerBlock = { alpha = shrink },
+                    layerBlock = { alpha = 0.45f + 0.55f * shrink },
                     onDrawSurface = {
                         drawRect(fill)
                         drawRect(
@@ -504,12 +555,41 @@ fun GlassLargeTitle(
             Modifier
                 .fillMaxWidth()
                 .statusBarsPadding()
-                .padding(horizontal = 24.dp, vertical = (14 - 6 * shrink).dp),
+                .padding(start = if (onBack != null) 12.dp else 22.dp, end = 18.dp, top = (14 - 4 * shrink).dp, bottom = (14 - 4 * shrink).dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
+            if (onBack != null) {
+                Box(
+                    Modifier
+                        .size(40.dp)
+                        .drawBackdrop(
+                            backdrop = backdrop,
+                            shape = { Capsule() },
+                            effects = {
+                                vibrancy()
+                                blur(10.dp.toPx())
+                                lens(8.dp.toPx(), 14.dp.toPx())
+                            },
+                            highlight = { Highlight.Default.copy(alpha = 0.9f) },
+                            shadow = { Shadow(radius = 10.dp, alpha = 0.18f) },
+                            onDrawSurface = { drawRect(fill) }
+                        )
+                        .clip(Capsule())
+                        .clickable(onClick = onBack, role = Role.Button, indication = null, interactionSource = remember { MutableInteractionSource() }),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        Icons.Rounded.ArrowBack,
+                        contentDescription = "Quay lại",
+                        tint = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.size(22.dp)
+                    )
+                }
+                Spacer(Modifier.width(10.dp))
+            }
             Text(
                 text = title,
-                fontSize = (34f - 17f * shrink).sp,
+                fontSize = (33f - 10f * shrink).sp,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onSurface,
                 maxLines = 1,
@@ -527,8 +607,8 @@ data class GlassNavItem(
 )
 
 /**
- * Floating glass tab bar. The picked tab sits in a glass lens. Press and hold
- * it and it swells into a real magnifying lens you can drag along the bar.
+ * Floating glass tab bar. The picked tab sits in a tinted glass capsule that
+ * slides with a spring. Each tab shrinks under the finger and pops back.
  */
 @Composable
 fun GlassTabBar(
@@ -540,233 +620,136 @@ fun GlassTabBar(
     val backdrop = sceneBackdrop()
     val dark = GlassTokens.isDark()
     val accent = MaterialTheme.colorScheme.primary
-    val ink = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.72f)
+    val unselected = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.62f)
     val containerColor =
-        if (dark) Color(0xFF121218).copy(alpha = if (hasBlur) 0.40f else 0.80f)
-        else Color(0xFFFAFAFA).copy(alpha = if (hasBlur) 0.40f else 0.82f)
-    val tabsCount = items.size
-    val tabsBackdrop = rememberLayerBackdrop()
-    val currentSelected by androidx.compose.runtime.rememberUpdatedState(selected)
-
-    BoxWithConstraints(
+        if (dark) Color(0xFF0D1422).copy(alpha = 0.46f)
+        else Color.White.copy(alpha = 0.30f)
+    val thumbColor = accent.copy(alpha = if (dark) 0.42f else 0.26f)
+    val tabsCount = items.size.coerceAtLeast(1)
+    val indicator = remember { Animatable(selected.toFloat()) }
+    LaunchedEffect(selected) {
+        indicator.animateTo(
+            selected.toFloat(),
+            spring(dampingRatio = 0.78f, stiffness = 380f)
+        )
+    }
+    Box(
         modifier
             .fillMaxWidth()
             .navigationBarsPadding()
-            .padding(horizontal = 22.dp, vertical = 10.dp),
-        contentAlignment = Alignment.CenterStart
+            .padding(horizontal = 18.dp, vertical = 10.dp),
+        contentAlignment = Alignment.Center
     ) {
-        val density = LocalDensity.current
-        val tabWidth = with(density) {
-            (constraints.maxWidth.toFloat() - 8f.dp.toPx()) / tabsCount
-        }
-        val offsetAnimation = remember { Animatable(0f) }
-        val panelOffset by remember(density) {
-            derivedStateOf {
-                val fraction = (offsetAnimation.value / constraints.maxWidth).fastCoerceIn(-1f, 1f)
-                with(density) {
-                    4f.dp.toPx() * fraction.sign * EaseOut.transform(abs(fraction))
-                }
-            }
-        }
-        val isLtr = LocalLayoutDirection.current == LayoutDirection.Ltr
-        val animationScope = rememberCoroutineScope()
-        var currentIndex by remember { mutableIntStateOf(selected) }
-        val drag = remember(animationScope, tabsCount) {
-            DampedDragAnimation(
-                animationScope = animationScope,
-                initialValue = selected.toFloat(),
-                valueRange = 0f..(tabsCount - 1).toFloat(),
-                visibilityThreshold = 0.001f,
-                initialScale = 1f,
-                pressedScale = 78f / 56f,
-                onDragStarted = {},
-                onDragStopped = {
-                    val targetIndex = targetValue.fastRoundToInt().fastCoerceIn(0, tabsCount - 1)
-                    currentIndex = targetIndex
-                    animateToValue(targetIndex.toFloat())
-                    animationScope.launch {
-                        offsetAnimation.animateTo(0f, spring(1f, 300f, 0.5f))
-                    }
-                },
-                onDrag = { _, dragAmount ->
-                    updateValue(
-                        (targetValue + dragAmount.x / tabWidth * if (isLtr) 1f else -1f)
-                            .fastCoerceIn(0f, (tabsCount - 1).toFloat())
+        BoxWithConstraints(Modifier.fillMaxWidth().height(66.dp)) {
+            val pad = 4.dp
+            val itemWidth = (maxWidth - pad * 2) / tabsCount
+            val thumbX = pad + itemWidth * indicator.value
+
+            // The bar.
+            Box(
+                Modifier
+                    .matchParentSize()
+                    .drawBackdrop(
+                        backdrop = backdrop,
+                        shape = { Capsule() },
+                        effects = {
+                            vibrancy()
+                            blur(18.dp.toPx())
+                            lens(22.dp.toPx(), 22.dp.toPx())
+                        },
+                        highlight = { Highlight.Default.copy(alpha = if (dark) 0.85f else 1f) },
+                        shadow = { Shadow(radius = 26.dp, alpha = if (dark) 0.55f else 0.22f) },
+                        onDrawSurface = { drawRect(containerColor) }
                     )
-                    animationScope.launch {
-                        offsetAnimation.snapTo(offsetAnimation.value + dragAmount.x)
-                    }
-                }
             )
-        }
-        LaunchedEffect(Unit) {
-            snapshotFlow { currentSelected }.collectLatest { index -> currentIndex = index }
-        }
-        LaunchedEffect(drag) {
-            snapshotFlow { currentIndex }
-                .drop(1)
-                .collectLatest { index ->
-                    drag.animateToValue(index.toFloat())
-                    onSelect(index)
-                }
-        }
-        val interactiveHighlight = remember(animationScope) {
-            InteractiveHighlight(
-                animationScope = animationScope,
-                position = { size, _ ->
-                    Offset(
-                        if (isLtr) (drag.value + 0.5f) * tabWidth + panelOffset
-                        else size.width - (drag.value + 0.5f) * tabWidth + panelOffset,
-                        size.height / 2f
+
+            // Sliding tinted glass thumb.
+            Box(
+                Modifier
+                    .align(Alignment.CenterStart)
+                    .offset(x = thumbX)
+                    .size(width = itemWidth, height = 58.dp)
+                    .drawBackdrop(
+                        backdrop = backdrop,
+                        shape = { Capsule() },
+                        effects = {
+                            vibrancy()
+                            blur(8.dp.toPx())
+                            lens(12.dp.toPx(), 22.dp.toPx())
+                        },
+                        highlight = { Highlight.Default.copy(alpha = 0.95f) },
+                        shadow = { Shadow(radius = 12.dp, alpha = if (dark) 0.4f else 0.16f) },
+                        onDrawSurface = {
+                            drawRect(thumbColor)
+                            drawRect(
+                                Brush.verticalGradient(
+                                    listOf(
+                                        Color.White.copy(alpha = 0.22f),
+                                        Color.Transparent
+                                    )
+                                )
+                            )
+                        }
                     )
-                }
             )
-        }
 
-        // The bar itself.
-        Row(
-            Modifier
-                .graphicsLayer { translationX = panelOffset }
-                .drawBackdrop(
-                    backdrop = backdrop,
-                    shape = { Capsule() },
-                    effects = {
-                        vibrancy()
-                        blur(8f.dp.toPx())
-                        lens(24f.dp.toPx(), 24f.dp.toPx())
-                    },
-                    layerBlock = {
-                        val progress = drag.pressProgress
-                        val scale = lerp(1f, 1f + 16f.dp.toPx() / size.width, progress)
-                        scaleX = scale
-                        scaleY = scale
-                    },
-                    onDrawSurface = { drawRect(containerColor) }
-                )
-                .then(interactiveHighlight.modifier)
-                .height(64f.dp)
-                .fillMaxWidth()
-                .padding(4f.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            items.forEachIndexed { i, item ->
-                GlassTab(onClick = { currentIndex = i }, scale = { lerp(1f, 1.2f, drag.pressProgress) }) {
-                    Icon(item.icon, contentDescription = item.label, tint = ink, modifier = Modifier.size(24.dp))
-                    Text(item.label, fontSize = 10.sp, fontWeight = FontWeight.Medium, color = ink, maxLines = 1, softWrap = false)
-                }
-            }
-        }
-
-        // Invisible accent-colored copy, recorded so the lens shows it magnified.
-        Row(
-            Modifier
-                .clearAndSetSemantics {}
-                .alpha(0f)
-                .layerBackdrop(tabsBackdrop)
-                .graphicsLayer { translationX = panelOffset }
-                .drawBackdrop(
-                    backdrop = backdrop,
-                    shape = { Capsule() },
-                    effects = {
-                        val progress = drag.pressProgress
-                        vibrancy()
-                        blur(8f.dp.toPx())
-                        lens(24f.dp.toPx() * progress, 24f.dp.toPx() * progress)
-                    },
-                    highlight = { Highlight.Default.copy(alpha = drag.pressProgress) },
-                    onDrawSurface = { drawRect(containerColor) }
-                )
-                .then(interactiveHighlight.modifier)
-                .height(56f.dp)
-                .fillMaxWidth()
-                .padding(horizontal = 4f.dp)
-                .graphicsLayer(colorFilter = ColorFilter.tint(accent)),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            items.forEach { item ->
-                GlassTab(onClick = {}, scale = { lerp(1f, 1.2f, drag.pressProgress) }) {
-                    Icon(item.icon, contentDescription = null, modifier = Modifier.size(24.dp))
-                    Text(item.label, fontSize = 10.sp, fontWeight = FontWeight.Medium, maxLines = 1, softWrap = false)
-                }
-            }
-        }
-
-        // The lens.
-        Box(
-            Modifier
-                .padding(horizontal = 4f.dp)
-                .graphicsLayer {
-                    translationX =
-                        if (isLtr) drag.value * tabWidth + panelOffset
-                        else size.width - (drag.value + 1f) * tabWidth + panelOffset
-                }
-                .then(interactiveHighlight.gestureModifier)
-                .then(drag.modifier)
-                .drawBackdrop(
-                    backdrop = rememberCombinedBackdrop(backdrop, tabsBackdrop),
-                    shape = { Capsule() },
-                    effects = {
-                        val progress = drag.pressProgress
-                        lens(
-                            10f.dp.toPx() * progress,
-                            14f.dp.toPx() * progress,
-                            chromaticAberration = true
+            Row(
+                Modifier.fillMaxSize().padding(pad),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                items.forEachIndexed { index, item ->
+                    val isSel = index == selected
+                    val interaction = remember { MutableInteractionSource() }
+                    val pressed by interaction.collectIsPressedAsState()
+                    val scale by animateFloatAsState(
+                        targetValue = if (pressed) 0.88f else 1f,
+                        animationSpec = spring(dampingRatio = 0.45f, stiffness = 520f),
+                        label = "glassTabScale$index"
+                    )
+                    val pop by animateFloatAsState(
+                        targetValue = if (isSel) 1f else 0.9f,
+                        animationSpec = spring(dampingRatio = 0.5f, stiffness = 460f),
+                        label = "glassTabPop$index"
+                    )
+                    val fg = if (isSel) accent else unselected
+                    Column(
+                        Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                            .clip(Capsule())
+                            .clickable(
+                                interactionSource = interaction,
+                                indication = null,
+                                role = Role.Tab,
+                                onClick = { onSelect(index) }
+                            )
+                            .graphicsLayer {
+                                val s = scale * (if (isSel) 0.88f + 0.12f * pop else pop)
+                                scaleX = s
+                                scaleY = s
+                            },
+                        verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Icon(
+                            item.icon,
+                            contentDescription = item.label,
+                            tint = fg,
+                            modifier = Modifier.size(24.dp)
                         )
-                    },
-                    highlight = { Highlight.Default.copy(alpha = drag.pressProgress) },
-                    shadow = { Shadow(alpha = drag.pressProgress) },
-                    innerShadow = {
-                        val progress = drag.pressProgress
-                        InnerShadow(radius = 8f.dp * progress, alpha = progress)
-                    },
-                    layerBlock = {
-                        scaleX = drag.scaleX
-                        scaleY = drag.scaleY
-                        val velocity = drag.velocity / 10f
-                        scaleX /= 1f - (velocity * 0.75f).fastCoerceIn(-0.2f, 0.2f)
-                        scaleY *= 1f - (velocity * 0.25f).fastCoerceIn(-0.2f, 0.2f)
-                    },
-                    onDrawSurface = {
-                        val progress = drag.pressProgress
-                        drawRect(
-                            if (dark) Color.White.copy(0.12f) else Color.Black.copy(0.08f),
-                            alpha = 1f - progress
+                        Text(
+                            item.label,
+                            fontSize = 10.sp,
+                            fontWeight = if (isSel) FontWeight.Bold else FontWeight.Medium,
+                            color = fg,
+                            maxLines = 1,
+                            softWrap = false
                         )
-                        drawRect(Color.Black.copy(alpha = 0.03f * progress))
                     }
-                )
-                .height(56f.dp)
-                .fillMaxWidth(1f / tabsCount)
-        )
+                }
+            }
+        }
     }
-}
-
-@Composable
-private fun RowScope.GlassTab(
-    onClick: () -> Unit,
-    scale: () -> Float,
-    content: @Composable ColumnScope.() -> Unit
-) {
-    Column(
-        Modifier
-            .clip(Capsule())
-            .clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null,
-                role = Role.Tab,
-                onClick = onClick
-            )
-            .fillMaxHeight()
-            .weight(1f)
-            .graphicsLayer {
-                val s = scale()
-                scaleX = s
-                scaleY = s
-            },
-        verticalArrangement = Arrangement.spacedBy(2f.dp, Alignment.CenterVertically),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        content = content
-    )
 }
 
 // ---------------------------------------------------------------- controls
@@ -784,6 +767,50 @@ fun GlassPrimaryButton(
     tint: Color? = null,
     icon: ImageVector? = null
 ) {
+    GlassCapsuleButton(onClick = onClick, modifier = modifier, enabled = enabled, tint = tint) {
+        if (icon != null) Icon(icon, contentDescription = null, modifier = Modifier.size(20.dp))
+        Text(text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+    }
+}
+
+/** Filled tinted glass capsule with any row content (shared Screen buttons). */
+@Composable
+fun GlassActionButton(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    content: @Composable RowScope.() -> Unit
+) {
+    GlassCapsuleButton(onClick = onClick, modifier = modifier, enabled = enabled, tint = null, content = content)
+}
+
+/** Clear glass capsule with accent text (shared Screen outline buttons). */
+@Composable
+fun GlassOutlinedButton(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    content: @Composable RowScope.() -> Unit
+) {
+    GlassCapsuleButton(
+        onClick = onClick,
+        modifier = modifier,
+        enabled = enabled,
+        tint = null,
+        filled = false,
+        content = content
+    )
+}
+
+@Composable
+private fun GlassCapsuleButton(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    tint: Color? = null,
+    filled: Boolean = true,
+    content: @Composable RowScope.() -> Unit
+) {
     val backdrop = contentBackdrop()
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
@@ -792,41 +819,66 @@ fun GlassPrimaryButton(
         animationSpec = spring(0.5f, 400f),
         label = "glassBtn"
     )
-    val color = tint ?: MaterialTheme.colorScheme.primary
-    val fg = if (enabled) Color.White else MaterialTheme.colorScheme.onSurfaceVariant
-    val fill = if (enabled) color.copy(alpha = if (hasBlur) 0.78f else 0.92f)
-    else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f)
-    Row(
-        modifier
-            .drawBackdrop(
-                backdrop = backdrop,
-                shape = { Capsule() },
-                effects = {
-                    vibrancy()
-                    blur(2f.dp.toPx())
-                    lens(12f.dp.toPx(), 24f.dp.toPx())
-                },
-                layerBlock = {
-                    val sc = 1f + 0.06f * press
-                    scaleX = sc
-                    scaleY = sc
-                },
-                onDrawSurface = { drawRect(fill) }
-            )
-            .clickable(
-                interactionSource = interaction,
-                indication = null,
-                enabled = enabled,
-                role = Role.Button,
-                onClick = onClick
-            )
-            .height(52.dp)
-            .padding(horizontal = 24.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        if (icon != null) Icon(icon, contentDescription = null, tint = fg, modifier = Modifier.size(20.dp))
-        Text(text, color = fg, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+    val accent = tint ?: MaterialTheme.colorScheme.primary
+    val dark = GlassTokens.isDark()
+    val fill = when {
+        !enabled -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.10f)
+        filled -> accent.copy(alpha = if (hasBlur) 0.66f else 0.90f)
+        else -> Color.White.copy(alpha = if (dark) 0.10f else 0.34f)
+    }
+    val fg = when {
+        !enabled -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
+        filled -> Color.White
+        else -> MaterialTheme.colorScheme.primary
+    }
+    CompositionLocalProvider(LocalContentColor provides fg) {
+        Row(
+            modifier
+                .drawBackdrop(
+                    backdrop = backdrop,
+                    shape = { Capsule() },
+                    effects = {
+                        vibrancy()
+                        blur(4.dp.toPx())
+                        lens(14.dp.toPx(), 26.dp.toPx())
+                    },
+                    highlight = { Highlight.Default.copy(alpha = 0.95f) },
+                    shadow = { Shadow(radius = 14.dp, alpha = if (filled) 0.24f else 0.12f) },
+                    layerBlock = {
+                        val sc = 1f + 0.05f * press
+                        scaleX = sc
+                        scaleY = sc
+                    },
+                    onDrawSurface = {
+                        drawRect(fill)
+                        if (filled) {
+                            drawRect(
+                                Brush.verticalGradient(
+                                    listOf(
+                                        Color.White.copy(alpha = 0.28f),
+                                        Color.Transparent,
+                                        Color.Black.copy(alpha = 0.10f)
+                                    )
+                                )
+                            )
+                        } else {
+                            drawRect(accent.copy(alpha = 0.10f))
+                        }
+                    }
+                )
+                .clickable(
+                    interactionSource = interaction,
+                    indication = null,
+                    enabled = enabled,
+                    role = Role.Button,
+                    onClick = onClick
+                )
+                .height(50.dp)
+                .padding(horizontal = 20.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+            verticalAlignment = Alignment.CenterVertically,
+            content = content
+        )
     }
 }
 
@@ -866,9 +918,11 @@ fun GlassSwitch(checked: Boolean, modifier: Modifier = Modifier) {
                     shape = { Capsule() },
                     effects = {
                         vibrancy()
-                        blur(1f.dp.toPx())
+                        blur(2f.dp.toPx())
+                        lens(4f.dp.toPx() * p, 8f.dp.toPx() * p)
                     },
-                    shadow = { Shadow(radius = 6.dp, alpha = 0.28f) },
+                    highlight = { Highlight.Default.copy(alpha = 0.9f) },
+                    shadow = { Shadow(radius = 8.dp, alpha = 0.30f) },
                     onDrawSurface = { drawRect(Color.White.copy(alpha = 0.94f)) }
                 )
         )
@@ -900,14 +954,16 @@ fun <T> GlassChipRow(
                 label = "chip"
             )
             val primary = MaterialTheme.colorScheme.primary
+            val dark = GlassTokens.isDark()
             Box(
                 Modifier
                     .glassPlate(
                         Capsule(),
-                        blurRadius = 4.dp,
-                        lensHeight = if (isSel) 8.dp else 0.dp,
-                        lensAmount = if (isSel) 16.dp else 0.dp,
-                        tint = if (isSel) primary.copy(alpha = 0.38f) else null,
+                        blurRadius = 6.dp,
+                        lensHeight = if (isSel) 10.dp else 4.dp,
+                        lensAmount = if (isSel) 20.dp else 8.dp,
+                        tint = if (isSel) primary.copy(alpha = if (dark) 0.78f else 0.72f)
+                        else if (dark) Color.White.copy(alpha = 0.06f) else Color.White.copy(alpha = 0.18f),
                         shadow = isSel,
                         layerBlock = {
                             scaleX = scale
@@ -925,8 +981,8 @@ fun <T> GlassChipRow(
                     text = label,
                     fontSize = 15.sp,
                     fontWeight = if (isSel) FontWeight.SemiBold else FontWeight.Normal,
-                    color = if (isSel) MaterialTheme.colorScheme.onSurface
-                    else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.85f),
+                    color = if (isSel) Color.White
+                    else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.86f),
                     maxLines = 1
                 )
             }
