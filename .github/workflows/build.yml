@@ -48,10 +48,14 @@ jobs:
           echo "ANDROID_HOME=$ANDROID_HOME"
           ls "$ANDROID_HOME/platforms" || true
 
+      - name: Install Android SDK platform 37
+        run: |
+          sdkmanager "platforms;android-37.0" "build-tools;37.0.0"
+
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: "8.13"
+          gradle-version: "9.6.0"
 
       - name: Build debug APK
         run: gradle assembleDebug --no-daemon --stacktrace
@@ -77,10 +81,10 @@ jobs:
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.0.${{ github.run_number }}
-          name: NekoRecord v1.0.${{ github.run_number }}
+          tag_name: v2009.${{ github.run_number }}
+          name: NekoRecord v2009.${{ github.run_number }}
           body: |
-            NekoRecord v1.0.${{ github.run_number }}
+            NekoRecord v2009.${{ github.run_number }}
 
             Tu dong build tu commit `${{ github.sha }}`.
 
@@ -102,10 +106,10 @@ jobs:
         with:
           repository: swtneko/NekoRecord-Release
           token: ${{ secrets.RELEASE_REPO_TOKEN }}
-          tag_name: v1.0.${{ github.run_number }}
-          name: NekoRecord v1.0.${{ github.run_number }}
+          tag_name: v2009.${{ github.run_number }}
+          name: NekoRecord v2009.${{ github.run_number }}
           body: |
-            NekoRecord v1.0.${{ github.run_number }}
+            NekoRecord v2009.${{ github.run_number }}
 
             Tu dong build tu commit `${{ github.sha }}`.
           files: app/build/outputs/apk/release/app-release.apk
