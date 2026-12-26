@@ -60,9 +60,11 @@ class FloatingBallService : Service() {
     private val white = Color.WHITE
 
     private val handler = Handler(Looper.getMainLooper())
+    private var ticks = 0
     private val tick = object : Runnable {
         override fun run() {
             refreshBall()
+            if (++ticks % 4 == 0) applySizeChange()
             handler.postDelayed(this, 500)
         }
     }
@@ -121,8 +123,34 @@ class FloatingBallService : Service() {
             resources.displayMetrics
         ).toInt()
 
+    private var builtPercent = 100
+    private var lastX = -1
+    private var lastY = -1
+
+    private fun percent(): Int =
+        SettingsRepository(this).current.floatingBallSizePercent.coerceIn(50, 180)
+
+    private fun scale() = builtPercent / 100f
+
+    /** Size in px for a dp value, with the user's ball size applied. */
+    private fun sdp(value: Int): Int = (dp(value) * scale()).toInt().coerceAtLeast(1)
+
+    /** Rebuilds the ball when the size setting changed, keeping its place. */
+    private fun applySizeChange() {
+        if (percent() == builtPercent || root == null) return
+        val lp = params
+        if (lp != null) {
+            lastX = if (menu?.visibility == View.VISIBLE) ballX else lp.x
+            lastY = if (menu?.visibility == View.VISIBLE) ballY else lp.y
+        }
+        root?.let { runCatching { windowManager?.removeView(it) } }
+        root = null
+        showBall()
+    }
+
     private fun showBall() {
         if (root != null) return
+        builtPercent = percent()
         if (!Settings.canDrawOverlays(this)) return
         val wm = getSystemService(WINDOW_SERVICE) as WindowManager
         windowManager = wm
@@ -145,8 +173,8 @@ class FloatingBallService : Service() {
             PixelFormat.TRANSLUCENT
         ).apply {
             gravity = Gravity.TOP or Gravity.START
-            x = (resources.displayMetrics.widthPixels - dp(BALL_DP)).coerceAtLeast(0)
-            y = dp(320)
+            x = if (lastX >= 0) lastX else (resources.displayMetrics.widthPixels - sdp(BALL_DP)).coerceAtLeast(0)
+            y = if (lastY >= 0) lastY else dp(320)
         }
 
         wm.addView(container, lp)
@@ -173,14 +201,14 @@ class FloatingBallService : Service() {
         val timer = TextView(this).apply {
             gravity = Gravity.CENTER
             setTextColor(white)
-            textSize = 12f
+            textSize = 12f * scale()
             setTypeface(typeface, Typeface.BOLD)
             background = circleDrawable(blue).apply { setStroke(dp(2), white) }
             visibility = View.GONE
         }
         val holder = FrameLayout(this).apply {
-            addView(logo, FrameLayout.LayoutParams(dp(BALL_DP), dp(BALL_DP)))
-            addView(timer, FrameLayout.LayoutParams(dp(BALL_DP), dp(BALL_DP)))
+            addView(logo, FrameLayout.LayoutParams(sdp(BALL_DP), sdp(BALL_DP)))
+            addView(timer, FrameLayout.LayoutParams(sdp(BALL_DP), sdp(BALL_DP)))
         }
         logoView = logo
         timerView = timer
@@ -218,7 +246,7 @@ class FloatingBallService : Service() {
                     if (moved) {
                         // Stick to the nearer side of the screen.
                         val width = resources.displayMetrics.widthPixels
-                        lp.x = if (lp.x + dp(BALL_DP) / 2 < width / 2) 0 else width - dp(BALL_DP)
+                        lp.x = if (lp.x + sdp(BALL_DP) / 2 < width / 2) 0 else width - sdp(BALL_DP)
                         updateWindow()
                     } else {
                         expand()
@@ -321,7 +349,7 @@ class FloatingBallService : Service() {
             setImageResource(iconRes)
             setColorFilter(blue, PorterDuff.Mode.SRC_IN)
         }
-        button.addView(icon, FrameLayout.LayoutParams(dp(24), dp(24), Gravity.CENTER))
+        button.addView(icon, FrameLayout.LayoutParams(sdp(24), sdp(24), Gravity.CENTER))
         return item(button, label)
     }
 
@@ -332,7 +360,7 @@ class FloatingBallService : Service() {
             setOnClickListener { collapse() }
         }
         val icon = ImageView(this).apply { setImageResource(R.drawable.ball_ic_close) }
-        button.addView(icon, FrameLayout.LayoutParams(dp(22), dp(22), Gravity.CENTER))
+        button.addView(icon, FrameLayout.LayoutParams(sdp(22), sdp(22), Gravity.CENTER))
         return item(button, null)
     }
 
@@ -342,17 +370,17 @@ class FloatingBallService : Service() {
             gravity = Gravity.CENTER_HORIZONTAL
             setPadding(0, dp(3), 0, dp(3))
         }
-        column.addView(button, LinearLayout.LayoutParams(dp(48), dp(48)))
+        column.addView(button, LinearLayout.LayoutParams(sdp(48), sdp(48)))
         if (label != null) {
             val text = TextView(this).apply {
                 text = label
                 setTextColor(white)
-                textSize = 11f
+                textSize = 11f * scale()
                 gravity = Gravity.CENTER
                 maxLines = 1
                 setShadowLayer(6f, 0f, 1f, Color.BLACK)
             }
-            column.addView(text, LinearLayout.LayoutParams(dp(MENU_DP), LinearLayout.LayoutParams.WRAP_CONTENT))
+            column.addView(text, LinearLayout.LayoutParams(sdp(MENU_DP), LinearLayout.LayoutParams.WRAP_CONTENT))
         }
         return column
     }
@@ -379,7 +407,7 @@ class FloatingBallService : Service() {
         column.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED)
         val metrics = resources.displayMetrics
         lp.x = ballX.coerceIn(0, (metrics.widthPixels - column.measuredWidth).coerceAtLeast(0))
-        lp.y = (ballY + dp(BALL_DP) - column.measuredHeight)
+        lp.y = (ballY + sdp(BALL_DP) - column.measuredHeight)
             .coerceIn(0, (metrics.heightPixels - column.measuredHeight).coerceAtLeast(0))
         updateWindow()
     }

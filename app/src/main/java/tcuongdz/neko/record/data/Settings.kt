@@ -170,6 +170,8 @@ data class Settings(
 
     // ---- floating ball ----
     val floatingBallEnabled: Boolean = false,
+    /** Size of the floating ball and its menu, 50-180 percent. */
+    val floatingBallSizePercent: Int = 100,
 
     // ---- screen dim ----
     val dimWhenPreparingLive: Boolean = true,

@@ -2372,6 +2372,18 @@ private fun SettingsTab(
                             settings.floatingBallEnabled
                         ) { v -> onUpdate { it.copy(floatingBallEnabled = v) } }
                         Spacer(Modifier.height(8.dp))
+                        FieldLabel("Kích thước bóng: ${settings.floatingBallSizePercent}%")
+                        androidx.compose.material3.Slider(
+                            value = settings.floatingBallSizePercent.toFloat(),
+                            onValueChange = { v ->
+                                val p = (v / 5f).roundToInt() * 5
+                                if (p != settings.floatingBallSizePercent) {
+                                    onUpdate { it.copy(floatingBallSizePercent = p) }
+                                }
+                            },
+                            valueRange = 50f..180f
+                        )
+                        Spacer(Modifier.height(8.dp))
                         InfoText(
                             "Chạm bóng để mở menu. Giữ và kéo để đổi vị trí. " +
                                 "Bấm ✕ để thu menu lại. Bóng tự bật lại khi khởi động máy."
