@@ -29,11 +29,7 @@ val googleClientSecret: String = run {
 
 android {
     namespace = "tcuongdz.neko.record"
-    compileSdk {
-        version = release(37) {
-            minorApiLevel = 2
-        }
-    }
+    compileSdk = 37
 
     defaultConfig {
         applicationId = "tcuongdz.neko.record"

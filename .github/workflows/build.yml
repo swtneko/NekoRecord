@@ -48,9 +48,9 @@ jobs:
           echo "ANDROID_HOME=$ANDROID_HOME"
           ls "$ANDROID_HOME/platforms" || true
 
-      - name: Install Android SDK platform 37.2
+      - name: Install Android SDK platform 37
         run: |
-          sdkmanager "platforms;android-37.2" "build-tools;37.0.0"
+          sdkmanager "platforms;android-37.0" "build-tools;37.0.0"
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
