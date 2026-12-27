@@ -458,7 +458,8 @@ internal fun BentoHomeScreen(
     onOverlayPermission: () -> Unit,
     onBatteryPermission: () -> Unit,
     onNotificationSettings: () -> Unit,
-    scrollState: ScrollState
+    scrollState: ScrollState,
+    onGrantCapture: () -> Unit = {}
 ) {
     val targets = LocalTutorialTargets.current
     val context = LocalContext.current
@@ -470,6 +471,9 @@ internal fun BentoHomeScreen(
             .padding(start = 18.dp, end = 18.dp, top = 6.dp, bottom = 32.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
+        BentoTile(title = "Quyền quay màn hình", modifier = Modifier.fillMaxWidth()) {
+            CaptureGrantBar(state, onGrantCapture)
+        }
         // Row 1: big status tile + two small stat tiles.
         Row(
             Modifier.fillMaxWidth().height(206.dp),

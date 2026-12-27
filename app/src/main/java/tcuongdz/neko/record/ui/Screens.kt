@@ -658,42 +658,32 @@ fun NekoRecordApp(
                     return@LaunchedEffect
                 }
                 val scroll = scrollStates.getOrNull(step.tab ?: 0) ?: return@LaunchedEffect
-                // The page may not know its scroll range yet.
-                withTimeoutOrNull(2500L) {
+                // Wait until the page has a scroll range and has reported the target.
+                withTimeoutOrNull(800L) {
                     snapshotFlow { scroll.maxValue }.first { it > 0 }
                 }
-                if (scroll.maxValue <= 0) delay(250) // one more layout pass
-                val h = (if (cardHeightPx > 0) cardHeightPx else 0).toFloat()
-                    .takeIf { it > 0f } ?: with(density) { 260.dp.toPx() }
-                val rect = withTimeoutOrNull(2000L) {
+                val first = withTimeoutOrNull(2500L) {
                     snapshotFlow { overlayRect(key) }.filterNotNull().first()
                 } ?: return@LaunchedEffect
-                // Put the card on the free side of the target.
-                cardAtTop = rect.center.y > overlaySize.height / 2f
-                delay(60)
-
-                repeat(3) { pass ->
+                val h = cardHeightPx.toFloat().takeIf { it > 0f } ?: with(density) { 260.dp.toPx() }
+                // The card goes on the side that does not cover the target.
+                cardAtTop = first.center.y > overlaySize.height / 2f
+                val top = bandTop(h)
+                val bottom = bandBottom(h)
+                repeat(4) {
+                    androidx.compose.runtime.withFrameNanos { }
+                    androidx.compose.runtime.withFrameNanos { }
                     val r = overlayRect(key) ?: return@LaunchedEffect
-                    val top = bandTop(h)
-                    val bottom = bandBottom(h)
-                    if (r.top - pad >= top - 0.5f && r.bottom + pad <= bottom + 0.5f) {
-                        return@LaunchedEffect
-                    }
-                    val delta = if (cardAtTop) r.top - pad - top else r.bottom + pad - bottom
-                    val goal = (scroll.value + delta).roundToInt().coerceIn(0, scroll.maxValue)
-                    if (goal == scroll.value) {
-                        // The page may not have measured its range yet: try again.
-                        if (scroll.maxValue <= 0 && pass < 2) {
-                            delay(250)
-                        } else {
-                            return@LaunchedEffect
-                        }
-                    } else {
-                        // Instant: the page lands on the target, it does not slide there.
-                        scroll.scrollTo(goal)
-                        delay(120)
-                        if (pass == 2) return@LaunchedEffect
-                    }
+                    val fits = r.top - pad >= top - 1f && r.bottom + pad <= bottom + 1f
+                    if (fits) return@LaunchedEffect
+                    val free = bottom - top
+                    // Centre a small target in the free band, align a tall one to its top.
+                    val wantTop = if (r.height + 2 * pad >= free) top + pad
+                    else top + (free - r.height) / 2f
+                    val goal = (scroll.value + (r.top - wantTop)).roundToInt().coerceIn(0, scroll.maxValue)
+                    if (goal == scroll.value) return@LaunchedEffect
+                    scroll.animateScrollTo(goal, tween(320, easing = FastOutSlowInEasing))
+                    delay(80)
                 }
             }
 
@@ -1184,14 +1174,16 @@ private fun MonitorTab(
     if (LocalAppTheme.current == AppTheme.BENTO) {
         BentoHomeScreen(
             settings, onUpdate, state, permissions, onStart, onStop,
-            onOverlayPermission, onBatteryPermission, onNotificationSettings, scrollState
+            onOverlayPermission, onBatteryPermission, onNotificationSettings, scrollState,
+            onGrantCapture
         )
         return
     }
     if (LocalAppTheme.current == AppTheme.ANIME) {
         AnimeHomeScreen(
             settings, onUpdate, state, permissions, onStart, onStop,
-            onOverlayPermission, onBatteryPermission, onNotificationSettings, scrollState
+            onOverlayPermission, onBatteryPermission, onNotificationSettings, scrollState,
+            onGrantCapture
         )
         return
     }
@@ -1307,6 +1299,10 @@ private fun MonitorTab(
                 ) { statusBody() }
             }
         }
+        }
+
+        Section("Quyền quay màn hình") {
+            CaptureGrantBar(state, onGrantCapture)
         }
 
         Section(
@@ -1776,6 +1772,23 @@ private fun EndTab(
         Section("Điều khiển từ xa") {
             RemoteControlContent(settings, onUpdate)
         }
+    }
+}
+
+/** Button that asks for the screen capture permission and says what its state is. */
+@Composable
+internal fun CaptureGrantBar(state: MonitorState, onGrant: () -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Button(onClick = onGrant, enabled = !state.capturing, modifier = Modifier.fillMaxWidth()) {
+            Text(if (state.hasProjection) "Xin lại quyền quay màn hình" else "Xin quyền quay màn hình")
+        }
+        InfoText(
+            if (state.hasProjection) {
+                "Đã có quyền quay màn hình. App giữ quyền này khi live kết thúc và chuyển sang chờ live tiếp theo, chỉ dừng khi bạn bấm Dừng."
+            } else {
+                "Chưa có quyền quay màn hình. Bấm nút để cấp, xong app tự chờ live và không tự bỏ quyền."
+            }
+        )
     }
 }
 

@@ -190,11 +190,16 @@ class MonitorService : Service() {
                 val resultCode = intent.getIntExtra(EXTRA_RESULT_CODE, 0)
                 val data = IntentCompat.getParcelableExtra(intent, EXTRA_RESULT_DATA, Intent::class.java)
                 if (resultCode != 0 && data != null) {
-                    activateCapture(resultCode, data, repo.current)
+                    if (MonitorBus.state.value.capturing && projectionAlive) {
+                        log("Đang quay live, bỏ qua yêu cầu cấp quyền mới")
+                    } else {
+                        activateCapture(resultCode, data, repo.current)
+                    }
                 } else {
-                    log("No screen capture consent")
-                    MonitorBus.setProjection(false)
-                    projectionAlive = false
+                    if (!projectionAlive) {
+                        log("No screen capture consent")
+                        MonitorBus.setProjection(false)
+                    }
                 }
 
                 startLoop()

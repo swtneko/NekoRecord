@@ -68,7 +68,7 @@ class CaptureEngine(
 
     private val projectionCallback = object : MediaProjection.Callback() {
         override fun onStop() {
-            onLog("Hệ thống dừng quyền quay màn hình")
+            onLog("Hệ thống dừng quyền quay màn hình (Android ${Build.VERSION.SDK_INT}, đang ${if (stream?.isRecording == true || stream?.isStreaming == true) "quay" else "chờ"})")
             running = false
             onProjectionStopped()
         }

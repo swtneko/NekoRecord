@@ -302,12 +302,12 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun askCaptureOnly() {
-        if (MonitorBus.state.value.running && MonitorBus.state.value.hasProjection) {
-            toast("Quyền quay màn hình vẫn còn hiệu lực.")
+        if (MonitorBus.state.value.capturing) {
+            toast("Đang quay live, chưa đổi quyền được. Chờ live kết thúc.")
             return
         }
-        // Not running, or running without a screen capture: ask again. A running
-        // service picks the new consent up without restarting.
+        // Works when stopped, and also while waiting: the running service takes
+        // the new consent without restarting.
         val manager = getSystemService(MediaProjectionManager::class.java) ?: return
         captureLauncher.launch(manager.createScreenCaptureIntent())
     }

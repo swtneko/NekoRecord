@@ -185,11 +185,15 @@ internal fun AnimeHomeScreen(
     onOverlayPermission: () -> Unit,
     onBatteryPermission: () -> Unit,
     onNotificationSettings: () -> Unit,
-    scrollState: ScrollState
+    scrollState: ScrollState,
+    onGrantCapture: () -> Unit = {}
 ) {
     val targets = LocalTutorialTargets.current
     val context = LocalContext.current
     AnimePage(scrollState) {
+        AnimeCard(title = "QUYỀN QUAY MÀN HÌNH", rarity = AnimeRarity.R, modifier = Modifier.fillMaxWidth()) {
+            CaptureGrantBar(state, onGrantCapture)
+        }
         // Splash page.
         Box(
             Modifier
