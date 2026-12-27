@@ -28,14 +28,12 @@ object Translator {
     var status by mutableStateOf("")
         private set
 
-    /** Supported languages with their own names, source first. */
-    fun languages(): List<Pair<String, String>> = listOf(
-        "vi" to "Tiếng Việt",
-        "en" to "English",
-        "ja" to "日本語",
-        "ko" to "한국어",
-        "zh" to "简体中文"
-    )
+    /** Every language from the Neko Archive website, source first. */
+    fun languages(): List<WorldLanguage> = WorldLanguages
+
+    /** Finds a language by code; null when the code is not in the catalog. */
+    fun language(code: String): WorldLanguage? =
+        WorldLanguages.firstOrNull { it.code == code }
 
     fun init(context: Context) {
         OnlineTranslator.init(context)
@@ -49,15 +47,18 @@ object Translator {
     /** "system" follows the phone, otherwise a language code. */
     fun resolve(setting: String): String {
         if (setting != "system") return if (setting in supported) setting else "en"
-        val tag = Locale.getDefault().toLanguageTag()
-        val lang = Locale.getDefault().language
-        return when {
-            lang == "vi" -> "vi"
-            lang == "ja" -> "ja"
-            lang == "ko" -> "ko"
-            lang == "zh" || tag.startsWith("zh") -> "zh"
-            else -> "en"
+        val locale = Locale.getDefault()
+        val tag = locale.toLanguageTag()
+        WorldLanguages.firstOrNull { it.code.equals(tag, ignoreCase = true) }
+            ?.let { return it.code }
+        if (tag.startsWith("zh")) {
+            val traditional = tag.contains("Hant") || tag.contains("TW") ||
+                tag.contains("HK") || tag.contains("MO")
+            return if (traditional) "zh-TW" else "zh-CN"
         }
+        val lang = locale.language
+        return WorldLanguages.firstOrNull { it.code.substringBefore('-') == lang }?.code
+            ?: "en"
     }
 
     fun setLanguage(setting: String) {
@@ -71,22 +72,18 @@ object Translator {
     fun tr(text: String): String {
         @Suppress("UNUSED_VARIABLE") val v = version // subscribe this composition
         if (target == "vi" || text.length < 2) return text
-        val index = when (target) {
-            "en" -> 0
-            "ja" -> 1
-            "ko" -> 2
-            "zh" -> 3
-            else -> return text
-        }
-        Bundled[text]?.let { return it[index] }
-        if (text.any { it.isDigit() }) {
-            val hit = Bundled[digits.replace(text, "#")]
-            if (hit != null) {
-                val numbers = digits.findAll(text).map { it.value }.toList()
-                var i = 0
-                return buildString {
-                    for (c in hit[index]) {
-                        if (c == '#' && i < numbers.size) append(numbers[i++]) else append(c)
+        val index = bundledIndex[target]
+        if (index != null) {
+            Bundled[text]?.let { return it[index] }
+            if (text.any { it.isDigit() }) {
+                val hit = Bundled[digits.replace(text, "#")]
+                if (hit != null) {
+                    val numbers = digits.findAll(text).map { it.value }.toList()
+                    var i = 0
+                    return buildString {
+                        for (c in hit[index]) {
+                            if (c == '#' && i < numbers.size) append(numbers[i++]) else append(c)
+                        }
                     }
                 }
             }
@@ -97,6 +94,7 @@ object Translator {
         return text
     }
 
-    private val supported = setOf("vi", "en", "ja", "ko", "zh")
+    private val supported = WorldLanguages.map { it.code }.toSet()
+    private val bundledIndex = mapOf("en" to 0, "ja" to 1, "ko" to 2, "zh" to 3, "zh-CN" to 3)
     private val digits = Regex("\\d+")
 }

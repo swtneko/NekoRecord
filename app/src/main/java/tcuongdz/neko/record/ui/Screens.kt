@@ -153,6 +153,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import tcuongdz.neko.record.i18n.Translator
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -3158,19 +3160,191 @@ private fun ArchiveThemeCard(
     }
 }
 
-/** Language choice: follow the phone, or pick one of the bundled languages. */
+/** Language choice: follow the phone, or pick one of the 130+ world languages. */
 @Composable
 internal fun LanguageSection(
     settings: Settings,
     onUpdate: ((Settings) -> Settings) -> Unit
 ) {
     val languages = remember { tcuongdz.neko.record.i18n.Translator.languages() }
-    Section("Ngôn ngữ", "Chọn ngôn ngữ, app tự dịch khi có mạng.") {
-        ChipRow(
-            options = listOf("system" to "Theo hệ thống") + languages,
-            selected = settings.language,
-            onSelect = { code -> onUpdate { it.copy(language = code) } }
-        )
+    val current = remember(settings.language) {
+        if (settings.language == "system") null
+        else tcuongdz.neko.record.i18n.Translator.language(settings.language)
+    }
+    var open by remember { mutableStateOf(false) }
+    Section("Ngôn ngữ", "130+ ngôn ngữ: chọn ngôn ngữ, app tự dịch khi có mạng.") {
+        val shape = RoundedCornerShape(14.dp)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(shape)
+                .background(MaterialTheme.colorScheme.surfaceContainer)
+                .border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape)
+                .clickable { open = true }
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                current?.flag ?: "🌐",
+                fontSize = 22.sp,
+                modifier = Modifier.width(34.dp)
+            )
+            Column(Modifier.weight(1f)) {
+                Text(
+                    current?.native ?: Translator.tr("Theo hệ thống"),
+                    color = MaterialTheme.colorScheme.onSurface,
+                    style = MaterialTheme.typography.titleSmall,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    current?.let { it.english + if (it.vietnamese.isNotBlank()) " · " + it.vietnamese else "" }
+                        ?: "English · Tiếng Việt",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.labelSmall,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            Spacer(Modifier.width(8.dp))
+            Text(
+                Translator.tr("Đổi ngôn ngữ"),
+                color = MaterialTheme.colorScheme.primary,
+                style = MaterialTheme.typography.labelLarge
+            )
+        }
         InfoText("Chữ đã viết sẵn bản dịch thì dùng ngay, không cần mạng. Chữ còn thiếu sẽ dịch tự động khi có mạng và lưu lại. Thông báo và nhật ký giữ nguyên tiếng gốc.")
+    }
+    if (open) {
+        LanguagePickerDialog(
+            current = settings.language,
+            languages = languages,
+            onPick = { code ->
+                onUpdate { it.copy(language = code) }
+                open = false
+            },
+            onClose = { open = false }
+        )
+    }
+}
+
+/** Search and pick a language, like the picker on the Neko Archive website. */
+@Composable
+private fun LanguagePickerDialog(
+    current: String,
+    languages: List<tcuongdz.neko.record.i18n.WorldLanguage>,
+    onPick: (String) -> Unit,
+    onClose: () -> Unit
+) {
+    var query by rememberSaveable { mutableStateOf("") }
+    val shown = remember(query, languages) {
+        val q = query.trim().lowercase()
+        if (q.isEmpty()) languages
+        else languages.filter {
+            it.native.lowercase().contains(q) ||
+                it.english.lowercase().contains(q) ||
+                it.vietnamese.lowercase().contains(q) ||
+                it.code.lowercase().contains(q)
+        }
+    }
+    Dialog(onDismissRequest = onClose) {
+        Surface(
+            shape = RoundedCornerShape(20.dp),
+            tonalElevation = 3.dp,
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(max = 600.dp)
+        ) {
+            Column(Modifier.padding(14.dp)) {
+                Text(
+                    Translator.tr("Đổi ngôn ngữ"),
+                    color = MaterialTheme.colorScheme.onSurface,
+                    style = MaterialTheme.typography.titleMedium
+                )
+                Spacer(Modifier.height(10.dp))
+                OutlinedTextField(
+                    value = query,
+                    onValueChange = { query = it },
+                    placeholder = { Text(Translator.tr("Tìm ngôn ngữ")) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Spacer(Modifier.height(8.dp))
+                if (shown.isEmpty()) {
+                    Text(
+                        Translator.tr("Không tìm thấy ngôn ngữ"),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.padding(12.dp)
+                    )
+                } else {
+                    LazyColumn(Modifier.fillMaxWidth().heightIn(max = 450.dp)) {
+                        item(key = "system") {
+                            LanguageRow(
+                                flag = "🌐",
+                                title = Translator.tr("Theo hệ thống"),
+                                subtitle = "English · Tiếng Việt",
+                                selected = current == "system",
+                                onClick = { onPick("system") }
+                            )
+                        }
+                        items(shown, key = { it.code }) { lang ->
+                            LanguageRow(
+                                flag = lang.flag,
+                                title = lang.native,
+                                subtitle = lang.english +
+                                    if (lang.vietnamese.isNotBlank()) " · " + lang.vietnamese else "",
+                                selected = current == lang.code,
+                                onClick = { onPick(lang.code) }
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun LanguageRow(
+    flag: String,
+    title: String,
+    subtitle: String,
+    selected: Boolean,
+    onClick: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(10.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 8.dp, vertical = 9.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(flag, fontSize = 20.sp, modifier = Modifier.width(34.dp))
+        Column(Modifier.weight(1f)) {
+            Text(
+                title,
+                color = MaterialTheme.colorScheme.onSurface,
+                style = MaterialTheme.typography.bodyMedium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                subtitle,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.labelSmall,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+        if (selected) {
+            Icon(
+                Icons.Rounded.Check,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(20.dp)
+            )
+        }
     }
 }
