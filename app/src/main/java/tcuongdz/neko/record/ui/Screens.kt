@@ -1303,7 +1303,7 @@ private fun MonitorTab(
         }
 
         Section("Quyền quay màn hình") {
-            CaptureGrantBar(state, onGrantCapture)
+            CaptureGrantBar(state, settings, onUpdate, onGrantCapture)
         }
 
         Section(
@@ -1778,7 +1778,12 @@ private fun EndTab(
 
 /** Button that asks for the screen capture permission and says what its state is. */
 @Composable
-internal fun CaptureGrantBar(state: MonitorState, onGrant: () -> Unit) {
+internal fun CaptureGrantBar(
+    state: MonitorState,
+    settings: Settings,
+    onUpdate: ((Settings) -> Settings) -> Unit,
+    onGrant: () -> Unit
+) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Button(onClick = onGrant, enabled = !state.capturing, modifier = Modifier.fillMaxWidth()) {
             Text(if (state.hasProjection) "Xin lại quyền quay màn hình" else "Xin quyền quay màn hình")
@@ -1790,6 +1795,11 @@ internal fun CaptureGrantBar(state: MonitorState, onGrant: () -> Unit) {
                 "Chưa có quyền quay màn hình. Bấm nút để cấp, xong app tự chờ live và không tự bỏ quyền."
             }
         )
+        SwitchRow(
+            "Giữ màn hình luôn sáng",
+            "Màn hình không tự tắt khi app đang chạy",
+            settings.keepScreenOn
+        ) { v -> onUpdate { it.copy(keepScreenOn = v) } }
     }
 }
 

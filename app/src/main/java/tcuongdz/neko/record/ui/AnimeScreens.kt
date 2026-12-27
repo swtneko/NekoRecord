@@ -192,7 +192,7 @@ internal fun AnimeHomeScreen(
     val context = LocalContext.current
     AnimePage(scrollState) {
         AnimeCard(title = "QUYỀN QUAY MÀN HÌNH", rarity = AnimeRarity.R, modifier = Modifier.fillMaxWidth()) {
-            CaptureGrantBar(state, onGrantCapture)
+            CaptureGrantBar(state, settings, onUpdate, onGrantCapture)
         }
         // Splash page.
         Box(

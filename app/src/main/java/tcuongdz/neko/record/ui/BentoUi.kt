@@ -472,7 +472,7 @@ internal fun BentoHomeScreen(
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         BentoTile(title = "Quyền quay màn hình", modifier = Modifier.fillMaxWidth()) {
-            CaptureGrantBar(state, onGrantCapture)
+            CaptureGrantBar(state, settings, onUpdate, onGrantCapture)
         }
         // Row 1: big status tile + two small stat tiles.
         Row(

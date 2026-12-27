@@ -37,7 +37,7 @@ android {
         minSdk = 26
         targetSdk = 34
         versionCode = buildNumber
-        versionName = "1.$buildNumber"
+        versionName = "020209.$buildNumber"
         buildConfigField("String", "GOOGLE_CLIENT_SECRET", "\"$googleClientSecret\"")
         vectorDrawables { useSupportLibrary = true }
     }

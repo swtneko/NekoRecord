@@ -181,6 +181,9 @@ data class Settings(
     /** Size of the floating ball and its menu, 50-180 percent. */
     val floatingBallSizePercent: Int = 100,
 
+    // ---- keep the screen on while the monitor runs ----
+    val keepScreenOn: Boolean = false,
+
     // ---- screen dim ----
     val dimWhenPreparingLive: Boolean = true,
     val dimWhileLive: Boolean = true,

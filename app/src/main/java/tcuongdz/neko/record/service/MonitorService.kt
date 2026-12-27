@@ -623,10 +623,31 @@ class MonitorService : Service() {
     private var remoteJob: Job? = null
 
     /** Runs the remote control server while the setting is on, and restarts it on a change. */
+    private var screenLock: PowerManager.WakeLock? = null
+
+    @Suppress("DEPRECATION")
+    private fun applyKeepScreenOn(on: Boolean) {
+        if (on) {
+            if (screenLock?.isHeld == true) return
+            val pm = getSystemService(PowerManager::class.java)
+            val lock = pm.newWakeLock(
+                PowerManager.SCREEN_BRIGHT_WAKE_LOCK or PowerManager.ACQUIRE_CAUSES_WAKEUP,
+                "NekoRecord::screen"
+            )
+            lock.setReferenceCounted(false)
+            runCatching { lock.acquire() }.onFailure { log("Không giữ được màn hình sáng: ${it.message}") }
+            screenLock = lock
+        } else {
+            runCatching { if (screenLock?.isHeld == true) screenLock?.release() }
+            screenLock = null
+        }
+    }
+
     private fun observeRemote() {
         if (remoteJob?.isActive == true) return
         remoteJob = scope.launch {
             repo.state.collect { s ->
+                applyKeepScreenOn(s.keepScreenOn)
                 val key = Triple(s.remoteEnabled && s.remoteToken.length >= 8, s.remotePort, s.remoteToken)
                 if (key == remoteKey) return@collect
                 remoteKey = key
@@ -700,6 +721,7 @@ class MonitorService : Service() {
     // Manual process-stop cleanup may run without endLive(). Restore screen power
     // first so a previously powered-off display is not left off.
     private fun stopEverything() {
+        applyKeepScreenOn(false)
         remoteJob?.cancel()
         remoteJob = null
         remoteServer?.stop()
