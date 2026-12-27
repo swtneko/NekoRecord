@@ -180,6 +180,7 @@ import tcuongdz.neko.record.power.NekoAdb
 import tcuongdz.neko.record.data.StreamMode
 import tcuongdz.neko.record.data.fittedTo
 import tcuongdz.neko.record.service.MonitorBus
+import tcuongdz.neko.record.service.MonitorState
 import tcuongdz.neko.record.service.Phase
 import tcuongdz.neko.record.update.AppUpdater
 import tcuongdz.neko.record.update.UpdateInfo
