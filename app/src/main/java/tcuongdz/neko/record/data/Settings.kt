@@ -2,6 +2,7 @@ package tcuongdz.neko.record.data
 
 import kotlin.math.roundToInt
 import kotlinx.serialization.Serializable
+import tcuongdz.neko.record.ui.archive.ArchiveTheme
 
 /** Look of the app. A theme change needs an app restart. */
 @Serializable
@@ -19,7 +20,13 @@ enum class AppTheme {
     CUTE,
 
     /** Bento: warm paper page, pastel tiles, pill tabs on top. */
-    BENTO
+    BENTO,
+
+    /**
+     * A whole look from the Neko Archive website: its colors, background art,
+     * top bar, tab bar, corners and type. The exact one is [Settings.archiveTheme].
+     */
+    ARCHIVE
 }
 
 /** Light or dark look. */
@@ -207,7 +214,9 @@ data class Settings(
     /** "system" or a language code such as "en", "ja", "vi". */
     val language: String = "system",
     val cuteColorTheme: CuteColorTheme = CuteColorTheme.CREAM,
-    val cutePattern: CutePattern = CutePattern.DOTS
+    val cutePattern: CutePattern = CutePattern.DOTS,
+    /** Which Neko Archive web theme is on, when [appTheme] is [AppTheme.ARCHIVE]. */
+    val archiveTheme: ArchiveTheme = ArchiveTheme.NOTEBOOK
 ) {
     val markers: List<String>
         get() = endMarkers.split("\n").map { it.trim() }.filter { it.isNotEmpty() }
