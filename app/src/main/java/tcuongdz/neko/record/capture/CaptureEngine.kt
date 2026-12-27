@@ -22,6 +22,7 @@ import com.pedro.encoder.input.sources.audio.NoAudioSource
 import com.pedro.encoder.input.sources.video.ScreenSource
 import com.pedro.library.base.recording.RecordController
 import com.pedro.library.generic.GenericStream
+import com.pedro.library.util.Mpeg2TsMuxerRecordController
 import com.pedro.encoder.input.gl.render.filters.`object`.ImageFilterRender
 import com.pedro.encoder.utils.gl.TranslateTo
 import com.pedro.library.view.TakePhotoCallback
@@ -165,7 +166,11 @@ class CaptureEngine(
                     MicrophoneSource()
                 }
             }
-            return GenericStream(context, connectChecker, videoSource, audioSource)
+            return GenericStream(context, connectChecker, videoSource, audioSource).also {
+                // MPEG-TS has no index at the end, so a recording cut by a dead
+                // battery stays playable. It is converted to MP4 afterwards.
+                it.setRecordController(Mpeg2TsMuxerRecordController())
+            }
         }
 
         fun prepareVideo(gs: GenericStream): Boolean = runCatching {
@@ -273,7 +278,7 @@ class CaptureEngine(
             }
             if (started) {
                 recordPath = path
-                onLog("Recording to ${File(path).name} (temporary, will be moved to Movies/NekoRecord)")
+                onLog("Recording to ${File(path).name} (crash-safe .ts, converted to MP4 when the live ends)")
             }
         }
 
@@ -399,7 +404,7 @@ class CaptureEngine(
             File(base, "NekoRecord")
         }
         if (!dir.exists()) dir.mkdirs()
-        return File(dir, "live_${System.currentTimeMillis()}.mp4")
+        return File(dir, "live_${System.currentTimeMillis()}.ts")
     }
 
     // ------------------------------------------------------------ logo

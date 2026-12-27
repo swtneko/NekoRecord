@@ -35,6 +35,7 @@ import tcuongdz.neko.record.R
 import tcuongdz.neko.record.capture.AdaptiveBitrate
 import tcuongdz.neko.record.capture.CaptureEngine
 import tcuongdz.neko.record.capture.ScreenTextDetector
+import tcuongdz.neko.record.capture.TsRemuxer
 import tcuongdz.neko.record.data.EndDetectMode
 import tcuongdz.neko.record.data.Settings
 import tcuongdz.neko.record.data.SettingsRepository
@@ -56,6 +57,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import java.io.File
 import java.util.concurrent.TimeUnit
@@ -83,6 +85,7 @@ class MonitorService : Service() {
     private var adaptive: AdaptiveBitrate? = null
 
     @Volatile private var projectionAlive = false
+    @Volatile private var projectionNoticeShown = false
     private var recordedFile: File? = null
     private var liveRoomId: String? = null
 
@@ -218,11 +221,18 @@ class MonitorService : Service() {
 
         while (isActive) {
             if (!projectionAlive && !liveRun) {
-                log("Quyền quay màn hình không còn. Dừng và bấm Bắt đầu lại.")
-                MonitorBus.setPhase(Phase.IDLE, "Mất quyền quay màn hình. Bấm Dừng rồi Bắt đầu lại.")
-                shutdown()
-                return@coroutineScope
+                // Do not shut down: keep waiting so the person can grant the
+                // screen capture again (a new account, or a live that came back).
+                if (!projectionNoticeShown) {
+                    projectionNoticeShown = true
+                    log("Quyền quay màn hình không còn. Mở app (hoặc chạm thông báo) để cấp lại, app vẫn chờ.")
+                }
+                MonitorBus.setProjection(false)
+                MonitorBus.setPhase(Phase.WAITING, "Mất quyền quay màn hình · chạm để cấp lại")
+                delay(3000)
+                continue
             }
+            projectionNoticeShown = false
 
             val s = repo.current
 
@@ -322,6 +332,7 @@ class MonitorService : Service() {
             },
             onProjectionStopped = {
                 projectionAlive = false
+                MonitorBus.setProjection(false)
             }
         )
 
@@ -455,22 +466,9 @@ class MonitorService : Service() {
         val recorded = recordedFile
         recordedFile = null
         if (recorded != null && recorded.exists()) {
-            // Give the encoder a moment to finish writing the MP4 container.
+            // Give the encoder a moment to flush the last packets.
             delay(500)
-            if (isSharedRecordingFile(recorded)) {
-                log("Video đã lưu tại /storage/emulated/0/Movies/NekoRecord")
-            } else {
-                val location = s.recordingLocationUri
-                if (location.isNotBlank()) {
-                    runCatching { saveRecordingToLocation(recorded, Uri.parse(location)) }
-                        .onSuccess { log("Đã lưu video vào vị trí đã chọn") }
-                        .onFailure { log("Không lưu được vào vị trí đã chọn: ${it.message}") }
-                } else {
-                    runCatching { saveRecordingToDefault(recorded) }
-                        .onSuccess { log("Đã lưu video vào /storage/emulated/0/Movies/NekoRecord") }
-                        .onFailure { log("Không lưu được vào thư mục mặc định: ${it.message}") }
-                }
-            }
+            withContext(Dispatchers.IO) { finalizeRecording(recorded, s) }
         }
 
         if (s.streamMode == StreamMode.YOUTUBE) {
@@ -577,11 +575,13 @@ class MonitorService : Service() {
             }
     }
 
-    private fun buildNotification(text: String): Notification {
+    private fun buildNotification(text: String, regrant: Boolean = false): Notification {
+        val openIntent = Intent(this, MainActivity::class.java)
+        if (regrant) openIntent.putExtra(MainActivity.EXTRA_REGRANT, true)
         val open = PendingIntent.getActivity(
             this,
             0,
-            Intent(this, MainActivity::class.java),
+            openIntent,
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )
         val stop = PendingIntent.getService(
@@ -604,7 +604,7 @@ class MonitorService : Service() {
             .setContentTitle("NekoRecord")
             .setContentText(text)
             .setOngoing(true)
-            .setSilent(true)
+            .setSilent(!regrant)
             .setContentIntent(open)
             .addAction(0, "Stop", stop)
             .addAction(0, "Giảm/Bật sáng", toggleDim)
@@ -628,7 +628,8 @@ class MonitorService : Service() {
                     lastText = text
                     runCatching {
                         val nm = getSystemService(android.app.NotificationManager::class.java)
-                        nm.notify(NOTIF_ID, buildNotification(text))
+                        val st = MonitorBus.state.value
+                        nm.notify(NOTIF_ID, buildNotification(text, st.running && !st.hasProjection && st.phase == Phase.WAITING))
                     }
                 }
             }
@@ -674,26 +675,13 @@ class MonitorService : Service() {
         streaming = false
         projectionAlive = false
         MonitorBus.captureStopped()
-        // Save the recorded MP4 to the user-visible location before dropping
-        // the reference, so a manual stop or service death does not leave the
-        // file stuck in the app-private Android/data directory.
+        // Convert and save the recording without blocking the stop. If the
+        // process dies first, recoverLeftoverRecordings() finishes it later.
         val recorded = recordedFile
         recordedFile = null
         if (recorded != null && recorded.exists()) {
-            if (isSharedRecordingFile(recorded)) {
-                log("Video đã lưu tại /storage/emulated/0/Movies/NekoRecord")
-            } else {
-                runCatching {
-                    val s = repo.current
-                    if (s.recordingLocationUri.isNotBlank()) {
-                        saveRecordingToLocation(recorded, Uri.parse(s.recordingLocationUri))
-                        log("Đã lưu video vào vị trí đã chọn")
-                    } else {
-                        saveRecordingToDefault(recorded)
-                        log("Đã lưu video vào /storage/emulated/0/Movies/NekoRecord")
-                    }
-                }.onFailure { log("Không lưu được video: ${it.message}") }
-            }
+            val s = repo.current
+            finalizeScope.launch { finalizeRecording(recorded, s) }
         }
         // Restore dim if needed.
         runCatching { ScreenDimmer.restore(applicationContext) }
@@ -710,10 +698,41 @@ class MonitorService : Service() {
         stopSelf()
     }
 
+    /**
+     * Turns a finished .ts recording into an MP4 and puts it in the chosen place.
+     * If the conversion fails the .ts itself is kept so nothing is lost.
+     */
+    private fun finalizeRecording(file: File, s: Settings) {
+        var source = file
+        if (file.extension.equals("ts", ignoreCase = true)) {
+            val mp4 = TsRemuxer.toMp4(file)
+            if (mp4 != null) {
+                file.delete()
+                source = mp4
+            } else {
+                log("Không chuyển được sang MP4, giữ nguyên file .ts: ${file.name}")
+            }
+        }
+        if (isSharedRecordingFile(source)) {
+            log("Video đã lưu tại /storage/emulated/0/Movies/NekoRecord (${source.name})")
+            return
+        }
+        val location = s.recordingLocationUri
+        if (location.isNotBlank()) {
+            runCatching { saveRecordingToLocation(source, Uri.parse(location)) }
+                .onSuccess { log("Đã lưu video vào vị trí đã chọn") }
+                .onFailure { log("Không lưu được vào vị trí đã chọn: ${it.message}") }
+        } else {
+            runCatching { saveRecordingToDefault(source) }
+                .onSuccess { log("Đã lưu video vào /storage/emulated/0/Movies/NekoRecord") }
+                .onFailure { log("Không lưu được vào thư mục mặc định: ${it.message}") }
+        }
+    }
+
     private fun saveRecordingToLocation(file: File, treeUri: Uri) {
         val tree = DocumentFile.fromTreeUri(this, treeUri)
             ?: error("Không mở được thư mục")
-        val doc = tree.createFile("video/mp4", file.name)
+        val doc = tree.createFile(if (file.extension == "ts") "video/mp2t" else "video/mp4", file.name)
             ?: error("Không tạo được file trong thư mục")
         contentResolver.openOutputStream(doc.uri)?.use { out ->
             file.inputStream().use { it.copyTo(out) }
@@ -725,7 +744,7 @@ class MonitorService : Service() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             val values = ContentValues().apply {
                 put(MediaStore.Video.Media.DISPLAY_NAME, file.name)
-                put(MediaStore.Video.Media.MIME_TYPE, "video/mp4")
+                put(MediaStore.Video.Media.MIME_TYPE, if (file.extension == "ts") "video/mp2t" else "video/mp4")
                 put(MediaStore.Video.Media.RELATIVE_PATH, "Movies/NekoRecord")
             }
             val uri = contentResolver.insert(
@@ -748,20 +767,28 @@ class MonitorService : Service() {
         scope.launch(Dispatchers.IO) {
             val s = repo.current
             if (!s.saveRecording) return@launch
-            val dir = applicationContext.getExternalFilesDir(Environment.DIRECTORY_MOVIES)
-                ?.let { File(it, "NekoRecord") } ?: return@launch
-            if (!dir.exists()) return@launch
-            val files = dir.listFiles { f -> f.isFile && f.name.endsWith(".mp4", ignoreCase = true) }
-                ?: return@launch
-            for (file in files) {
-                runCatching {
-                    if (s.recordingLocationUri.isNotBlank()) {
-                        saveRecordingToLocation(file, Uri.parse(s.recordingLocationUri))
-                    } else {
-                        saveRecordingToDefault(file)
-                    }
-                    log("Đã khôi phục video: ${file.name}")
-                }.onFailure { log("Không khôi phục được ${file.name}: ${it.message}") }
+            val dirs = mutableListOf<File>()
+            applicationContext.getExternalFilesDir(Environment.DIRECTORY_MOVIES)
+                ?.let { dirs += File(it, "NekoRecord") }
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R || Environment.isExternalStorageManager()) {
+                dirs += File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MOVIES), "NekoRecord")
+            }
+            val now = System.currentTimeMillis()
+            for (dir in dirs) {
+                if (!dir.exists()) continue
+                val files = dir.listFiles { f ->
+                    f.isFile && f.name.startsWith("live_") &&
+                        // Skip anything still being written right now.
+                        now - f.lastModified() > 60_000 &&
+                        (f.extension.equals("ts", true) ||
+                            (f.extension.equals("mp4", true) && !isSharedRecordingFile(f)))
+                } ?: continue
+                for (file in files) {
+                    runCatching {
+                        finalizeRecording(file, s)
+                        log("Đã khôi phục video: ${file.name}")
+                    }.onFailure { log("Không khôi phục được ${file.name}: ${it.message}") }
+                }
             }
         }
     }
@@ -778,6 +805,7 @@ class MonitorService : Service() {
     }
 
     companion object {
+        private val finalizeScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         const val ACTION_START = "tcuongdz.neko.record.action.START"
         const val ACTION_STOP = "tcuongdz.neko.record.action.STOP"
         const val ACTION_TOGGLE_DIM = "tcuongdz.neko.record.action.TOGGLE_DIM"

@@ -92,6 +92,7 @@ class MainActivity : ComponentActivity() {
         }
 
     private var pendingStart = false
+    private var regrantRequest = false
 
     // Tab and start action requested by the floating ball menu.
     private var requestedTab by mutableStateOf<Int?>(null)
@@ -235,6 +236,10 @@ class MainActivity : ComponentActivity() {
         if (intent == null) return
         val tab = intent.getIntExtra(EXTRA_TAB, -1)
         if (tab in 0..4) requestedTab = tab
+        if (intent.getBooleanExtra(EXTRA_REGRANT, false)) {
+            intent.removeExtra(EXTRA_REGRANT)
+            regrantRequest = true
+        }
         if (intent.getBooleanExtra(EXTRA_AUTO_START, false)) {
             requestedTab = 0
             autoStartRequest = true
@@ -247,6 +252,10 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        if (regrantRequest) {
+            regrantRequest = false
+            askCaptureOnly()
+        }
     }
 
     // --------------------------------------------------------------- monitor
@@ -293,10 +302,12 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun askCaptureOnly() {
-        if (MonitorBus.state.value.running) {
-            toast("Đang chạy. Bấm Dừng rồi bấm Bắt đầu lại để cấp quyền mới.")
+        if (MonitorBus.state.value.running && MonitorBus.state.value.hasProjection) {
+            toast("Quyền quay màn hình vẫn còn hiệu lực.")
             return
         }
+        // Not running, or running without a screen capture: ask again. A running
+        // service picks the new consent up without restarting.
         val manager = getSystemService(MediaProjectionManager::class.java) ?: return
         captureLauncher.launch(manager.createScreenCaptureIntent())
     }
@@ -531,5 +542,6 @@ class MainActivity : ComponentActivity() {
 
         /** Starts the TikTok monitor right after the activity resumes. */
         const val EXTRA_AUTO_START = "extra_auto_start"
+        const val EXTRA_REGRANT = "extra_regrant"
     }
 }
