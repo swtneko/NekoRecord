@@ -10,6 +10,7 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
 import java.util.concurrent.Executors
+import java.util.concurrent.Future
 
 /**
  * Online fallback for text that has no hand-written entry in [Bundled].
@@ -17,7 +18,12 @@ import java.util.concurrent.Executors
  * This follows the Neko Archive website: it asks the free Google Translate
  * endpoint, asks each string only once, and keeps the answer in a cache. On the
  * phone the cache sits on disk, so a translated screen shows at once the next
- * time it opens. Requests run in the background, in small batches.
+ * time it opens.
+ *
+ * Speed comes from the same tricks the website uses: short batches with a fast
+ * first answer, up to [PARALLEL] requests at the same time, no pause between
+ * batches, and single-string retries in parallel when the endpoint merges a
+ * batch.
  *
  * Only text with at least two letters is sent. Links, file paths and @handles
  * stay as they are. After a network error the app waits one minute.
@@ -27,10 +33,12 @@ internal object OnlineTranslator {
     private const val PREFS = "i18n_online"
     private const val CACHE_KEY = "cache_v1"
     private const val SEPARATOR = "\n###999###\n"
-    private const val BATCH_SIZE = 16
+    private const val BATCH_SIZE = 24
+    private const val BATCH_CHARS = 2800
+    private const val PARALLEL = 4
     private const val MAX_ENTRIES_PER_LANGUAGE = 2000
     private const val RETRY_DELAY_MS = 60_000L
-    private const val DEBOUNCE_MS = 250L
+    private const val DEBOUNCE_MS = 60L
     private const val FLUSH_DELAY_MS = 1_500L
 
     private val lock = Any()
@@ -39,13 +47,16 @@ internal object OnlineTranslator {
     private val sent = HashSet<String>()
 
     private val main = Handler(Looper.getMainLooper())
-    private val worker = Executors.newSingleThreadExecutor { runnable ->
+    private val workers = Executors.newFixedThreadPool(PARALLEL) { runnable ->
         Thread(runnable, "neko-translate").apply { isDaemon = true }
+    }
+    private val singles = Executors.newFixedThreadPool(PARALLEL) { runnable ->
+        Thread(runnable, "neko-translate-one").apply { isDaemon = true }
     }
 
     private var prefs: SharedPreferences? = null
     private var pumping = false
-    private var working = false
+    private var active = 0
     private var flushQueued = false
     private var retryAt = 0L
 
@@ -80,30 +91,49 @@ internal object OnlineTranslator {
         main.postDelayed({ pump() }, DEBOUNCE_MS)
     }
 
+    /**
+     * Fills the cache for a language while the user is not waiting for it.
+     * It starts after [delayMs], so the text on the screen goes first.
+     */
+    fun prefetch(lang: String, texts: Collection<String>, delayMs: Long = 2_000L) {
+        if (lang == "vi") return
+        main.postDelayed({
+            if (Translator.target != lang) return@postDelayed
+            texts.forEach { request(lang, it) }
+        }, delayMs)
+    }
+
     // ------------------------------------------------------------- internals
 
     private fun pump() {
-        val batch: Pair<String, List<String>>
+        val batches = ArrayList<Pair<String, List<String>>>()
         synchronized(lock) {
             pumping = false
-            if (working) return
-            val entry = pending.entries.firstOrNull { it.value.isNotEmpty() } ?: return
-            val texts = ArrayList<String>(BATCH_SIZE)
-            val iterator = entry.value.iterator()
-            while (iterator.hasNext() && texts.size < BATCH_SIZE) {
-                texts.add(iterator.next())
-                iterator.remove()
+            while (active < PARALLEL) {
+                val entry = pending.entries.firstOrNull { it.value.isNotEmpty() } ?: break
+                val texts = ArrayList<String>(BATCH_SIZE)
+                var chars = 0
+                val iterator = entry.value.iterator()
+                while (iterator.hasNext() && texts.size < BATCH_SIZE) {
+                    val next = iterator.next()
+                    if (texts.isNotEmpty() && chars + next.length > BATCH_CHARS) break
+                    texts.add(next)
+                    chars += next.length
+                    iterator.remove()
+                }
+                if (entry.value.isEmpty()) pending.remove(entry.key)
+                active++
+                batches.add(entry.key to texts)
             }
-            if (entry.value.isEmpty()) pending.remove(entry.key)
-            working = true
-            batch = entry.key to texts
         }
-        worker.execute { runBatch(batch.first, batch.second) }
+        batches.forEach { (lang, texts) ->
+            workers.execute { runBatch(lang, texts) }
+        }
     }
 
     private fun runBatch(lang: String, texts: List<String>) {
         val answer = runCatching { ask(lang, texts) }
-        synchronized(lock) { working = false }
+        synchronized(lock) { active-- }
         if (answer.isSuccess) {
             save(lang, texts, answer.getOrDefault(emptyList()))
         } else {
@@ -113,8 +143,10 @@ internal object OnlineTranslator {
             }
         }
         scheduleFlush()
-        val more = synchronized(lock) { pending.any { it.value.isNotEmpty() } }
-        if (more) main.postDelayed({ pump() }, 120L)
+        val more = synchronized(lock) {
+            active < PARALLEL && pending.any { it.value.isNotEmpty() }
+        }
+        if (more) main.post { pump() }
     }
 
     private fun save(lang: String, texts: List<String>, found: List<String>) {
@@ -143,11 +175,20 @@ internal object OnlineTranslator {
         if (parts.size == texts.size) {
             return parts.mapIndexed { index, part -> part.trim().ifEmpty { texts[index] } }
         }
-        // The endpoint merged or split the batch; ask one by one instead.
-        return texts.map { source ->
-            runCatching { parse(call(code, source)).trim().ifEmpty { source } }
-                .getOrDefault(source)
+        // The endpoint merged or split the batch; ask one by one, in parallel.
+        return askOneByOne(code, texts)
+    }
+
+    private fun askOneByOne(code: String, texts: List<String>): List<String> {
+        val jobs: List<Future<String>> = texts.map { source ->
+            singles.submit<String> {
+                runCatching { parse(call(code, source)).trim().ifEmpty { source } }
+                    .getOrDefault(source)
+            }
         }
+        return jobs.map { future ->
+            runCatching { future.get() }.getOrDefault("")
+        }.mapIndexed { index, value -> value.ifEmpty { texts[index] } }
     }
 
     private fun call(code: String, text: String): String {

@@ -66,6 +66,9 @@ object Translator {
         if (code == target) return
         target = code
         version++
+        // A language without hand-written text warms its cache in the
+        // background, like the website translating the whole page.
+        if (bundledIndex[code] == null) OnlineTranslator.prefetch(code, Bundled.keys)
     }
 
     /** Text to show now. Falls back to the original when there is no entry. */
