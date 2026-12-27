@@ -67,9 +67,6 @@ private val glassOn: Boolean
 private val animeOn: Boolean
     @Composable get() = LocalAppTheme.current == AppTheme.ANIME
 
-private val terminalOn: Boolean
-    @Composable get() = LocalAppTheme.current == AppTheme.TERMINAL
-
 @Composable
 fun Button(
     onClick: () -> Unit,
@@ -83,10 +80,6 @@ fun Button(
     interactionSource: MutableInteractionSource? = null,
     content: @Composable RowScope.() -> Unit
 ) {
-    if (terminalOn) {
-        TerminalButtonBox({ onClick() }, modifier, enabled, filled = true) { Row(horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically, content = content) }
-        return
-    }
     if (!glassOn) {
         androidx.compose.material3.Button(
             onClick, modifier, enabled, shape, colors, elevation, border,
@@ -110,10 +103,6 @@ fun OutlinedButton(
     interactionSource: MutableInteractionSource? = null,
     content: @Composable RowScope.() -> Unit
 ) {
-    if (terminalOn) {
-        TerminalButtonBox({ onClick() }, modifier, enabled, filled = false) { Row(horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically, content = content) }
-        return
-    }
     if (!glassOn) {
         androidx.compose.material3.OutlinedButton(
             onClick, modifier, enabled, shape, colors, elevation, border,
@@ -137,21 +126,6 @@ fun TextButton(
     interactionSource: MutableInteractionSource? = null,
     content: @Composable RowScope.() -> Unit
 ) {
-    if (terminalOn) {
-        Row(
-            modifier
-                .clickable(enabled = enabled, onClick = onClick)
-                .height(44.dp)
-                .padding(horizontal = 12.dp),
-            horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            CompositionLocalProvider(
-                LocalContentColor provides (if (enabled) TerminalTokens.amber else TerminalTokens.dim)
-            ) { content() }
-        }
-        return
-    }
     if (!glassOn) {
         androidx.compose.material3.TextButton(
             onClick, modifier, enabled, shape, colors, elevation, border,
@@ -207,15 +181,6 @@ fun ExtendedFloatingActionButton(
     containerColor: Color = Color.Unspecified,
     contentColor: Color = Color.Unspecified
 ) {
-    if (terminalOn) {
-        TerminalButtonBox(onClick, modifier, true, filled = true) {
-            Row(horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                icon()
-                text()
-            }
-        }
-        return
-    }
     if (!glassOn) {
         val cc = containerColor.takeOrElse { FloatingActionButtonDefaults.containerColor }
         androidx.compose.material3.ExtendedFloatingActionButton(
@@ -265,58 +230,6 @@ fun OutlinedTextField(
     shape: Shape = OutlinedTextFieldDefaults.shape,
     colors: TextFieldColors = OutlinedTextFieldDefaults.colors()
 ) {
-    if (terminalOn) {
-        val ink = TerminalTokens.fg
-        Column(
-            modifier
-                .background(TerminalTokens.panel)
-                .border(1.dp, if (isError) TerminalTokens.red else TerminalTokens.dim)
-                .padding(horizontal = 10.dp, vertical = 6.dp)
-        ) {
-            if (label != null) {
-                CompositionLocalProvider(
-                    LocalContentColor provides TerminalTokens.dim,
-                    LocalTextStyle provides MaterialTheme.typography.labelMedium.copy(fontSize = 11.sp)
-                ) { label() }
-            }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("> ", color = TerminalTokens.amber, fontFamily = TerminalTokens.mono, fontWeight = FontWeight.Bold, fontSize = 16.sp)
-                Box(Modifier.weight(1f)) {
-                    BasicTextField(
-                        value = value,
-                        onValueChange = onValueChange,
-                        modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp),
-                        enabled = enabled,
-                        readOnly = readOnly,
-                        textStyle = textStyle.copy(color = ink, fontFamily = TerminalTokens.mono, fontSize = 16.sp),
-                        cursorBrush = SolidColor(ink),
-                        visualTransformation = visualTransformation,
-                        keyboardOptions = keyboardOptions,
-                        keyboardActions = keyboardActions,
-                        singleLine = singleLine,
-                        maxLines = maxLines,
-                        minLines = minLines,
-                        decorationBox = { inner ->
-                            Box {
-                                if (value.isEmpty() && placeholder != null) {
-                                    CompositionLocalProvider(
-                                        LocalContentColor provides TerminalTokens.dim,
-                                        LocalTextStyle provides textStyle.copy(fontFamily = TerminalTokens.mono, fontSize = 16.sp)
-                                    ) { placeholder() }
-                                }
-                                inner()
-                            }
-                        }
-                    )
-                }
-                if (trailingIcon != null) trailingIcon()
-            }
-            if (supportingText != null) {
-                CompositionLocalProvider(LocalContentColor provides TerminalTokens.dim) { supportingText() }
-            }
-        }
-        return
-    }
     if (animeOn) {
         val cut = androidx.compose.foundation.shape.CutCornerShape(topStart = 0.dp, topEnd = 14.dp, bottomEnd = 0.dp, bottomStart = 14.dp)
         Column(
@@ -472,10 +385,6 @@ fun NekoSlider(
     modifier: Modifier = Modifier,
     valueRange: ClosedFloatingPointRange<Float> = 0f..1f
 ) {
-    if (terminalOn) {
-        TerminalSlider(value, onValueChange, modifier, valueRange)
-        return
-    }
     if (!glassOn) {
         androidx.compose.material3.Slider(
             value = value,
@@ -500,10 +409,6 @@ fun LinearProgressIndicator(
     progress: () -> Float,
     modifier: Modifier = Modifier
 ) {
-    if (terminalOn) {
-        TerminalProgress(progress(), modifier)
-        return
-    }
     if (!glassOn) {
         androidx.compose.material3.LinearProgressIndicator(progress = progress, modifier = modifier)
         return

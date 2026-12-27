@@ -123,63 +123,6 @@ private val GlassDarkScheme = darkColorScheme(
     outlineVariant = Color(0xFF414952)
 )
 
-private val TerminalScheme = darkColorScheme(
-    primary = Color(0xFF3DFF8A),
-    onPrimary = Color(0xFF040904),
-    primaryContainer = Color(0xFF123D22),
-    onPrimaryContainer = Color(0xFF3DFF8A),
-    secondary = Color(0xFFFFB000),
-    onSecondary = Color(0xFF040904),
-    secondaryContainer = Color(0xFF3A2A00),
-    onSecondaryContainer = Color(0xFFFFB000),
-    tertiary = Color(0xFF5CE1E6),
-    onTertiary = Color(0xFF040904),
-    background = Color(0xFF040904),
-    onBackground = Color(0xFF3DFF8A),
-    surface = Color(0xFF040904),
-    onSurface = Color(0xFF3DFF8A),
-    surfaceVariant = Color(0xFF08120A),
-    onSurfaceVariant = Color(0xFF1F8F4C),
-    surfaceContainerLowest = Color(0xFF040904),
-    surfaceContainerLow = Color(0xFF08120A),
-    surfaceContainer = Color(0xFF08120A),
-    surfaceContainerHigh = Color(0xFF0C1A0F),
-    surfaceContainerHighest = Color(0xFF102414),
-    outline = Color(0xFF1F8F4C),
-    outlineVariant = Color(0xFF123D22),
-    error = Color(0xFFFF5252),
-    onError = Color(0xFF040904)
-)
-
-private val TerminalShapes = Shapes(
-    extraSmall = RoundedCornerShape(0.dp),
-    small = RoundedCornerShape(0.dp),
-    medium = RoundedCornerShape(0.dp),
-    large = RoundedCornerShape(0.dp),
-    extraLarge = RoundedCornerShape(0.dp)
-)
-
-private val TerminalTypography: Typography = Typography().let { b ->
-    val m = androidx.compose.ui.text.font.FontFamily.Monospace
-    b.copy(
-        displayLarge = b.displayLarge.copy(fontFamily = m),
-        displayMedium = b.displayMedium.copy(fontFamily = m),
-        displaySmall = b.displaySmall.copy(fontFamily = m),
-        headlineLarge = b.headlineLarge.copy(fontFamily = m),
-        headlineMedium = b.headlineMedium.copy(fontFamily = m),
-        headlineSmall = b.headlineSmall.copy(fontFamily = m),
-        titleLarge = b.titleLarge.copy(fontFamily = m),
-        titleMedium = b.titleMedium.copy(fontFamily = m),
-        titleSmall = b.titleSmall.copy(fontFamily = m),
-        bodyLarge = b.bodyLarge.copy(fontFamily = m),
-        bodyMedium = b.bodyMedium.copy(fontFamily = m),
-        bodySmall = b.bodySmall.copy(fontFamily = m),
-        labelLarge = b.labelLarge.copy(fontFamily = m),
-        labelMedium = b.labelMedium.copy(fontFamily = m),
-        labelSmall = b.labelSmall.copy(fontFamily = m)
-    )
-}
-
 private val AnimeScheme = darkColorScheme(
     primary = Color(0xFFFF7DBA),
     onPrimary = Color(0xFF5A0030),
@@ -573,7 +516,6 @@ fun NekoRecordTheme(
     val cute = appTheme == AppTheme.CUTE
     val glass = appTheme == AppTheme.LIQUID_GLASS
     val anime = appTheme == AppTheme.ANIME
-    val terminal = appTheme == AppTheme.TERMINAL
     val palette = if (cute) {
         if (darkTheme) CuteCocoaPalette else cutePaletteFor(cuteColorTheme)
     } else {
@@ -583,7 +525,6 @@ fun NekoRecordTheme(
         cute -> palette.toColorScheme()
         glass -> if (darkTheme) GlassDarkScheme else GlassLightScheme
         anime -> AnimeScheme
-        terminal -> TerminalScheme
         Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
             val context = LocalContext.current
             if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
@@ -602,14 +543,12 @@ fun NekoRecordTheme(
             typography = when {
                 cute -> CuteTypography
                 anime -> AnimeTypography
-                terminal -> TerminalTypography
                 else -> Typography()
             },
             shapes = when {
                 cute -> CuteShapes
                 glass -> GlassShapes
                 anime -> AnimeShapes
-                terminal -> TerminalShapes
                 else -> NekoShapes
             },
             content = content

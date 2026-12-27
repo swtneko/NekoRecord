@@ -13,6 +13,7 @@ class SettingsRepository(context: Context) {
     private val prefs = appContext.getSharedPreferences("settings", Context.MODE_PRIVATE)
     private val json = Json {
         ignoreUnknownKeys = true
+        coerceInputValues = true
         encodeDefaults = true
     }
 
