@@ -180,13 +180,6 @@ import tcuongdz.neko.record.data.Settings
 import tcuongdz.neko.record.power.NekoAdb
 import tcuongdz.neko.record.data.StreamMode
 import tcuongdz.neko.record.data.fittedTo
-import tcuongdz.neko.record.ui.archive.ArchiveBackdrop
-import tcuongdz.neko.record.ui.archive.ArchiveCard
-import tcuongdz.neko.record.ui.archive.ArchiveDivider
-import tcuongdz.neko.record.ui.archive.ArchiveHeaderBar
-import tcuongdz.neko.record.ui.archive.ArchiveNavBar
-import tcuongdz.neko.record.ui.archive.ArchiveTheme
-import tcuongdz.neko.record.ui.archive.LocalArchiveTheme
 import tcuongdz.neko.record.service.MonitorBus
 import tcuongdz.neko.record.service.MonitorState
 import tcuongdz.neko.record.service.Phase
@@ -312,8 +305,6 @@ fun NekoRecordApp(
     val glassTheme = activeTheme == AppTheme.LIQUID_GLASS
     val animeTheme = activeTheme == AppTheme.ANIME
     val bentoTheme = activeTheme == AppTheme.BENTO
-    val archiveTheme = activeTheme == AppTheme.ARCHIVE
-    val archiveLook = settings.archiveTheme
     val cuteFx = rememberCuteFxController()
     val glassBackdrops = rememberGlassBackdrops()
     val cuteScrolled = scrollStates.getOrNull(tab)?.value?.let { it > 16 } == true
@@ -337,13 +328,12 @@ fun NekoRecordApp(
     if (cute) CuteBackground()
     if (animeTheme) AnimeBackdrop()
     if (bentoTheme) BentoBackdrop()
-    if (archiveTheme) ArchiveBackdrop(archiveLook)
     Scaffold(
-        containerColor = if (cute || glassTheme || animeTheme || bentoTheme || archiveTheme) Color.Transparent else MaterialTheme.colorScheme.surface,
+        containerColor = if (cute || glassTheme || animeTheme || bentoTheme) Color.Transparent else MaterialTheme.colorScheme.surface,
         // The Cute theme has a fixed header and no collapsing app bar. Keep the
         // app-bar scroll link off there: with no top bar to measure it, it eats
         // every drag and the page cannot scroll.
-        modifier = if (cute || glassTheme || animeTheme || bentoTheme || archiveTheme) Modifier
+        modifier = if (cute || glassTheme || animeTheme || bentoTheme) Modifier
         else Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         topBar = {
             if (cute) {
@@ -387,21 +377,6 @@ fun NekoRecordApp(
                     colors = TopAppBarDefaults.topAppBarColors(
                         containerColor = MaterialTheme.colorScheme.surface
                     ),
-                    modifier = Modifier.onGloballyPositioned { targetRects["appbar"] = it.boundsInRoot() }
-                )
-            } else if (archiveTheme) {
-                ArchiveHeaderBar(
-                    theme = archiveLook,
-                    title = if (tab == 4 && settingsSection != null) settingsSectionTitle(settingsSection)
-                    else NekoNavLabels[tab],
-                    scrolled = cuteScrolled,
-                    showBack = tab == 4 && settingsSection != null,
-                    backLabel = "Cài đặt",
-                    onBack = { settingsSection = null },
-                    trailing = {
-                        StatusBadge(state.phase)
-                        Spacer(Modifier.width(12.dp))
-                    },
                     modifier = Modifier.onGloballyPositioned { targetRects["appbar"] = it.boundsInRoot() }
                 )
             } else if (glassTheme) {
@@ -496,13 +471,6 @@ fun NekoRecordApp(
                     items = AnimeNavItems,
                     selected = tab,
                     onSelect = { tab = it }
-                )
-            } else if (archiveTheme) {
-                ArchiveNavBar(
-                    theme = archiveLook,
-                    selected = tab,
-                    onSelect = { tab = it },
-                    modifier = Modifier.onGloballyPositioned { targetRects["nav"] = it.boundsInRoot() }
                 )
             } else {
                 NavigationBar(
@@ -864,13 +832,6 @@ private fun Section(
     val appTheme = LocalAppTheme.current
     val glass = appTheme == AppTheme.LIQUID_GLASS
     val anime = appTheme == AppTheme.ANIME
-    if (appTheme == AppTheme.ARCHIVE) {
-        ArchiveCard(LocalArchiveTheme.current, modifier) {
-            SectionHeader(title, subtitle)
-            content()
-        }
-        return
-    }
     if (LocalCuteTheme.current) {
         CuteSectionCard(title, subtitle, modifier) { content() }
         return
@@ -950,10 +911,6 @@ private fun RowDivider(inset: Dp = 56.dp) {
                 .height(1.dp)
                 .background(AnimeTokens.neonViolet.copy(alpha = 0.22f))
         )
-        return
-    }
-    if (appTheme == AppTheme.ARCHIVE) {
-        ArchiveDivider(LocalArchiveTheme.current, inset = inset)
         return
     }
     HorizontalDivider(
@@ -2370,12 +2327,11 @@ private fun SettingsTab(
                     Section("Theme", "Đổi là thấy ngay, không cần khởi động lại.") {
                         ChipRow(
                             options = listOf(
-                                AppTheme.MATERIAL to "Material 3",
-                                AppTheme.LIQUID_GLASS to "Liquid Glass",
-                                AppTheme.ANIME to "Anime Game",
                                 AppTheme.CUTE to "Cute",
+                                AppTheme.MATERIAL to "Material 3",
                                 AppTheme.BENTO to "Bento",
-                                AppTheme.ARCHIVE to "Neko Archive"
+                                AppTheme.ANIME to "Anime Game",
+                                AppTheme.LIQUID_GLASS to "Liquid Glass"
                             ),
                             selected = settings.appTheme,
                             onSelect = { theme ->
@@ -2389,21 +2345,9 @@ private fun SettingsTab(
                                 AppTheme.LIQUID_GLASS -> "Liquid Glass: kiểu iOS Settings — group list, tab bar trong mờ, large title, spring."
                                 AppTheme.ANIME -> "Anime Gacha: card nổi, badge rarity, dock game, glow neon (không dùng Material nav)."
                                 AppTheme.BENTO -> "Bento: nền giấy ấm, ô màu pastel to nhỏ, tab dạng viên thuốc phía trên."
-                                AppTheme.ARCHIVE -> "Neko Archive: 24 theme của web, mỗi cái một kiểu riêng."
                                 AppTheme.MATERIAL -> "Material 3: kiểu Pixel, màu theo hệ thống."
                             }
                         )
-                    }
-                    if (settings.appTheme == AppTheme.ARCHIVE) {
-                        Section(
-                            "Theme Neko Archive",
-                            "Mỗi theme có nền, thanh trên, thanh tab, bo góc và kiểu chữ riêng."
-                        ) {
-                            ArchiveThemeGrid(
-                                selected = settings.archiveTheme,
-                                onSelect = { look -> onUpdate { it.copy(archiveTheme = look) } }
-                            )
-                        }
                     }
                     if (settings.appTheme == AppTheme.CUTE) {
                         Section("Giao diện Cute") {
@@ -3088,77 +3032,6 @@ private fun GlassSceneIf(
     if (enabled) GlassScene(backdrops, content = content) else content()
 }
 
-
-/** All 24 Neko Archive themes, two in a row, each with its own preview. */
-@Composable
-private fun ArchiveThemeGrid(
-    selected: ArchiveTheme,
-    onSelect: (ArchiveTheme) -> Unit
-) {
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        ArchiveTheme.entries.chunked(2).forEach { pair ->
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                pair.forEach { look ->
-                    ArchiveThemeCard(
-                        theme = look,
-                        selected = look == selected,
-                        onClick = { onSelect(look) },
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-                if (pair.size == 1) Spacer(Modifier.weight(1f))
-            }
-        }
-    }
-}
-
-@Composable
-private fun ArchiveThemeCard(
-    theme: ArchiveTheme,
-    selected: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val shape = RoundedCornerShape(14.dp)
-    Column(
-        modifier
-            .clip(shape)
-            .background(theme.background)
-            .border(
-                width = if (selected) 2.dp else 1.dp,
-                color = if (selected) MaterialTheme.colorScheme.primary else theme.inkColor.copy(alpha = 0.28f),
-                shape = shape
-            )
-            .clickable(onClick = onClick)
-            .padding(10.dp)
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(theme.emoji, fontSize = 18.sp)
-            Spacer(Modifier.width(6.dp))
-            Text(
-                theme.label,
-                color = theme.inkColor,
-                style = MaterialTheme.typography.titleSmall,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
-        Spacer(Modifier.height(6.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            Box(Modifier.size(14.dp).clip(CircleShape).background(theme.cardColor).border(1.dp, theme.hairline, CircleShape))
-            Box(Modifier.size(14.dp).clip(CircleShape).background(theme.accentColor))
-            Box(Modifier.size(14.dp).clip(CircleShape).background(theme.accentSecond))
-        }
-        Spacer(Modifier.height(6.dp))
-        Text(
-            theme.hint,
-            color = theme.inkMuted,
-            style = MaterialTheme.typography.labelSmall,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis
-        )
-    }
-}
 
 /** Language choice: follow the phone, or pick one of the 130+ world languages. */
 @Composable

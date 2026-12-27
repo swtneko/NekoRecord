@@ -177,8 +177,6 @@ class MainActivity : ComponentActivity() {
         setContent {
             val settings by repo.state.collectAsStateWithLifecycle()
             val dark = when {
-                settings.appTheme == tcuongdz.neko.record.data.AppTheme.ARCHIVE &&
-                    settings.archiveTheme.isDark -> true
                 settings.appTheme == tcuongdz.neko.record.data.AppTheme.ANIME -> true
                 settings.appTheme == tcuongdz.neko.record.data.AppTheme.CUTE &&
                     settings.cuteColorTheme == tcuongdz.neko.record.data.CuteColorTheme.COCOA -> true
@@ -199,8 +197,7 @@ class MainActivity : ComponentActivity() {
                 appTheme = settings.appTheme,
                 darkTheme = dark,
                 cuteColorTheme = settings.cuteColorTheme,
-                cutePattern = settings.cutePattern,
-                archiveTheme = settings.archiveTheme
+                cutePattern = settings.cutePattern
             ) {
                 Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                     NekoRecordApp(

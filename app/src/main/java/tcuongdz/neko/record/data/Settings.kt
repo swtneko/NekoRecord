@@ -2,31 +2,24 @@ package tcuongdz.neko.record.data
 
 import kotlin.math.roundToInt
 import kotlinx.serialization.Serializable
-import tcuongdz.neko.record.ui.archive.ArchiveTheme
 
 /** Look of the app. A theme change needs an app restart. */
 @Serializable
 enum class AppTheme {
+    /** Cute look: cream paper, pastel cards, round font. The default. */
+    CUTE,
+
     /** Material 3, Pixel look with dynamic color. */
     MATERIAL,
-
-    /** Liquid glass: translucent surfaces, soft gradients and iPhone-like spacing. */
-    LIQUID_GLASS,
-
-    /** Anime game look: dark arcade surfaces with neon pink and violet accents. */
-    ANIME,
-
-    /** Cute look: cream paper, pastel cards, round font. */
-    CUTE,
 
     /** Bento: warm paper page, pastel tiles, pill tabs on top. */
     BENTO,
 
-    /**
-     * A whole look from the Neko Archive website: its colors, background art,
-     * top bar, tab bar, corners and type. The exact one is [Settings.archiveTheme].
-     */
-    ARCHIVE
+    /** Anime game look: dark arcade surfaces with neon pink and violet accents. */
+    ANIME,
+
+    /** Liquid glass: translucent surfaces, soft gradients and iPhone-like spacing. */
+    LIQUID_GLASS
 }
 
 /** Light or dark look. */
@@ -209,14 +202,12 @@ data class Settings(
     val tutorialSeen: Boolean = false,
 
     // ---- look ----
-    val appTheme: AppTheme = AppTheme.MATERIAL,
+    val appTheme: AppTheme = AppTheme.CUTE,
     val displayMode: DisplayMode = DisplayMode.SYSTEM,
     /** "system" or a language code such as "en", "ja", "vi". */
     val language: String = "system",
     val cuteColorTheme: CuteColorTheme = CuteColorTheme.CREAM,
-    val cutePattern: CutePattern = CutePattern.DOTS,
-    /** Which Neko Archive web theme is on, when [appTheme] is [AppTheme.ARCHIVE]. */
-    val archiveTheme: ArchiveTheme = ArchiveTheme.NOTEBOOK
+    val cutePattern: CutePattern = CutePattern.DOTS
 ) {
     val markers: List<String>
         get() = endMarkers.split("\n").map { it.trim() }.filter { it.isNotEmpty() }

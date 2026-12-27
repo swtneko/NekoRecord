@@ -24,8 +24,6 @@ import tcuongdz.neko.record.R
 import tcuongdz.neko.record.data.AppTheme
 import tcuongdz.neko.record.data.CuteColorTheme
 import tcuongdz.neko.record.data.CutePattern
-import tcuongdz.neko.record.ui.archive.ArchiveTheme
-import tcuongdz.neko.record.ui.archive.LocalArchiveTheme
 
 // Brand palette in Material 3 roles. Used when dynamic color is not available
 // (Android 11 and older), so the app keeps a full, readable color system.
@@ -571,21 +569,18 @@ fun NekoRecordTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
     cuteColorTheme: CuteColorTheme = CuteColorTheme.CREAM,
     cutePattern: CutePattern = CutePattern.DOTS,
-    archiveTheme: ArchiveTheme = ArchiveTheme.NOTEBOOK,
     content: @Composable () -> Unit
 ) {
     val cute = appTheme == AppTheme.CUTE
     val glass = appTheme == AppTheme.LIQUID_GLASS
     val anime = appTheme == AppTheme.ANIME
     val bento = appTheme == AppTheme.BENTO
-    val archive = appTheme == AppTheme.ARCHIVE
     val palette = if (cute) {
         if (darkTheme) CuteCocoaPalette else cutePaletteFor(cuteColorTheme)
     } else {
         CuteCreamPalette
     }
     val colorScheme = when {
-        archive -> archiveTheme.scheme
         cute -> palette.toColorScheme()
         glass -> if (darkTheme) GlassDarkScheme else GlassLightScheme
         anime -> AnimeScheme
@@ -601,19 +596,16 @@ fun NekoRecordTheme(
         LocalAppTheme provides appTheme,
         LocalCuteTheme provides cute,
         LocalCutePalette provides palette,
-        LocalCutePattern provides cutePattern,
-        LocalArchiveTheme provides archiveTheme
+        LocalCutePattern provides cutePattern
     ) {
         MaterialTheme(
             colorScheme = colorScheme,
             typography = when {
-                archive -> archiveTheme.typography
                 cute -> CuteTypography
                 anime -> AnimeTypography
                 else -> Typography()
             },
             shapes = when {
-                archive -> archiveTheme.shapes
                 cute -> CuteShapes
                 glass -> GlassShapes
                 anime -> AnimeShapes

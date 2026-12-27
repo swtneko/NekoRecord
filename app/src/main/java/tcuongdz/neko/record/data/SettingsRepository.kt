@@ -33,7 +33,10 @@ class SettingsRepository(context: Context) {
 
     private fun load(): Settings {
         val raw = prefs.getString(KEY, null) ?: return defaultSettings()
-        return runCatching { json.decodeFromString(Settings.serializer(), raw) }
+        // The Neko Archive theme no longer exists. A saved pick falls back to
+        // Cute, so the whole settings file still loads.
+        val migrated = raw.replace("\"appTheme\":\"ARCHIVE\"", "\"appTheme\":\"CUTE\"")
+        return runCatching { json.decodeFromString(Settings.serializer(), migrated) }
             .getOrElse { defaultSettings() }
     }
 
