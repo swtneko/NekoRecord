@@ -123,6 +123,64 @@ private val GlassDarkScheme = darkColorScheme(
     outlineVariant = Color(0xFF414952)
 )
 
+private val BentoLightScheme = lightColorScheme(
+    primary = Color(0xFFFF5A36),
+    onPrimary = Color.White,
+    primaryContainer = Color(0xFFFFD9C7),
+    onPrimaryContainer = Color(0xFF5A1D0A),
+    secondary = Color(0xFF1F63B5),
+    onSecondary = Color.White,
+    secondaryContainer = Color(0xFFCFE6FF),
+    onSecondaryContainer = Color(0xFF0B2F5A),
+    tertiary = Color(0xFF1B7A4E),
+    onTertiary = Color.White,
+    background = Color(0xFFF5F2EB),
+    onBackground = Color(0xFF1B1B1F),
+    surface = Color.White,
+    onSurface = Color(0xFF1B1B1F),
+    surfaceVariant = Color(0xFFEDE8DE),
+    onSurfaceVariant = Color(0xFF6B665B),
+    surfaceContainerLowest = Color.White,
+    surfaceContainerLow = Color(0xFFFBF9F4),
+    surfaceContainer = Color(0xFFF1EDE4),
+    surfaceContainerHigh = Color(0xFFEBE6DB),
+    surfaceContainerHighest = Color(0xFFE2DCCE),
+    outline = Color(0xFF8B8579),
+    outlineVariant = Color(0xFFD9D3C7)
+)
+
+private val BentoDarkScheme = darkColorScheme(
+    primary = Color(0xFFFF7A5C),
+    onPrimary = Color(0xFF1B1B1B),
+    primaryContainer = Color(0xFF5A1D0A),
+    onPrimaryContainer = Color(0xFFFFD9C7),
+    secondary = Color(0xFF8FC2FF),
+    onSecondary = Color(0xFF0B2F5A),
+    tertiary = Color(0xFF8FE0B8),
+    onTertiary = Color(0xFF0B3A24),
+    background = Color(0xFF141414),
+    onBackground = Color(0xFFF2EFE8),
+    surface = Color(0xFF1F1F1F),
+    onSurface = Color(0xFFF2EFE8),
+    surfaceVariant = Color(0xFF2A2A2A),
+    onSurfaceVariant = Color(0xFFB3AEA3),
+    surfaceContainerLowest = Color(0xFF101010),
+    surfaceContainerLow = Color(0xFF1A1A1A),
+    surfaceContainer = Color(0xFF242424),
+    surfaceContainerHigh = Color(0xFF2E2E2E),
+    surfaceContainerHighest = Color(0xFF383838),
+    outline = Color(0xFF8A857B),
+    outlineVariant = Color(0xFF3A3A3A)
+)
+
+private val BentoShapes = Shapes(
+    extraSmall = RoundedCornerShape(10.dp),
+    small = RoundedCornerShape(16.dp),
+    medium = RoundedCornerShape(22.dp),
+    large = RoundedCornerShape(28.dp),
+    extraLarge = RoundedCornerShape(34.dp)
+)
+
 private val AnimeScheme = darkColorScheme(
     primary = Color(0xFFFF7DBA),
     onPrimary = Color(0xFF5A0030),
@@ -516,6 +574,7 @@ fun NekoRecordTheme(
     val cute = appTheme == AppTheme.CUTE
     val glass = appTheme == AppTheme.LIQUID_GLASS
     val anime = appTheme == AppTheme.ANIME
+    val bento = appTheme == AppTheme.BENTO
     val palette = if (cute) {
         if (darkTheme) CuteCocoaPalette else cutePaletteFor(cuteColorTheme)
     } else {
@@ -525,6 +584,7 @@ fun NekoRecordTheme(
         cute -> palette.toColorScheme()
         glass -> if (darkTheme) GlassDarkScheme else GlassLightScheme
         anime -> AnimeScheme
+        bento -> if (darkTheme) BentoDarkScheme else BentoLightScheme
         Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
             val context = LocalContext.current
             if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
@@ -549,6 +609,7 @@ fun NekoRecordTheme(
                 cute -> CuteShapes
                 glass -> GlassShapes
                 anime -> AnimeShapes
+                bento -> BentoShapes
                 else -> NekoShapes
             },
             content = content

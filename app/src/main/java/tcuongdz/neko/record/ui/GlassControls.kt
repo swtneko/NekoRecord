@@ -64,6 +64,9 @@ import com.kyant.shapes.RoundedRectangle
 private val glassOn: Boolean
     @Composable get() = LocalAppTheme.current == AppTheme.LIQUID_GLASS
 
+private val bentoOn: Boolean
+    @Composable get() = LocalAppTheme.current == AppTheme.BENTO
+
 private val animeOn: Boolean
     @Composable get() = LocalAppTheme.current == AppTheme.ANIME
 
@@ -80,6 +83,10 @@ fun Button(
     interactionSource: MutableInteractionSource? = null,
     content: @Composable RowScope.() -> Unit
 ) {
+    if (bentoOn) {
+        BentoButtonBox({ onClick() }, modifier, enabled, filled = true) { Row(horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically, content = content) }
+        return
+    }
     if (!glassOn) {
         androidx.compose.material3.Button(
             onClick, modifier, enabled, shape, colors, elevation, border,
@@ -103,6 +110,10 @@ fun OutlinedButton(
     interactionSource: MutableInteractionSource? = null,
     content: @Composable RowScope.() -> Unit
 ) {
+    if (bentoOn) {
+        BentoButtonBox({ onClick() }, modifier, enabled, filled = false) { Row(horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically, content = content) }
+        return
+    }
     if (!glassOn) {
         androidx.compose.material3.OutlinedButton(
             onClick, modifier, enabled, shape, colors, elevation, border,
@@ -230,6 +241,59 @@ fun OutlinedTextField(
     shape: Shape = OutlinedTextFieldDefaults.shape,
     colors: TextFieldColors = OutlinedTextFieldDefaults.colors()
 ) {
+    var focusedB by remember { mutableStateOf(false) }
+    if (bentoOn) {
+        val r = androidx.compose.foundation.shape.RoundedCornerShape(20.dp)
+        Column(
+            modifier
+                .clip(r)
+                .background(MaterialTheme.colorScheme.surfaceContainer)
+                .border(if (focusedB) 2.dp else 0.dp, MaterialTheme.colorScheme.onSurface, r)
+                .padding(horizontal = 16.dp, vertical = 10.dp)
+        ) {
+            if (label != null) {
+                CompositionLocalProvider(
+                    LocalContentColor provides MaterialTheme.colorScheme.onSurfaceVariant,
+                    LocalTextStyle provides MaterialTheme.typography.labelMedium.copy(fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                ) { label() }
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.weight(1f)) {
+                    BasicTextField(
+                        value = value,
+                        onValueChange = onValueChange,
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp).onFocusChanged { focusedB = it.isFocused },
+                        enabled = enabled,
+                        readOnly = readOnly,
+                        textStyle = textStyle.copy(color = MaterialTheme.colorScheme.onSurface, fontSize = 17.sp, fontWeight = FontWeight.SemiBold),
+                        cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                        visualTransformation = visualTransformation,
+                        keyboardOptions = keyboardOptions,
+                        keyboardActions = keyboardActions,
+                        singleLine = singleLine,
+                        maxLines = maxLines,
+                        minLines = minLines,
+                        decorationBox = { inner ->
+                            Box {
+                                if (value.isEmpty() && placeholder != null) {
+                                    CompositionLocalProvider(
+                                        LocalContentColor provides MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+                                        LocalTextStyle provides textStyle.copy(fontSize = 17.sp)
+                                    ) { placeholder() }
+                                }
+                                inner()
+                            }
+                        }
+                    )
+                }
+                if (trailingIcon != null) trailingIcon()
+            }
+            if (supportingText != null) {
+                CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurfaceVariant) { supportingText() }
+            }
+        }
+        return
+    }
     if (animeOn) {
         val cut = androidx.compose.foundation.shape.CutCornerShape(topStart = 0.dp, topEnd = 14.dp, bottomEnd = 0.dp, bottomStart = 14.dp)
         Column(

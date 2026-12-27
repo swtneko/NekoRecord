@@ -302,6 +302,7 @@ fun NekoRecordApp(
     val activeTheme = LocalAppTheme.current
     val glassTheme = activeTheme == AppTheme.LIQUID_GLASS
     val animeTheme = activeTheme == AppTheme.ANIME
+    val bentoTheme = activeTheme == AppTheme.BENTO
     val cuteFx = rememberCuteFxController()
     val glassBackdrops = rememberGlassBackdrops()
     val cuteScrolled = scrollStates.getOrNull(tab)?.value?.let { it > 16 } == true
@@ -324,12 +325,13 @@ fun NekoRecordApp(
     Box(Modifier.fillMaxSize()) {
     if (cute) CuteBackground()
     if (animeTheme) AnimeBackdrop()
+    if (bentoTheme) BentoBackdrop()
     Scaffold(
-        containerColor = if (cute || glassTheme || animeTheme) Color.Transparent else MaterialTheme.colorScheme.surface,
+        containerColor = if (cute || glassTheme || animeTheme || bentoTheme) Color.Transparent else MaterialTheme.colorScheme.surface,
         // The Cute theme has a fixed header and no collapsing app bar. Keep the
         // app-bar scroll link off there: with no top bar to measure it, it eats
         // every drag and the page cannot scroll.
-        modifier = if (cute || glassTheme || animeTheme) Modifier
+        modifier = if (cute || glassTheme || animeTheme || bentoTheme) Modifier
         else Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         topBar = {
             if (cute) {
@@ -385,6 +387,14 @@ fun NekoRecordApp(
                         Spacer(Modifier.width(12.dp))
                     }
                 )
+            } else if (bentoTheme) {
+                BentoTopBar(
+                    title = NekoNavLabels[tab],
+                    tab = tab,
+                    onSelect = { tab = it },
+                    modifier = Modifier.onGloballyPositioned { targetRects["appbar"] = it.boundsInRoot() },
+                    trailing = { StatusBadge(state.phase) }
+                )
             } else if (animeTheme) {
                 AnimeHeader(
                     title = "NekoRecord",
@@ -417,7 +427,7 @@ fun NekoRecordApp(
             }
         },
         floatingActionButton = {
-            if (!cute && !animeTheme && tab == 0) {
+            if (!cute && !animeTheme && !bentoTheme && tab == 0) {
                 ExtendedFloatingActionButton(
                     onClick = if (state.running) onStop else onStart,
                     shape = MaterialTheme.shapes.large,
@@ -446,7 +456,9 @@ fun NekoRecordApp(
                     modifier = Modifier.onGloballyPositioned { targetRects["nav"] = it.boundsInRoot() }
                 )
             }
-            else if (glassTheme) {
+            else if (bentoTheme) {
+                // The tabs live in the top bar.
+            } else if (glassTheme) {
                 GlassTabBar(
                     items = GlassNavItems,
                     selected = tab,
@@ -528,11 +540,14 @@ fun NekoRecordApp(
                     )
                 }
             },
-            modifier = Modifier
+            modifier = if (glassTheme) Modifier.fillMaxSize() else Modifier
                 .fillMaxSize()
                 .padding(padding),
             label = "tab"
         ) { current ->
+            CompositionLocalProvider(
+                LocalGlassInsets provides (if (glassTheme) padding else PaddingValues(0.dp))
+            ) {
             Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
                 // One column, readable line length on tablets and wide windows.
                 Box(modifier = Modifier.widthIn(max = 720.dp).fillMaxWidth()) {
@@ -564,6 +579,7 @@ fun NekoRecordApp(
                         )
                     }
                 }
+            }
             }
         }
         }
@@ -786,8 +802,8 @@ private fun TabContent(
             .padding(
                 start = NekoSpacing.lg,
                 end = NekoSpacing.lg,
-                top = NekoSpacing.sm,
-                bottom = NekoSpacing.xxl
+                top = NekoSpacing.sm + LocalGlassInsets.current.calculateTopPadding(),
+                bottom = NekoSpacing.xxl + LocalGlassInsets.current.calculateBottomPadding()
             ),
         verticalArrangement = Arrangement.spacedBy(NekoSpacing.xl),
         content = content
@@ -826,6 +842,10 @@ private fun Section(
     val anime = appTheme == AppTheme.ANIME
     if (LocalCuteTheme.current) {
         CuteSectionCard(title, subtitle, modifier) { content() }
+        return
+    }
+    if (appTheme == AppTheme.BENTO) {
+        BentoTile(title = title, subtitle = subtitle, modifier = modifier) { content() }
         return
     }
     if (glass) {
@@ -877,6 +897,10 @@ private fun RowDivider(inset: Dp = 56.dp) {
         CuteDashedDivider()
         return
     }
+    if (appTheme == AppTheme.BENTO) {
+        Spacer(Modifier.height(2.dp))
+        return
+    }
     if (appTheme == AppTheme.LIQUID_GLASS) {
         Box(
             Modifier
@@ -921,6 +945,18 @@ private fun ListRow(
         CuteListRow(title, supporting, leadingIcon, onClick, trailing, modifier)
         return
     }
+    if (appTheme == AppTheme.BENTO) {
+        BentoRow(
+            title = title,
+            subtitle = supporting,
+            icon = leadingIcon,
+            iconTint = leadingTint,
+            trailing = trailing,
+            onClick = onClick,
+            modifier = modifier
+        )
+        return
+    }
     if (appTheme == AppTheme.LIQUID_GLASS) {
         GlassRow(
             title = title,
@@ -936,6 +972,7 @@ private fun ListRow(
                 }
             } else null,
             trailing = trailing,
+            showDivider = false,
             onClick = onClick,
             modifier = modifier
         )
@@ -1038,6 +1075,7 @@ private fun StatusBadge(phase: Phase) {
     when (LocalAppTheme.current) {
         AppTheme.LIQUID_GLASS -> { GlassPill(statusText(phase), statusColor(phase)); return }
         AppTheme.ANIME -> { AnimePill(statusText(phase), statusColor(phase)); return }
+        AppTheme.BENTO -> { BentoStatusChip(statusText(phase), statusColor(phase)); return }
         else -> Unit
     }
     Surface(shape = CircleShape, color = MaterialTheme.colorScheme.surfaceContainerHigh) {
@@ -1143,6 +1181,13 @@ private fun MonitorTab(
     val context = LocalContext.current
     val targets = LocalTutorialTargets.current
 
+    if (LocalAppTheme.current == AppTheme.BENTO) {
+        BentoHomeScreen(
+            settings, onUpdate, state, permissions, onStart, onStop,
+            onOverlayPermission, onBatteryPermission, onNotificationSettings, scrollState
+        )
+        return
+    }
     if (LocalAppTheme.current == AppTheme.ANIME) {
         AnimeHomeScreen(
             settings, onUpdate, state, permissions, onStart, onStop,
@@ -1155,7 +1200,12 @@ private fun MonitorTab(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(scrollState)
-            .padding(horizontal = 16.dp, vertical = 16.dp),
+            .padding(
+                start = 16.dp,
+                end = 16.dp,
+                top = 16.dp + LocalGlassInsets.current.calculateTopPadding(),
+                bottom = 16.dp + LocalGlassInsets.current.calculateBottomPadding()
+            ),
         verticalArrangement = Arrangement.spacedBy(24.dp)
     ) {
         val cute = LocalCuteTheme.current
@@ -1797,8 +1847,8 @@ private fun LogTab() {
         contentPadding = PaddingValues(
             start = NekoSpacing.lg,
             end = NekoSpacing.lg,
-            top = NekoSpacing.md,
-            bottom = NekoSpacing.xxl
+            top = NekoSpacing.md + LocalGlassInsets.current.calculateTopPadding(),
+            bottom = NekoSpacing.xxl + LocalGlassInsets.current.calculateBottomPadding()
         ),
         verticalArrangement = Arrangement.spacedBy(NekoSpacing.xs)
     ) {
@@ -1988,6 +2038,8 @@ internal fun SwitchRow(
         trailing = {
             if (cute) {
                 CuteSwitch(checked = checked, onChange = onChange)
+            } else if (appTheme == AppTheme.BENTO) {
+                BentoSwitch(checked = checked)
             } else if (appTheme == AppTheme.LIQUID_GLASS) {
                 GlassSwitch(checked = checked, onChange = onChange)
             } else if (appTheme == AppTheme.ANIME) {
@@ -2012,6 +2064,10 @@ internal fun <T> ChipRow(
     }
     if (LocalAppTheme.current == AppTheme.LIQUID_GLASS) {
         GlassChipRow(options, selected, onSelect)
+        return
+    }
+    if (LocalAppTheme.current == AppTheme.BENTO) {
+        BentoChipRow(options, selected, onSelect)
         return
     }
     if (LocalAppTheme.current == AppTheme.ANIME) {
@@ -2066,7 +2122,9 @@ private fun SettingsTab(
     BackHandler(enabled = section != null) { onSectionChange(null) }
 
     TabContent(scrollState = scrollState) {
-        if (section == null && LocalAppTheme.current == AppTheme.ANIME) {
+        if (section == null && LocalAppTheme.current == AppTheme.BENTO) {
+            BentoSettingsMenu(onSectionChange, onStartTutorial)
+        } else if (section == null && LocalAppTheme.current == AppTheme.ANIME) {
             AnimeSettingsMenu(onSectionChange, onStartTutorial)
         } else if (section == null) {
             if (LocalCuteTheme.current) {
@@ -2193,7 +2251,8 @@ private fun SettingsTab(
                                 AppTheme.MATERIAL to "Material 3",
                                 AppTheme.LIQUID_GLASS to "Liquid Glass",
                                 AppTheme.ANIME to "Anime Game",
-                                AppTheme.CUTE to "Cute"
+                                AppTheme.CUTE to "Cute",
+                                AppTheme.BENTO to "Bento"
                             ),
                             selected = settings.appTheme,
                             onSelect = { theme ->
@@ -2206,6 +2265,7 @@ private fun SettingsTab(
                                 AppTheme.CUTE -> "Cute: nền kem chấm bi, thẻ pastel, chữ tròn, thanh tab nổi."
                                 AppTheme.LIQUID_GLASS -> "Liquid Glass: kiểu iOS Settings — group list, tab bar trong mờ, large title, spring."
                                 AppTheme.ANIME -> "Anime Gacha: card nổi, badge rarity, dock game, glow neon (không dùng Material nav)."
+                                AppTheme.BENTO -> "Bento: nền giấy ấm, ô màu pastel to nhỏ, tab dạng viên thuốc phía trên."
                                 AppTheme.MATERIAL -> "Material 3: kiểu Pixel, màu theo hệ thống."
                             }
                         )

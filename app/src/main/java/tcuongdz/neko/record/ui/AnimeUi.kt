@@ -477,12 +477,12 @@ fun AnimeDock(
             items.forEachIndexed { index, item ->
                 val isSel = index == selected
                 val lift by animateFloatAsState(
-                    targetValue = if (isSel) -7f else 0f,
+                    targetValue = if (isSel) -5f else 0f,
                     animationSpec = AnimeBounce,
                     label = "dockLift$index"
                 )
                 val tilt by animateFloatAsState(
-                    targetValue = if (isSel) -3f else 0f,
+                    targetValue = 0f,
                     animationSpec = AnimeBounce,
                     label = "dockTilt$index"
                 )

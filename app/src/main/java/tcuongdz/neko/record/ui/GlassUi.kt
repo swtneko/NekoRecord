@@ -156,6 +156,9 @@ class GlassBackdrops(val content: LayerBackdrop, val scene: LayerBackdrop)
 
 val LocalGlass = staticCompositionLocalOf<GlassBackdrops?> { null }
 
+/** Space taken by the title bar and tab bar. The page scrolls under them, so it pads itself. */
+val LocalGlassInsets = androidx.compose.runtime.compositionLocalOf { androidx.compose.foundation.layout.PaddingValues(0.dp) }
+
 @Composable
 fun rememberGlassBackdrops(): GlassBackdrops {
     val content = rememberLayerBackdrop()
@@ -324,7 +327,7 @@ fun GlassGroup(
             Modifier
                 .fillMaxWidth()
                 .glassPlate(RoundedRectangle(GlassTokens.groupRadius), blurRadius = 12.dp)
-                .padding(horizontal = 14.dp, vertical = 6.dp)
+                .padding(horizontal = 14.dp, vertical = 10.dp)
         ) {
             content()
         }
@@ -814,12 +817,13 @@ fun <T> GlassChipRow(
     onSelect: (T) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    Row(
+    @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+    androidx.compose.foundation.layout.FlowRow(
         modifier
             .fillMaxWidth()
-            .horizontalScroll(rememberScrollState())
             .padding(vertical = 6.dp),
-        horizontalArrangement = Arrangement.spacedBy(10.dp)
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         options.forEach { (value, label) ->
             val isSel = value == selected

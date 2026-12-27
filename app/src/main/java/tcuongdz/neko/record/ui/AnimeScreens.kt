@@ -773,7 +773,7 @@ internal fun AnimeSettingsMenu(
                 Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                     pair.forEachIndexed { c, e ->
                         val idx = r * 2 + c
-                        MenuTile(idx, e, Modifier.weight(1f).padding(top = if (c == 1) 14.dp else 0.dp)) {
+                        MenuTile(idx, e, Modifier.weight(1f)) {
                             onSectionChange(e.id)
                         }
                     }
@@ -792,7 +792,7 @@ private fun MenuTile(index: Int, e: MenuEntry, modifier: Modifier, onClick: () -
     val fg = if (light) Ink else AnimeTokens.ink
     Box(
         modifier
-            .height(132.dp)
+            .height(116.dp)
             .animeEnter(index)
             .clip(shape)
             .background(bg)
@@ -806,11 +806,11 @@ private fun MenuTile(index: Int, e: MenuEntry, modifier: Modifier, onClick: () -
     ) {
         Text(
             "%02d".format(index + 1),
-            color = fg.copy(alpha = 0.12f),
-            fontSize = 64.sp,
+            color = fg.copy(alpha = 0.55f),
+            fontSize = 13.sp,
             fontWeight = FontWeight.Black,
             fontStyle = FontStyle.Italic,
-            modifier = Modifier.align(Alignment.BottomEnd).offset(x = 4.dp, y = 8.dp)
+            modifier = Modifier.align(Alignment.TopEnd)
         )
         Icon(e.icon, null, tint = if (light) AnimeTokens.neonPink else AnimeTokens.neonGold, modifier = Modifier.size(30.dp).align(Alignment.TopStart))
         Column(Modifier.align(Alignment.BottomStart)) {
