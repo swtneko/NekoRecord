@@ -164,6 +164,8 @@ class MainActivity : ComponentActivity() {
 
         lifecycleScope.launch {
             repo.state.collect { s ->
+                tcuongdz.neko.record.i18n.Translator.init(applicationContext)
+                tcuongdz.neko.record.i18n.Translator.setLanguage(s.language)
                 if (s.floatingBallEnabled) FloatingBallService.start(this@MainActivity)
                 else FloatingBallService.stop(this@MainActivity)
                 ScreenDimmer.setLevel(s.dimLevelPercent / 100f)

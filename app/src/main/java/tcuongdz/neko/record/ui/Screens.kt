@@ -101,7 +101,6 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
-import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberTopAppBarState
@@ -562,7 +561,7 @@ fun NekoRecordApp(
                         )
                         1 -> OutputTab(settings, onUpdate, scrollState = scrollStates[1])
                         2 -> EndTab(settings, onUpdate, scrollState = scrollStates[2])
-                        3 -> LogTab()
+                        3 -> CompositionLocalProvider(LocalNoTranslate provides true) { LogTab() }
                         else -> SettingsTab(
                             settings, onUpdate, onSignInYouTube, onPickTokenFile,
                             onPickRecordingLocation,
@@ -2303,6 +2302,7 @@ private fun SettingsTab(
         } else {
             when (section) {
                 "appearance" -> {
+                    LanguageSection(settings, onUpdate)
                     Section("Chế độ hiển thị", "Sáng, tối hoặc theo hệ thống.") {
                         ChipRow(
                             options = listOf(
@@ -3028,4 +3028,51 @@ private fun GlassSceneIf(
     content: @Composable () -> Unit
 ) {
     if (enabled) GlassScene(backdrops, content = content) else content()
+}
+
+
+/** Language choice: follow the phone, the original text, or any language ML Kit can translate to. */
+@Composable
+internal fun LanguageSection(
+    settings: Settings,
+    onUpdate: ((Settings) -> Settings) -> Unit
+) {
+    var showAll by remember { mutableStateOf(false) }
+    val languages = remember { tcuongdz.neko.record.i18n.Translator.languages() }
+    val current = when (settings.language) {
+        "system" -> "Theo hệ thống"
+        else -> languages.firstOrNull { it.first == settings.language }?.second ?: settings.language
+    }
+    Section("Ngôn ngữ", "Dịch bằng AI ngay trên máy. Lần đầu mỗi ngôn ngữ cần mạng để tải gói dịch.") {
+        ChipRow(
+            options = listOf("system" to "Theo hệ thống", "vi" to "Tiếng Việt", "en" to "English"),
+            selected = settings.language,
+            onSelect = { code -> onUpdate { it.copy(language = code) } }
+        )
+        TextButton(onClick = { showAll = true }) { Text("Chọn ngôn ngữ khác ($current)") }
+        val status = tcuongdz.neko.record.i18n.Translator.status
+        if (status.isNotBlank()) InfoText(status)
+        InfoText("Chữ do AI dịch nên có thể chưa chuẩn. Thông báo và nhật ký giữ nguyên tiếng gốc.")
+    }
+    if (showAll) {
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { showAll = false },
+            title = { Text("Chọn ngôn ngữ") },
+            text = {
+                androidx.compose.foundation.lazy.LazyColumn {
+                    items(languages.size) { i ->
+                        val (code, name) = languages[i]
+                        TextButton(
+                            onClick = {
+                                onUpdate { it.copy(language = code) }
+                                showAll = false
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text(if (code == settings.language) "✓ $name" else name) }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { showAll = false }) { Text("Đóng") } }
+        )
+    }
 }

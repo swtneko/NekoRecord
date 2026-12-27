@@ -204,6 +204,8 @@ data class Settings(
     // ---- look ----
     val appTheme: AppTheme = AppTheme.MATERIAL,
     val displayMode: DisplayMode = DisplayMode.SYSTEM,
+    /** "system" or a language code such as "en", "ja", "vi". */
+    val language: String = "system",
     val cuteColorTheme: CuteColorTheme = CuteColorTheme.CREAM,
     val cutePattern: CutePattern = CutePattern.DOTS
 ) {

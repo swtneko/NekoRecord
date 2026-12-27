@@ -112,6 +112,7 @@ dependencies {
 
     // Offline text recognition for the "screen text" end detection
     implementation("com.google.mlkit:text-recognition:16.0.1")
+    implementation("com.google.mlkit:translate:17.0.3")
 
     // Direct ADB connection (Wireless debugging pairing + classic `adb tcpip`),
     // no Shizuku app required.
