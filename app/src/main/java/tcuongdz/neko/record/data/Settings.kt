@@ -171,6 +171,11 @@ data class Settings(
     val rebootMethod: RebootMethod = RebootMethod.NONE,
     val rebootDelaySeconds: Int = 10,
 
+    // ---- remote control from another phone ----
+    val remoteEnabled: Boolean = false,
+    val remotePort: Int = 8765,
+    val remoteToken: String = "",
+
     // ---- floating ball ----
     val floatingBallEnabled: Boolean = false,
     /** Size of the floating ball and its menu, 50-180 percent. */

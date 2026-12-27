@@ -638,6 +638,11 @@ internal fun AnimeEndScreen(
                 }
             }
         }
+        AnimeCard(title = "ĐIỀU KHIỂN TỪ XA", rarity = AnimeRarity.SR, modifier = Modifier.fillMaxWidth()) {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                RemoteControlContent(settings, onUpdate)
+            }
+        }
     }
 }
 

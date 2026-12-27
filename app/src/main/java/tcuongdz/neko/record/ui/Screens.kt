@@ -1772,6 +1772,59 @@ private fun EndTab(
                 )
             }
         }
+
+        Section("Điều khiển từ xa") {
+            RemoteControlContent(settings, onUpdate)
+        }
+    }
+}
+
+/** Switch, port and secret token of the remote control server. */
+@Composable
+internal fun RemoteControlContent(
+    settings: Settings,
+    onUpdate: ((Settings) -> Settings) -> Unit
+) {
+    SwitchRow(
+        "Cho điện thoại khác điều khiển",
+        "Mở trang web để xem trạng thái và đổi tài khoản, kênh, cài đặt",
+        settings.remoteEnabled
+    ) { v ->
+        onUpdate {
+            it.copy(
+                remoteEnabled = v,
+                remoteToken = if (v && it.remoteToken.length < 8)
+                    tcuongdz.neko.record.remote.RemoteServer.newToken() else it.remoteToken
+            )
+        }
+    }
+    if (settings.remoteEnabled) {
+        Spacer(Modifier.height(12.dp))
+        NumberRow("Cổng", settings.remotePort) { v ->
+            onUpdate { it.copy(remotePort = v.coerceIn(1024, 65535)) }
+        }
+        Spacer(Modifier.height(12.dp))
+        TextFieldRow(
+            "Mã truy cập",
+            settings.remoteToken,
+            { v -> onUpdate { it.copy(remoteToken = v.trim()) } }
+        )
+        TextButton(onClick = {
+            onUpdate { it.copy(remoteToken = tcuongdz.neko.record.remote.RemoteServer.newToken()) }
+        }) { Text("Tạo mã mới") }
+        val addresses = remember(settings.remoteEnabled) {
+            tcuongdz.neko.record.remote.RemoteServer.localAddresses()
+        }
+        Spacer(Modifier.height(4.dp))
+        InfoText(
+            "Trên điện thoại kia mở trình duyệt, vào: " +
+                (addresses.joinToString("  hoặc  ") { "http://$it:${settings.remotePort}" }
+                    .ifBlank { "(chưa có mạng)" }) +
+                ", rồi nhập mã truy cập. Cùng Wi-Fi thì dùng được ngay. " +
+                "Khi ở xa nhà: cài Tailscale (miễn phí) trên cả hai máy và dùng địa chỉ Tailscale của máy này. " +
+                "Đừng mở cổng này thẳng ra Internet. Bắt đầu quay lại sau khi mất quyền màn hình " +
+                "vẫn phải chạm xác nhận trên máy quay, Android không cho làm từ xa."
+        )
     }
 }
 
