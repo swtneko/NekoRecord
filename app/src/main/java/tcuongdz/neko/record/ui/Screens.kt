@@ -838,7 +838,8 @@ private fun Section(
     val glass = appTheme == AppTheme.LIQUID_GLASS
     val anime = appTheme == AppTheme.ANIME
     if (LocalCuteTheme.current) {
-        val order = remember { LocalCuteStagger.current.next++ }
+        val stagger = LocalCuteStagger.current
+        val order = remember { stagger.next++ }
         CuteSectionCard(title, subtitle, modifier.cuteStaggerIn(order)) { content() }
         return
     }
