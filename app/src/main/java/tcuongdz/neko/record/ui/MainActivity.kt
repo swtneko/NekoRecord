@@ -53,8 +53,17 @@ class MainActivity : ComponentActivity() {
 
     private val captureLauncher =
         registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+            val grantOnly = grantOnlyRequest
+            grantOnlyRequest = false
             if (result.resultCode == Activity.RESULT_OK && result.data != null) {
-                startMonitor(result.resultCode, result.data)
+                if (grantOnly && !MonitorBus.state.value.running) {
+                    ContextCompat.startForegroundService(
+                        this, MonitorService.grantIntent(this, result.resultCode, result.data)
+                    )
+                    toast("Đã có quyền quay màn hình. Bấm Bắt đầu khi sẵn sàng")
+                } else {
+                    startMonitor(result.resultCode, result.data)
+                }
             } else {
                 toast("Không có quyền quay màn hình")
                 MonitorBus.log("Screen capture permission denied")
@@ -93,6 +102,7 @@ class MainActivity : ComponentActivity() {
 
     private var pendingStart = false
     private var regrantRequest = false
+    private var grantOnlyRequest = false
 
     // Tab and start action requested by the floating ball menu.
     private var requestedTab by mutableStateOf<Int?>(null)
@@ -295,6 +305,12 @@ class MainActivity : ComponentActivity() {
             startMonitor(0, null)
             return
         }
+        val cur = MonitorBus.state.value
+        if (cur.hasProjection && !cur.running) {
+            // The consent was already given with "Xin quyền": just start watching.
+            startMonitor(0, null)
+            return
+        }
         val manager = getSystemService(MediaProjectionManager::class.java)
         if (manager == null) {
             toast("Thiết bị không hỗ trợ quay màn hình")
@@ -314,6 +330,7 @@ class MainActivity : ComponentActivity() {
         // Works when stopped, and also while waiting: the running service takes
         // the new consent without restarting.
         val manager = getSystemService(MediaProjectionManager::class.java) ?: return
+        grantOnlyRequest = true
         captureLauncher.launch(manager.createScreenCaptureIntent())
     }
 

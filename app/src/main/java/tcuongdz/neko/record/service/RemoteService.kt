@@ -109,6 +109,10 @@ class RemoteService : Service() {
             when {
                 st.running -> "Đang theo dõi rồi"
                 s.tiktokUser.isBlank() -> "Chưa có tài khoản TikTok"
+                st.hasProjection -> {
+                    ContextCompat.startForegroundService(this, MonitorService.startIntent(this, 0, null))
+                    "Đã bắt đầu theo dõi"
+                }
                 s.needCapture -> openGrant()
                 else -> {
                     ContextCompat.startForegroundService(this, MonitorService.startIntent(this, 0, null))

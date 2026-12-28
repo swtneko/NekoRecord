@@ -152,6 +152,23 @@ class MonitorService : Service() {
                 return START_NOT_STICKY
             }
 
+            ACTION_GRANT -> {
+                // Only keeps the screen capture consent. Monitoring starts later, with Start.
+                startAsForeground("Đã có quyền quay màn hình")
+                val resultCode = intent.getIntExtra(EXTRA_RESULT_CODE, 0)
+                val data = IntentCompat.getParcelableExtra(intent, EXTRA_RESULT_DATA, Intent::class.java)
+                if (resultCode == 0 || data == null) {
+                    if (!MonitorBus.state.value.running) shutdown()
+                    return START_NOT_STICKY
+                }
+                if (MonitorBus.state.value.capturing && projectionAlive) {
+                    log("Đang quay live, bỏ qua yêu cầu cấp quyền mới")
+                } else {
+                    activateCapture(resultCode, data, repo.current, idle = !MonitorBus.state.value.running)
+                }
+                return START_STICKY
+            }
+
             ACTION_TOGGLE_DIM -> {
                 val nowDimmed = ScreenDimmer.toggle(applicationContext)
                 log(if (nowDimmed) "Đã giảm sáng màn hình" else "Đã bật sáng màn hình")
@@ -198,6 +215,8 @@ class MonitorService : Service() {
                     if (!projectionAlive) {
                         log("No screen capture consent")
                         MonitorBus.setProjection(false)
+                    } else {
+                        MonitorBus.setPhase(Phase.WAITING, "Đang chờ live")
                     }
                 }
 
@@ -317,7 +336,7 @@ class MonitorService : Service() {
 
     // --------------------------------------------------------------- live on
 
-    private fun activateCapture(resultCode: Int, data: Intent, s: Settings) {
+    private fun activateCapture(resultCode: Int, data: Intent, s: Settings, idle: Boolean = false) {
         engine?.release()
         engine = null
         projectionAlive = false
@@ -339,6 +358,8 @@ class MonitorService : Service() {
             onProjectionStopped = {
                 projectionAlive = false
                 MonitorBus.setProjection(false)
+                // Granted but not monitoring: nothing left to keep alive.
+                if (!MonitorBus.state.value.running) shutdown()
             }
         )
 
@@ -490,6 +511,15 @@ class MonitorService : Service() {
         }
 
         liveRoomId = null
+        if (idle) {
+            if (projectionAlive) {
+                MonitorBus.setPhase(Phase.IDLE, "Đã có quyền quay màn hình · bấm Bắt đầu để theo dõi")
+                log("Đã có quyền quay màn hình, chưa theo dõi. Bấm Bắt đầu khi sẵn sàng")
+            } else {
+                shutdown()
+            }
+            return
+        }
         MonitorBus.setPhase(Phase.WAITING, "Đang chờ live tiếp theo")
         if (projectionAlive) {
             log("Sẵn sàng cho live tiếp theo, giữ nguyên quyền quay màn hình")
@@ -852,6 +882,7 @@ class MonitorService : Service() {
         const val ACTION_TOGGLE_DIM = "tcuongdz.neko.record.action.TOGGLE_DIM"
         const val ACTION_TOGGLE_PAUSE = "tcuongdz.neko.record.action.TOGGLE_PAUSE"
         const val ACTION_TOGGLE_COVER = "tcuongdz.neko.record.action.TOGGLE_COVER"
+        const val ACTION_GRANT = "tcuongdz.neko.record.action.GRANT"
         const val ACTION_TEST = "tcuongdz.neko.record.action.TEST"
         const val EXTRA_RESULT_CODE = "result_code"
         const val EXTRA_RESULT_DATA = "result_data"
@@ -868,6 +899,12 @@ class MonitorService : Service() {
 
         fun toggleDimIntent(context: Context): Intent =
             Intent(context, MonitorService::class.java).setAction(ACTION_TOGGLE_DIM)
+
+        fun grantIntent(context: Context, resultCode: Int, data: Intent?): Intent =
+            Intent(context, MonitorService::class.java)
+                .setAction(ACTION_GRANT)
+                .putExtra(EXTRA_RESULT_CODE, resultCode)
+                .putExtra(EXTRA_RESULT_DATA, data)
 
         fun testIntent(context: Context, resultCode: Int, data: Intent?): Intent =
             Intent(context, MonitorService::class.java)
