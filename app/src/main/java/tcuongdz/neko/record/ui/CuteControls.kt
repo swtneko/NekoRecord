@@ -234,6 +234,7 @@ internal fun CuteTextField(
     }
 }
 
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 /** Puffy slider: thick rounded track and a round knob with a white ring and hard shadow. */
 @Composable
 internal fun CuteSlider(
