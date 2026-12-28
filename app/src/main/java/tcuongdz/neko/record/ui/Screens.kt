@@ -648,44 +648,43 @@ fun NekoRecordApp(
                 }
             }
 
-            // Jump straight to the highlight. No slow scroll through the page.
-            LaunchedEffect(tutorialStep, overlaySize.height, cardHeightPx > 0) {
+            // Teleport straight to the highlight (instant, no scrolling animation).
+            LaunchedEffect(tutorialStep, overlaySize.height) {
                 if (!tutorialActive) return@LaunchedEffect
                 val key = step.targetKey
-                delay(320) // let the tab change finish placing its content
-                withTimeoutOrNull(900L) { snapshotFlow { cardHeightPx }.first { it > 0 } }
-                // The bars are fixed: never scroll the page for them.
                 if (key == "nav" || key == "appbar") {
                     cardAtTop = key == "nav"
                     return@LaunchedEffect
                 }
                 val scroll = scrollStates.getOrNull(step.tab ?: 0) ?: return@LaunchedEffect
-                // Wait until the page has a scroll range and has reported the target.
-                withTimeoutOrNull(800L) {
-                    snapshotFlow { scroll.maxValue }.first { it > 0 }
-                }
-                val first = withTimeoutOrNull(2500L) {
-                    snapshotFlow { overlayRect(key) }.filterNotNull().first()
-                } ?: return@LaunchedEffect
-                val h = cardHeightPx.toFloat().takeIf { it > 0f } ?: with(density) { 260.dp.toPx() }
-                // The card goes on the side that does not cover the target.
-                cardAtTop = first.center.y > overlaySize.height / 2f
-                val top = bandTop(h)
-                val bottom = bandBottom(h)
-                repeat(4) {
+                // Poll until the target has been laid out (tab change may still be settling).
+                var waited = 0
+                while (overlayRect(key) == null && waited < 3000) { delay(50); waited += 50 }
+                if (overlayRect(key) == null) return@LaunchedEffect
+                delay(120)
+                var lastGoal = -1
+                repeat(10) { pass ->
                     androidx.compose.runtime.withFrameNanos { }
                     androidx.compose.runtime.withFrameNanos { }
+                    val h = cardHeightPx.toFloat().takeIf { it > 0f } ?: with(density) { 260.dp.toPx() }
                     val r = overlayRect(key) ?: return@LaunchedEffect
+                    val top = bandTop(h)
+                    val bottom = bandBottom(h)
                     val fits = r.top - pad >= top - 1f && r.bottom + pad <= bottom + 1f
                     if (fits) return@LaunchedEffect
                     val free = bottom - top
-                    // Centre a small target in the free band, align a tall one to its top.
                     val wantTop = if (r.height + 2 * pad >= free) top + pad
                     else top + (free - r.height) / 2f
                     val goal = (scroll.value + (r.top - wantTop)).roundToInt().coerceIn(0, scroll.maxValue)
-                    if (goal == scroll.value) return@LaunchedEffect
-                    scroll.animateScrollTo(goal, tween(320, easing = FastOutSlowInEasing))
-                    delay(80)
+                    if (goal == scroll.value || goal == lastGoal) {
+                        // Cannot scroll further: put the card on the side away from the target.
+                        val side = r.center.y > overlaySize.height / 2f
+                        if (side != cardAtTop) { cardAtTop = side; lastGoal = -1; return@repeat }
+                        return@LaunchedEffect
+                    }
+                    lastGoal = goal
+                    scroll.scrollTo(goal)
+                    delay(60)
                 }
             }
 
@@ -1878,6 +1877,9 @@ private fun LogTab() {
     }
     if (cute) {
         val p = LocalCutePalette.current
+        val logStagger = remember { CuteStagger() }
+        val rowOrder = remember { 1 }
+        CompositionLocalProvider(LocalCuteStagger provides logStagger) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -1893,7 +1895,7 @@ private fun LogTab() {
                 subtitle = "Bé ghi lại hết ở đây nè 📒"
             )
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().cuteStaggerIn(rowOrder),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
@@ -1910,7 +1912,7 @@ private fun LogTab() {
                     )
                 }
             }
-            CuteNotebookContainer(modifier = Modifier.heightIn(min = 180.dp)) {
+            CuteNotebookContainer(modifier = Modifier.heightIn(min = 180.dp).cuteStaggerIn(2)) {
                 if (lines.isEmpty()) {
                     Text(
                         "Log hiện ở đây khi app chạy… 🐾",
@@ -1926,6 +1928,7 @@ private fun LogTab() {
                 }
             }
             Spacer(Modifier.height(NekoSpacing.xxl))
+        }
         }
         return
     }
@@ -2287,13 +2290,7 @@ private fun SettingsTabBody(
                     }
                 )
             }
-            if (LocalCuteTheme.current) {
-                CuteSectionCard("Hướng dẫn", "Xem lại cách dùng NekoRecord") {
-                    tutorialRow()
-                }
-            } else {
-                Section("Hướng dẫn", "Xem lại cách dùng NekoRecord") { tutorialRow() }
-            }
+            Section("Hướng dẫn", "Xem lại cách dùng NekoRecord") { tutorialRow() }
 
             Section(
                 "Chức năng",

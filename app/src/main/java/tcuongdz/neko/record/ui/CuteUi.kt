@@ -2044,6 +2044,10 @@ fun CuteStatusCard(
     val p = LocalCutePalette.current
     val fx = LocalCuteFx.current
     val hopper = rememberCuteHopper()
+    val staggerCtr = LocalCuteStagger.current
+    val ord0 = remember { staggerCtr.next++ }
+    val ord1 = remember { staggerCtr.next++ }
+    val ord2 = remember { staggerCtr.next++ }
     var cheer by remember { mutableStateOf("Chạm bé mèo để nhận lời chúc nè") }
     var bubbleTick by remember { mutableIntStateOf(0) }
     var mascotCenter by remember { mutableStateOf(Offset.Zero) }
@@ -2079,7 +2083,7 @@ fun CuteStatusCard(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .cuteStaggerIn(0)
+                .cuteStaggerIn(ord0)
                 .cuteLiveGlow(isLive, 28.dp, p.pkInk)
                 .cuteJelly(
                     radius = 28.dp,
@@ -2194,7 +2198,7 @@ fun CuteStatusCard(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .cuteStaggerIn(1)
+                .cuteStaggerIn(ord1)
                 .cuteJelly(
                     radius = 26.dp,
                     fill = statFill,
@@ -2241,7 +2245,7 @@ fun CuteStatusCard(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .cuteStaggerIn(3),
+                .cuteStaggerIn(ord2),
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             CuteBigButton(
