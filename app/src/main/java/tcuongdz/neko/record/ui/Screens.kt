@@ -81,7 +81,6 @@ import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.rounded.Videocam
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.Warning
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
@@ -774,7 +773,10 @@ fun NekoRecordApp(
                 }
             }
         }
-        if (cute) CuteFxOverlay(cuteFx)
+        if (cute) {
+            CuteFxOverlay(cuteFx)
+            CuteToastOverlay()
+        }
     } // Box
     } // CompositionLocalProvider
 }
@@ -787,19 +789,22 @@ private fun TabContent(
     scrollState: ScrollState = rememberScrollState(),
     content: @Composable ColumnScope.() -> Unit
 ) {
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .verticalScroll(scrollState)
-            .padding(
-                start = NekoSpacing.lg,
-                end = NekoSpacing.lg,
-                top = NekoSpacing.sm + LocalGlassInsets.current.calculateTopPadding(),
-                bottom = NekoSpacing.xxl + LocalGlassInsets.current.calculateBottomPadding()
-            ),
-        verticalArrangement = Arrangement.spacedBy(NekoSpacing.xl),
-        content = content
-    )
+    val stagger = remember { CuteStagger() }
+    CompositionLocalProvider(LocalCuteStagger provides stagger) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(scrollState)
+                .padding(
+                    start = NekoSpacing.lg,
+                    end = NekoSpacing.lg,
+                    top = NekoSpacing.sm + LocalGlassInsets.current.calculateTopPadding(),
+                    bottom = NekoSpacing.xxl + LocalGlassInsets.current.calculateBottomPadding()
+                ),
+            verticalArrangement = Arrangement.spacedBy(NekoSpacing.xl),
+            content = content
+        )
+    }
 }
 
 @Composable
@@ -833,7 +838,8 @@ private fun Section(
     val glass = appTheme == AppTheme.LIQUID_GLASS
     val anime = appTheme == AppTheme.ANIME
     if (LocalCuteTheme.current) {
-        CuteSectionCard(title, subtitle, modifier) { content() }
+        val order = remember { LocalCuteStagger.current.next++ }
+        CuteSectionCard(title, subtitle, modifier.cuteStaggerIn(order)) { content() }
         return
     }
     if (appTheme == AppTheme.BENTO) {

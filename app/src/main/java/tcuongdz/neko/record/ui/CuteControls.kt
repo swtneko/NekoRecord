@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -76,10 +77,12 @@ internal fun CuteCandyButton(
     val border = if (filled) lerp(p.ac, Color.Black, 0.2f) else p.line
     val shadow = if (filled) lerp(p.ac, Color.Black, 0.38f) else p.jelly
     val ink = if (filled) p.acInk else p.tx
+    val fillWidth = LocalCuteFillButtons.current
     Row(
         modifier = modifier
             .alpha(if (enabled) 1f else 0.45f)
-            .height(48.dp)
+            .then(if (fillWidth) Modifier.fillMaxWidth() else Modifier)
+            .height(if (fillWidth) 52.dp else 48.dp)
             .cuteJellyPress(
                 source = source,
                 radius = 99.dp,
@@ -311,3 +314,143 @@ internal fun CuteProgress(progress: () -> Float, modifier: Modifier) {
         )
     }
 }
+
+/** True inside the Cute dialog so its buttons stretch to full width, like .sbtn on the web. */
+internal val LocalCuteFillButtons = androidx.compose.runtime.compositionLocalOf { false }
+
+/** Bottom-sheet style box (.box): thick border, hard shadow, big corners, jelly pop-in. */
+@Composable
+internal fun CuteDialog(
+    onDismissRequest: () -> Unit,
+    confirmButton: @Composable () -> Unit,
+    dismissButton: (@Composable () -> Unit)?,
+    title: (@Composable () -> Unit)?,
+    text: (@Composable () -> Unit)?
+) {
+    val p = LocalCutePalette.current
+    var shown by remember { mutableStateOf(false) }
+    androidx.compose.runtime.LaunchedEffect(Unit) { shown = true }
+    val pop by animateFloatAsState(
+        if (shown) 1f else 0f,
+        tween(420, easing = CuteJellyEase),
+        label = "dialogPop"
+    )
+    androidx.compose.ui.window.Dialog(
+        onDismissRequest = onDismissRequest,
+        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Column(
+            Modifier
+                .padding(horizontal = 22.dp)
+                .fillMaxWidth()
+                .graphicsLayer {
+                    val s = 0.9f + 0.1f * pop
+                    scaleX = s
+                    scaleY = s
+                    alpha = pop.coerceIn(0f, 1f)
+                    translationY = (1f - pop) * 24.dp.toPx()
+                }
+                .cuteJelly(radius = 30.dp, fill = p.card)
+                .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 18.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Box(
+                Modifier
+                    .size(width = 44.dp, height = 6.dp)
+                    .clip(CircleShape)
+                    .background(p.line)
+            )
+            if (title != null) {
+                CompositionLocalProvider(
+                    LocalContentColor provides p.tx,
+                    LocalTextStyle provides LocalTextStyle.current.copy(
+                        fontSize = 20.sp, fontWeight = FontWeight.ExtraBold,
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                    )
+                ) { Box(Modifier.padding(top = 12.dp, bottom = 6.dp)) { title() } }
+            }
+            if (text != null) {
+                CompositionLocalProvider(
+                    LocalContentColor provides p.tx2,
+                    LocalTextStyle provides LocalTextStyle.current.copy(
+                        fontSize = 14.sp, fontWeight = FontWeight.Bold,
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                    )
+                ) { Box(Modifier.padding(horizontal = 6.dp, vertical = 6.dp)) { text() } }
+            }
+            CompositionLocalProvider(LocalCuteFillButtons provides true) {
+                Column(
+                    Modifier.fillMaxWidth().padding(top = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    confirmButton()
+                    dismissButton?.invoke()
+                }
+            }
+        }
+    }
+}
+
+/** One pill message at the top (#toast), replacing the plain Android toast in the Cute theme. */
+object CuteToast {
+    internal var message by mutableStateOf<String?>(null)
+    internal var tick by androidx.compose.runtime.mutableIntStateOf(0)
+    fun show(text: String) {
+        message = text
+        tick++
+    }
+}
+
+@Composable
+fun CuteToastOverlay() {
+    val p = LocalCutePalette.current
+    val msg = CuteToast.message
+    val tick = CuteToast.tick
+    var visible by remember { mutableStateOf(false) }
+    androidx.compose.runtime.LaunchedEffect(tick) {
+        if (msg == null) return@LaunchedEffect
+        visible = true
+        kotlinx.coroutines.delay(2200)
+        visible = false
+    }
+    val pop by animateFloatAsState(
+        if (visible) 1f else 0f,
+        tween(if (visible) 420 else 220, easing = CuteJellyEase),
+        label = "toastPop"
+    )
+    if (msg == null || pop < 0.01f) return
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .androidx_statusBarsPadding()
+            .padding(top = 10.dp, start = 16.dp, end = 16.dp),
+        contentAlignment = Alignment.TopCenter
+    ) {
+        Box(
+            Modifier
+                .graphicsLayer {
+                    alpha = pop.coerceIn(0f, 1f)
+                    translationY = (pop - 1f) * 40.dp.toPx()
+                    val s = 0.9f + 0.1f * pop
+                    scaleX = s
+                    scaleY = s
+                }
+                .cuteJelly(radius = 99.dp, fill = p.bt, borderColor = p.btLine, shadowColor = p.btJelly)
+                .padding(horizontal = 22.dp, vertical = 12.dp)
+        ) {
+            androidx.compose.material3.Text(
+                msg,
+                color = p.btInk,
+                fontWeight = FontWeight.ExtraBold,
+                fontSize = 14.5.sp,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center
+            )
+        }
+    }
+}
+
+private fun Modifier.androidx_statusBarsPadding(): Modifier = this.then(Modifier.statusBarsPadding())
+
+/** Counts cards on a page so each one enters a little later than the one before (staggerIn). */
+internal class CuteStagger { var next = 0 }
+internal val LocalCuteStagger = androidx.compose.runtime.compositionLocalOf { CuteStagger() }

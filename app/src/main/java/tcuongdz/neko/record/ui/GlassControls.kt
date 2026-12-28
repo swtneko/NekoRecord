@@ -73,6 +73,29 @@ private val animeOn: Boolean
     @Composable get() = LocalAppTheme.current == AppTheme.ANIME
 
 @Composable
+fun AlertDialog(
+    onDismissRequest: () -> Unit,
+    confirmButton: @Composable () -> Unit,
+    modifier: Modifier = Modifier,
+    dismissButton: (@Composable () -> Unit)? = null,
+    title: (@Composable () -> Unit)? = null,
+    text: (@Composable () -> Unit)? = null
+) {
+    if (cuteOn) {
+        CuteDialog(onDismissRequest, confirmButton, dismissButton, title, text)
+        return
+    }
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = onDismissRequest,
+        confirmButton = confirmButton,
+        modifier = modifier,
+        dismissButton = dismissButton,
+        title = title,
+        text = text
+    )
+}
+
+@Composable
 fun Button(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
