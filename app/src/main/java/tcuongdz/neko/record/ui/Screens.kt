@@ -2186,8 +2186,59 @@ internal fun <T> ChipRow(
 
 // ------------------------------------------------------------- tab: settings
 
+/**
+ * Settings page. In the Cute theme, opening a section slides the new page in from
+ * the right (translateX 36 + scale .97, 440ms) and going back slides it in from
+ * the left, like viewTransition("push"/"pop") on the NekoAutolive web UI.
+ */
 @Composable
 private fun SettingsTab(
+    settings: Settings,
+    onUpdate: ((Settings) -> Settings) -> Unit,
+    onSignInYouTube: () -> Unit,
+    onPickTokenFile: () -> Unit,
+    onPickRecordingLocation: () -> Unit,
+    onAdbPairWireless: (Int, String) -> Unit = { _, _ -> },
+    onAdbPairAuto: () -> Unit = {},
+    onAdbConnect: (String, Int) -> Unit = { _, _ -> },
+    onAdbTest: () -> Unit = {},
+    scrollState: ScrollState = rememberScrollState(),
+    section: String? = null,
+    onSectionChange: (String?) -> Unit = {},
+    onStartTutorial: () -> Unit = {}
+) {
+    if (!LocalCuteTheme.current) {
+        SettingsTabBody(
+            settings, onUpdate, onSignInYouTube, onPickTokenFile, onPickRecordingLocation,
+            onAdbPairWireless, onAdbPairAuto, onAdbConnect, onAdbTest, scrollState,
+            section, onSectionChange, onStartTutorial
+        )
+        return
+    }
+    LaunchedEffect(section) { scrollState.scrollTo(0) }
+    val push = with(LocalDensity.current) { 36.dp.roundToPx() }
+    val pop = with(LocalDensity.current) { 30.dp.roundToPx() }
+    AnimatedContent(
+        targetState = section,
+        transitionSpec = {
+            val forward = targetState != null
+            (slideInHorizontally(tween(440, easing = CutePlushEase)) { if (forward) push else -pop } +
+                scaleIn(initialScale = 0.97f, animationSpec = tween(440, easing = CutePlushEase)) +
+                fadeIn(tween(260, easing = CuteSilkEase)))
+                .togetherWith(fadeOut(tween(90)))
+        },
+        label = "settingsSection"
+    ) { current ->
+        SettingsTabBody(
+            settings, onUpdate, onSignInYouTube, onPickTokenFile, onPickRecordingLocation,
+            onAdbPairWireless, onAdbPairAuto, onAdbConnect, onAdbTest, scrollState,
+            current, onSectionChange, onStartTutorial
+        )
+    }
+}
+
+@Composable
+private fun SettingsTabBody(
     settings: Settings,
     onUpdate: ((Settings) -> Settings) -> Unit,
     onSignInYouTube: () -> Unit,
