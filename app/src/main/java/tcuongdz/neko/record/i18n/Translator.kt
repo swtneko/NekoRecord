@@ -77,9 +77,10 @@ object Translator {
         if (target == "vi" || text.length < 2) return text
         val index = bundledIndex[target]
         if (index != null) {
-            Bundled[text]?.let { return it[index] }
+            (Bundled[text] ?: BundledMore[text])?.let { return it[index] }
+            templated(text, index)?.let { return it }
             if (text.any { it.isDigit() }) {
-                val hit = Bundled[digits.replace(text, "#")]
+                val hit = digits.replace(text, "#").let { Bundled[it] ?: BundledMore[it] }
                 if (hit != null) {
                     val numbers = digits.findAll(text).map { it.value }.toList()
                     var i = 0
@@ -95,6 +96,41 @@ object Translator {
         OnlineTranslator.cached(target, text)?.let { return it }
         OnlineTranslator.request(target, text)
         return text
+    }
+
+    /** Entries whose key has "{}" for a runtime value, longest first so the most exact one wins. */
+    private val templates: List<Pair<Regex, Tr>> by lazy {
+        (Bundled + BundledMore).filterKeys { "{}" in it }
+            .entries.sortedByDescending { it.key.length }
+            .map { (key, tr) ->
+                val pattern = key.split("{}").joinToString("(.+?)") { Regex.escape(it) }
+                Regex(pattern, RegexOption.DOT_MATCHES_ALL) to tr
+            }
+    }
+    private val templateCache = java.util.concurrent.ConcurrentHashMap<String, String>()
+
+    /** Translates text that contains a runtime value, e.g. "Bước 2/5" or "Tải lỗi: timeout". */
+    private fun templated(text: String, index: Int): String? {
+        val cacheKey = "$index|$text"
+        templateCache[cacheKey]?.let { return it.takeIf { r -> r.isNotEmpty() } }
+        for ((re, tr) in templates) {
+            val m = re.matchEntire(text) ?: continue
+            val values = m.groupValues.drop(1)
+            var i = 0
+            val out = tr[index].split("{}").joinToString("") { it }.let { _ ->
+                buildString {
+                    val parts = tr[index].split("{}")
+                    for ((n, part) in parts.withIndex()) {
+                        append(part)
+                        if (n < parts.size - 1) append(values.getOrElse(i++) { "" })
+                    }
+                }
+            }
+            templateCache[cacheKey] = out
+            return out
+        }
+        templateCache[cacheKey] = ""
+        return null
     }
 
     private val supported = WorldLanguages.map { it.code }.toSet()
