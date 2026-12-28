@@ -535,8 +535,9 @@ class MainActivity : ComponentActivity() {
         Build.VERSION.SDK_INT < Build.VERSION_CODES.M || SystemSettings.canDrawOverlays(this)
 
     private fun toast(text: String) {
-        if (repo.current.appTheme == tcuongdz.neko.record.data.AppTheme.CUTE) {
-            tcuongdz.neko.record.ui.CuteToast.show(text)
+        val fx = tcuongdz.neko.record.ui.CuteFxHost.controller
+        if (fx != null) {
+            fx.toast(text)
             return
         }
         Toast.makeText(this, text, Toast.LENGTH_SHORT).show()

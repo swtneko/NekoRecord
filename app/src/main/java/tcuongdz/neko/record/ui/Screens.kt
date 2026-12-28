@@ -343,6 +343,7 @@ fun NekoRecordApp(
                     showBack = tab == 4 && settingsSection != null,
                     backLabel = "Cài đặt",
                     onBack = { settingsSection = null },
+                    pageKey = tab to settingsSection,
                     onCycleTheme = {
                         val all = CuteColorTheme.entries
                         val idx = all.indexOf(settings.cuteColorTheme)
@@ -775,7 +776,10 @@ fun NekoRecordApp(
         }
         if (cute) {
             CuteFxOverlay(cuteFx)
-            CuteToastOverlay()
+        }
+        androidx.compose.runtime.DisposableEffect(cute, cuteFx) {
+            CuteFxHost.controller = if (cute) cuteFx else null
+            onDispose { CuteFxHost.controller = null }
         }
     } // Box
     } // CompositionLocalProvider

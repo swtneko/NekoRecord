@@ -1162,7 +1162,9 @@ fun CutePageHeader(
     modifier: Modifier = Modifier
 ) {
     val p = LocalCutePalette.current
-    Column(modifier = modifier.fillMaxWidth()) {
+    val stagger = LocalCuteStagger.current
+    val order = remember { stagger.next++ }
+    Column(modifier = modifier.fillMaxWidth().cuteStaggerIn(order)) {
         Row(
             modifier = Modifier.padding(horizontal = 2.dp, vertical = 2.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -1478,10 +1480,19 @@ fun CuteTopBar(
     backLabel: String = "Cài đặt",
     onBack: (() -> Unit)? = null,
     onCycleTheme: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    pageKey: Any = Unit
 ) {
     val p = LocalCutePalette.current
     val fx = LocalCuteFx.current
+    // setBar(): #top fades in and drops 12px, 380ms PLUSH, on every page change.
+    val enter = remember { Animatable(1f) }
+    LaunchedEffect(pageKey) {
+        if (!animatorsAllowed()) return@LaunchedEffect
+        enter.snapTo(0f)
+        enter.animateTo(1f, tween(380, easing = CutePlushEase))
+    }
+    val enterDrop = with(LocalDensity.current) { 12.dp.toPx() }
     var palCenter by remember { mutableStateOf(Offset.Zero) }
     val showTitle = showBack || scrolled
     val titleAlpha by animateFloatAsState(
@@ -1507,6 +1518,10 @@ fun CuteTopBar(
 
     Column(
         modifier = modifier
+            .graphicsLayer {
+                alpha = enter.value.coerceIn(0f, 1f)
+                translationY = (enter.value - 1f) * enterDrop
+            }
             .fillMaxWidth()
             .background(barBg)
             .drawBehind {
@@ -1887,11 +1902,16 @@ fun CuteListRow(
     modifier: Modifier = Modifier
 ) {
     val p = LocalCutePalette.current
+    val source = remember { MutableInteractionSource() }
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
-            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+            .then(if (onClick != null) Modifier.cuteArowPress(source, 16.dp) else Modifier)
+            .then(
+                if (onClick != null) Modifier.clickable(
+                    interactionSource = source, indication = null, onClick = onClick
+                ) else Modifier
+            )
             .heightIn(min = 52.dp)
             .padding(vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -2378,6 +2398,10 @@ fun CuteColorPalettePicker(
                 val on = theme == selectedTheme
                 val source = remember(theme) { MutableInteractionSource() }
                 val bounce = remember { Animatable(1f) }
+                val swatchDown by source.collectIsPressedAsState()
+                val downScale by animateFloatAsState(
+                    if (swatchDown) 0.88f else 1f, tween(160, easing = CuteJellyEase), label = "swDown$theme"
+                )
                 LaunchedEffect(on) {
                     if (on && animatorsAllowed()) {
                         bounce.snapTo(0.75f)
@@ -2416,8 +2440,8 @@ fun CuteColorPalettePicker(
                         modifier = Modifier
                             .size(54.dp)
                             .graphicsLayer {
-                                scaleX = bounce.value
-                                scaleY = bounce.value
+                                scaleX = bounce.value * downScale
+                                scaleY = bounce.value * downScale
                             }
                             .border(
                                 width = if (on) 3.dp else 2.dp,
@@ -2476,6 +2500,7 @@ fun CuteColorPalettePicker(
 
         CuteDashedDivider()
 
+        val resetSource = remember { MutableInteractionSource() }
         Text(
             "Đặt lại giao diện",
             style = MaterialTheme.typography.bodyLarge.copy(
@@ -2485,8 +2510,8 @@ fun CuteColorPalettePicker(
             color = p.ac,
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(14.dp))
-                .clickable {
+                .cuteArowPress(resetSource, 14.dp)
+                .clickable(interactionSource = resetSource, indication = null) {
                     onReset()
                     fx?.toast("Đã đặt lại giao diện 🌈")
                 }
