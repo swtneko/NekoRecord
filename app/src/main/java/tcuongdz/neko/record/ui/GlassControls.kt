@@ -66,6 +66,9 @@ private val glassOn: Boolean
 private val bentoOn: Boolean
     @Composable get() = LocalAppTheme.current == AppTheme.BENTO
 
+private val cuteOn: Boolean
+    @Composable get() = LocalAppTheme.current == AppTheme.CUTE
+
 private val animeOn: Boolean
     @Composable get() = LocalAppTheme.current == AppTheme.ANIME
 
@@ -82,6 +85,10 @@ fun Button(
     interactionSource: MutableInteractionSource? = null,
     content: @Composable RowScope.() -> Unit
 ) {
+    if (cuteOn) {
+        CuteCandyButton(onClick, modifier, enabled, filled = true, content = content)
+        return
+    }
     if (bentoOn) {
         BentoButtonBox({ onClick() }, modifier, enabled, filled = true) { Row(horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically, content = content) }
         return
@@ -109,6 +116,10 @@ fun OutlinedButton(
     interactionSource: MutableInteractionSource? = null,
     content: @Composable RowScope.() -> Unit
 ) {
+    if (cuteOn) {
+        CuteCandyButton(onClick, modifier, enabled, filled = false, content = content)
+        return
+    }
     if (bentoOn) {
         BentoButtonBox({ onClick() }, modifier, enabled, filled = false) { Row(horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically, content = content) }
         return
@@ -136,6 +147,10 @@ fun TextButton(
     interactionSource: MutableInteractionSource? = null,
     content: @Composable RowScope.() -> Unit
 ) {
+    if (cuteOn) {
+        CuteTextAction(onClick, modifier, enabled, content)
+        return
+    }
     if (!glassOn) {
         androidx.compose.material3.TextButton(
             onClick, modifier, enabled, shape, colors, elevation, border,
@@ -191,6 +206,13 @@ fun ExtendedFloatingActionButton(
     containerColor: Color = Color.Unspecified,
     contentColor: Color = Color.Unspecified
 ) {
+    if (cuteOn) {
+        CuteCandyButton(onClick, modifier, enabled = true, filled = true) {
+            icon()
+            text()
+        }
+        return
+    }
     if (!glassOn) {
         val cc = containerColor.takeOrElse { FloatingActionButtonDefaults.containerColor }
         androidx.compose.material3.ExtendedFloatingActionButton(
@@ -241,6 +263,14 @@ fun OutlinedTextField(
     colors: TextFieldColors = OutlinedTextFieldDefaults.colors()
 ) {
     var focusedB by remember { mutableStateOf(false) }
+    if (cuteOn) {
+        CuteTextField(
+            value, onValueChange, modifier, enabled, readOnly, textStyle, label, placeholder,
+            trailingIcon, supportingText, isError, visualTransformation, keyboardOptions,
+            keyboardActions, singleLine, maxLines, minLines
+        )
+        return
+    }
     if (bentoOn) {
         val r = androidx.compose.foundation.shape.RoundedCornerShape(20.dp)
         Column(
@@ -448,6 +478,10 @@ fun NekoSlider(
     modifier: Modifier = Modifier,
     valueRange: ClosedFloatingPointRange<Float> = 0f..1f
 ) {
+    if (cuteOn) {
+        CuteSlider(value, onValueChange, modifier, valueRange)
+        return
+    }
     if (!glassOn) {
         androidx.compose.material3.Slider(
             value = value,
@@ -472,6 +506,10 @@ fun LinearProgressIndicator(
     progress: () -> Float,
     modifier: Modifier = Modifier
 ) {
+    if (cuteOn) {
+        CuteProgress(progress, modifier)
+        return
+    }
     if (!glassOn) {
         androidx.compose.material3.LinearProgressIndicator(progress = progress, modifier = modifier)
         return
