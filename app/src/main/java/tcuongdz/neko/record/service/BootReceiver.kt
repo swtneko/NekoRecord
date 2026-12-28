@@ -19,7 +19,9 @@ class BootReceiver : BroadcastReceiver() {
         ) {
             return
         }
-        if (!SettingsRepository(context).current.floatingBallEnabled) return
+        val cur = SettingsRepository(context).current
+        if (cur.remoteEnabled) RemoteService.start(context)
+        if (!cur.floatingBallEnabled) return
         runCatching { FloatingBallService.start(context) }
             .onSuccess { MonitorBus.log("Đã khôi phục bóng nổi cùng app") }
             .onFailure { MonitorBus.log("Không khôi phục được bóng nổi: ${it.message}") }

@@ -176,6 +176,9 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             val settings by repo.state.collectAsStateWithLifecycle()
+            androidx.compose.runtime.LaunchedEffect(settings.remoteEnabled) {
+                if (settings.remoteEnabled) tcuongdz.neko.record.service.RemoteService.start(this@MainActivity)
+            }
             val dark = when {
                 settings.appTheme == tcuongdz.neko.record.data.AppTheme.ANIME -> true
                 settings.appTheme == tcuongdz.neko.record.data.AppTheme.CUTE &&

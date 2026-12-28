@@ -65,6 +65,15 @@
             android:foregroundServiceType="mediaProjection|microphone" />
 
         <service
+            android:name=".service.RemoteService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="remote control web server for another phone" />
+        </service>
+
+        <service
             android:name=".service.AdbPairingService"
             android:exported="false"
             android:foregroundServiceType="specialUse">

@@ -36,7 +36,6 @@ import tcuongdz.neko.record.capture.AdaptiveBitrate
 import tcuongdz.neko.record.capture.CaptureEngine
 import tcuongdz.neko.record.capture.ScreenTextDetector
 import tcuongdz.neko.record.capture.TsRemuxer
-import tcuongdz.neko.record.remote.RemoteServer
 import tcuongdz.neko.record.data.EndDetectMode
 import tcuongdz.neko.record.data.Settings
 import tcuongdz.neko.record.data.SettingsRepository
@@ -618,8 +617,6 @@ class MonitorService : Service() {
             .build()
     }
 
-    private var remoteServer: RemoteServer? = null
-    private var remoteKey: Triple<Boolean, Int, String>? = null
     private var remoteJob: Job? = null
 
     /** Runs the remote control server while the setting is on, and restarts it on a change. */
@@ -648,24 +645,6 @@ class MonitorService : Service() {
         remoteJob = scope.launch {
             repo.state.collect { s ->
                 applyKeepScreenOn(s.keepScreenOn)
-                val key = Triple(s.remoteEnabled && s.remoteToken.length >= 8, s.remotePort, s.remoteToken)
-                if (key == remoteKey) return@collect
-                remoteKey = key
-                remoteServer?.stop()
-                remoteServer = null
-                if (key.first) {
-                    val server = RemoteServer(
-                        repo = repo,
-                        port = s.remotePort,
-                        token = s.remoteToken,
-                        onStopRequest = { startService(stopIntent(this@MonitorService)) },
-                        onDimToggle = {
-                            startService(Intent(this@MonitorService, MonitorService::class.java).setAction(ACTION_TOGGLE_DIM))
-                        },
-                        log = ::log
-                    )
-                    if (server.start()) remoteServer = server
-                }
             }
         }
     }
@@ -724,9 +703,6 @@ class MonitorService : Service() {
         applyKeepScreenOn(false)
         remoteJob?.cancel()
         remoteJob = null
-        remoteServer?.stop()
-        remoteServer = null
-        remoteKey = null
         runCatching { ScreenDimmer.restore(applicationContext) }
         loopJob?.cancel()
         loopJob = null
