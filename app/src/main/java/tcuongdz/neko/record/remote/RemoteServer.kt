@@ -2,7 +2,12 @@ package tcuongdz.neko.record.remote
 
 import org.json.JSONArray
 import org.json.JSONObject
+import tcuongdz.neko.record.data.AudioSource
+import tcuongdz.neko.record.data.DimColor
 import tcuongdz.neko.record.data.EndDetectMode
+import tcuongdz.neko.record.data.Orientation
+import tcuongdz.neko.record.data.QualitySettings
+import tcuongdz.neko.record.data.RebootMethod
 import tcuongdz.neko.record.data.Settings
 import tcuongdz.neko.record.data.SettingsRepository
 import tcuongdz.neko.record.data.StreamMode
@@ -28,8 +33,9 @@ class RemoteServer(
     private val repo: SettingsRepository,
     private val port: Int,
     private val token: String,
-    private val onStopRequest: () -> Unit,
-    private val onDimToggle: () -> Unit,
+    private val page: () -> String,
+    /** Runs a button action (start, stop, grant, dim, pause, cover) and returns a short message. */
+    private val onAction: (String) -> String,
     private val log: (String) -> Unit
 ) {
     @Volatile private var server: ServerSocket? = null
@@ -115,7 +121,7 @@ class RemoteServer(
 
     private fun route(r: Request): Triple<String, String, String> {
         if (r.method == "GET" && (r.path == "/" || r.path == "/index.html")) {
-            return Triple("200 OK", "text/html", PAGE)
+            return Triple("200 OK", "text/html", page())
         }
         if (!r.path.startsWith("/api/")) return Triple("404 Not Found", "text/plain", "not found")
         if (!authorized(r)) {
@@ -132,14 +138,14 @@ class RemoteServer(
                     apply(JSONObject(r.body.ifBlank { "{}" }))
                     ok(stateJson())
                 }
-                r.method == "POST" && r.path == "/api/stop" -> {
-                    log("Điện thoại khác yêu cầu dừng theo dõi")
-                    onStopRequest()
-                    ok(JSONObject().put("ok", true))
-                }
-                r.method == "POST" && r.path == "/api/dim" -> {
-                    onDimToggle()
-                    ok(JSONObject().put("ok", true))
+                r.method == "POST" && r.path.startsWith("/api/do/") -> {
+                    val name = r.path.removePrefix("/api/do/")
+                    if (name !in setOf("start", "stop", "grant", "dim", "pause", "cover")) {
+                        return Triple("404 Not Found", "application/json", "{\"error\":\"not found\"}")
+                    }
+                    log("Điện thoại khác yêu cầu: $name")
+                    val msg = onAction(name)
+                    ok(JSONObject().put("ok", true).put("message", msg))
                 }
                 else -> Triple("404 Not Found", "application/json", "{\"error\":\"not found\"}")
             }
@@ -153,26 +159,56 @@ class RemoteServer(
     private fun stateJson(): JSONObject {
         val st = MonitorBus.state.value
         val s = repo.current
-        return JSONObject()
+        val now = android.os.SystemClock.elapsedRealtime()
+        val o = JSONObject()
             .put("running", st.running)
             .put("phase", st.phase.name)
             .put("details", st.details)
             .put("hasProjection", st.hasProjection)
             .put("capturing", st.capturing)
-            .put("log", JSONArray(st.log.takeLast(60)))
-            .put(
-                "settings", JSONObject()
-                    .put("tiktokUser", s.tiktokUser)
-                    .put("pollSeconds", s.pollSeconds)
-                    .put("openInTikTokApp", s.openInTikTokApp)
-                    .put("streamMode", s.streamMode.name)
-                    .put("saveRecording", s.saveRecording)
-                    .put("rtmpUrl", s.rtmpUrl)
-                    .put("endMode", s.endMode.name)
-                    .put("endChecks", s.endChecks)
-                    .put("dimWhileLive", s.dimWhileLive)
-                    .put("rebootAfterEnd", s.rebootAfterEnd)
-            )
+            .put("paused", st.paused)
+            .put("covered", st.covered)
+            .put("bitrate", st.currentBitrateKbps)
+            .put("recordedMs", st.recordedMs(now))
+            .put("needCapture", s.needCapture)
+            .put("log", JSONArray(st.log.takeLast(120)))
+        val set = JSONObject()
+            .put("tiktokUser", s.tiktokUser).put("pollSeconds", s.pollSeconds)
+            .put("openInTikTokApp", s.openInTikTokApp)
+            .put("streamMode", s.streamMode.name).put("saveRecording", s.saveRecording)
+            .put("rtmpUrl", s.rtmpUrl).put("rtmpKeySet", s.rtmpKey.isNotBlank())
+            .put("ytTitle", s.ytTitle).put("ytDescription", s.ytDescription)
+            .put("ytStreamName", s.ytStreamName).put("ytPrivacy", s.ytPrivacy)
+            .put("ytAutoStart", s.ytAutoStart).put("ytAutoStop", s.ytAutoStop)
+            .put("endMode", s.endMode.name).put("endChecks", s.endChecks)
+            .put("endCheckIntervalSeconds", s.endCheckIntervalSeconds).put("endMarkers", s.endMarkers)
+            .put("rebootAfterEnd", s.rebootAfterEnd).put("rebootMethod", s.rebootMethod.name)
+            .put("rebootDelaySeconds", s.rebootDelaySeconds)
+            .put("keepScreenOn", s.keepScreenOn)
+            .put("dimWhenPreparingLive", s.dimWhenPreparingLive).put("dimWhileLive", s.dimWhileLive)
+            .put("dimLevelPercent", s.dimLevelPercent).put("dimColor", s.dimColor.name)
+        for ((pre, q) in listOf("rec" to s.recordQuality, "str" to s.streamQuality)) {
+            set.put("${pre}_orientation", q.orientation.name).put("${pre}_fps", q.fps)
+                .put("${pre}_bitrateKbps", q.bitrateKbps).put("${pre}_keyframeSeconds", q.keyframeSeconds)
+                .put("${pre}_audioSource", q.audioSource.name).put("${pre}_adaptiveBitrate", q.adaptiveBitrate)
+                .put("${pre}_minBitrateKbps", q.minBitrateKbps).put("${pre}_maxBitrateKbps", q.maxBitrateKbps)
+        }
+        return o.put("settings", set)
+    }
+
+    private inline fun <reified E : Enum<E>> JSONObject.enumOf(k: String): E = enumValueOf<E>(getString(k))
+
+    private fun quality(q: QualitySettings, pre: String, o: JSONObject): QualitySettings {
+        var n = q
+        if (o.has("${pre}_orientation")) n = n.copy(orientation = o.enumOf<Orientation>("${pre}_orientation"))
+        if (o.has("${pre}_fps")) n = n.copy(fps = o.getInt("${pre}_fps").coerceIn(5, 120))
+        if (o.has("${pre}_bitrateKbps")) n = n.copy(bitrateKbps = o.getInt("${pre}_bitrateKbps").coerceIn(300, 60000))
+        if (o.has("${pre}_keyframeSeconds")) n = n.copy(keyframeSeconds = o.getInt("${pre}_keyframeSeconds").coerceIn(1, 10))
+        if (o.has("${pre}_audioSource")) n = n.copy(audioSource = o.enumOf<AudioSource>("${pre}_audioSource"))
+        if (o.has("${pre}_adaptiveBitrate")) n = n.copy(adaptiveBitrate = o.getBoolean("${pre}_adaptiveBitrate"))
+        if (o.has("${pre}_minBitrateKbps")) n = n.copy(minBitrateKbps = o.getInt("${pre}_minBitrateKbps").coerceIn(300, 60000))
+        if (o.has("${pre}_maxBitrateKbps")) n = n.copy(maxBitrateKbps = o.getInt("${pre}_maxBitrateKbps").coerceIn(300, 60000))
+        return n
     }
 
     /** Only these settings can be changed from afar. */
@@ -182,14 +218,35 @@ class RemoteServer(
             if (o.has("tiktokUser")) n = n.copy(tiktokUser = o.getString("tiktokUser").trim().removePrefix("@"))
             if (o.has("pollSeconds")) n = n.copy(pollSeconds = o.getInt("pollSeconds").coerceIn(5, 600))
             if (o.has("openInTikTokApp")) n = n.copy(openInTikTokApp = o.getBoolean("openInTikTokApp"))
-            if (o.has("streamMode")) n = n.copy(streamMode = StreamMode.valueOf(o.getString("streamMode")))
+            if (o.has("streamMode")) n = n.copy(streamMode = o.enumOf<StreamMode>("streamMode"))
             if (o.has("saveRecording")) n = n.copy(saveRecording = o.getBoolean("saveRecording"))
             if (o.has("rtmpUrl")) n = n.copy(rtmpUrl = o.getString("rtmpUrl").trim())
             if (o.optString("rtmpKey").isNotBlank()) n = n.copy(rtmpKey = o.getString("rtmpKey").trim())
-            if (o.has("endMode")) n = n.copy(endMode = EndDetectMode.valueOf(o.getString("endMode")))
+            if (o.has("ytTitle")) n = n.copy(ytTitle = o.getString("ytTitle"))
+            if (o.has("ytDescription")) n = n.copy(ytDescription = o.getString("ytDescription"))
+            if (o.has("ytStreamName")) n = n.copy(ytStreamName = o.getString("ytStreamName").trim())
+            if (o.has("ytPrivacy")) {
+                val v = o.getString("ytPrivacy")
+                if (v in setOf("public", "unlisted", "private")) n = n.copy(ytPrivacy = v)
+            }
+            if (o.has("ytAutoStart")) n = n.copy(ytAutoStart = o.getBoolean("ytAutoStart"))
+            if (o.has("ytAutoStop")) n = n.copy(ytAutoStop = o.getBoolean("ytAutoStop"))
+            if (o.has("endMode")) n = n.copy(endMode = o.enumOf<EndDetectMode>("endMode"))
             if (o.has("endChecks")) n = n.copy(endChecks = o.getInt("endChecks").coerceIn(1, 30))
-            if (o.has("dimWhileLive")) n = n.copy(dimWhileLive = o.getBoolean("dimWhileLive"))
+            if (o.has("endCheckIntervalSeconds")) n = n.copy(endCheckIntervalSeconds = o.getInt("endCheckIntervalSeconds").coerceIn(1, 60))
+            if (o.has("endMarkers")) n = n.copy(endMarkers = o.getString("endMarkers"))
             if (o.has("rebootAfterEnd")) n = n.copy(rebootAfterEnd = o.getBoolean("rebootAfterEnd"))
+            if (o.has("rebootMethod")) n = n.copy(rebootMethod = o.enumOf<RebootMethod>("rebootMethod"))
+            if (o.has("rebootDelaySeconds")) n = n.copy(rebootDelaySeconds = o.getInt("rebootDelaySeconds").coerceIn(0, 600))
+            if (o.has("keepScreenOn")) n = n.copy(keepScreenOn = o.getBoolean("keepScreenOn"))
+            if (o.has("dimWhenPreparingLive")) n = n.copy(dimWhenPreparingLive = o.getBoolean("dimWhenPreparingLive"))
+            if (o.has("dimWhileLive")) n = n.copy(dimWhileLive = o.getBoolean("dimWhileLive"))
+            if (o.has("dimLevelPercent")) n = n.copy(dimLevelPercent = o.getInt("dimLevelPercent").coerceIn(0, 100))
+            if (o.has("dimColor")) n = n.copy(dimColor = o.enumOf<DimColor>("dimColor"))
+            n = n.copy(
+                recordQuality = quality(n.recordQuality, "rec", o),
+                streamQuality = quality(n.streamQuality, "str", o)
+            )
             n
         }
         log("Cài đặt được đổi từ điện thoại khác")
@@ -211,61 +268,5 @@ class RemoteServer(
                 .map { it.hostAddress.orEmpty() }
                 .filter { it.isNotBlank() }
         }.getOrDefault(emptyList())
-
-        private const val PAGE = """<!doctype html><html lang="vi"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1"><title>NekoRecord từ xa</title>
-<style>
-body{font-family:system-ui,sans-serif;margin:0;background:#0b1220;color:#e8eefc}
-main{max-width:520px;margin:0 auto;padding:16px}
-h1{font-size:20px;margin:8px 0 14px}
-.card{background:#141d33;border-radius:14px;padding:14px;margin-bottom:12px}
-label{display:block;font-size:13px;opacity:.75;margin:10px 0 4px}
-input,select{width:100%;box-sizing:border-box;padding:11px;border-radius:10px;border:1px solid #2a3a63;background:#0e1730;color:#fff;font-size:16px}
-button{padding:12px 16px;border:0;border-radius:10px;background:#2f7bff;color:#fff;font-size:16px;margin-top:12px;width:100%}
-button.red{background:#c43b3b}button.gray{background:#33415f}
-.row{display:flex;align-items:center;justify-content:space-between;margin-top:10px}
-.row input{width:auto}
-pre{white-space:pre-wrap;font-size:12px;max-height:240px;overflow:auto;background:#0e1730;padding:8px;border-radius:8px}
-.pill{display:inline-block;padding:3px 10px;border-radius:99px;background:#33415f;font-size:13px}
-.ok{background:#1f7a46}.bad{background:#a33}
-</style></head><body><main>
-<h1>NekoRecord · điều khiển từ xa</h1>
-<div class="card" id="login"><label>Mã truy cập (xem trong app)</label>
-<input id="tk" type="password" autocomplete="off"><button onclick="saveTk()">Kết nối</button></div>
-<div id="panel" style="display:none">
-<div class="card"><div id="st"></div><div style="margin-top:8px" id="dt"></div></div>
-<div class="card"><b>Cài đặt</b>
-<label>Tài khoản TikTok</label><input id="tiktokUser">
-<label>Chu kỳ kiểm tra (giây)</label><input id="pollSeconds" type="number">
-<label>Chế độ xuất</label><select id="streamMode"><option value="SCREEN_RECORD">Lưu file</option><option value="CUSTOM_RTMP">RTMP riêng</option><option value="YOUTUBE">YouTube</option></select>
-<label>RTMP URL</label><input id="rtmpUrl">
-<label>Stream key mới (để trống nếu giữ nguyên)</label><input id="rtmpKey" type="password">
-<label>Số lần kiểm tra để kết thúc live</label><input id="endChecks" type="number">
-<div class="row"><span>Lưu video</span><input id="saveRecording" type="checkbox"></div>
-<div class="row"><span>Mở app TikTok</span><input id="openInTikTokApp" type="checkbox"></div>
-<div class="row"><span>Giảm sáng khi live</span><input id="dimWhileLive" type="checkbox"></div>
-<button onclick="save()">Lưu cài đặt</button></div>
-<div class="card"><button class="gray" onclick="post('/api/dim')">Bật/tắt giảm sáng</button>
-<button class="red" onclick="if(confirm('Dừng theo dõi trên máy kia? Phải cấp quyền lại ở máy đó.'))post('/api/stop')">Dừng theo dõi</button></div>
-<div class="card"><b>Nhật ký</b><pre id="log"></pre></div></div>
-<script>
-const F=['tiktokUser','pollSeconds','streamMode','rtmpUrl','endChecks'],B=['saveRecording','openInTikTokApp','dimWhileLive'];
-let tk=localStorage.getItem('tk')||'';let filled=false;
-function saveTk(){tk=document.getElementById('tk').value.trim();localStorage.setItem('tk',tk);filled=false;load()}
-async function api(p,m,b){const r=await fetch(p,{method:m||'GET',headers:{'X-Token':tk,'Content-Type':'application/json'},body:b?JSON.stringify(b):undefined});
-if(r.status==401){document.getElementById('login').style.display='';document.getElementById('panel').style.display='none';throw 'token'}
-return r.json()}
-async function post(p){await api(p,'POST',{});load()}
-function show(s){document.getElementById('login').style.display='none';document.getElementById('panel').style.display='';
-document.getElementById('st').innerHTML='<span class="pill '+(s.running?'ok':'bad')+'">'+(s.running?'Đang chạy':'Đã dừng')+'</span> <span class="pill">'+s.phase+'</span> <span class="pill '+(s.hasProjection?'ok':'bad')+'">'+(s.hasProjection?'Có quyền quay màn hình':'Mất quyền quay màn hình')+'</span>';
-document.getElementById('dt').textContent=s.details||'';
-document.getElementById('log').textContent=s.log.join('\n');
-if(!filled){filled=true;F.forEach(k=>document.getElementById(k).value=s.settings[k]);B.forEach(k=>document.getElementById(k).checked=s.settings[k])}}
-async function load(){try{show(await api('/api/state'))}catch(e){}}
-async function save(){const b={};F.forEach(k=>{let v=document.getElementById(k).value;b[k]=(k=='pollSeconds'||k=='endChecks')?parseInt(v):v});
-B.forEach(k=>b[k]=document.getElementById(k).checked);const key=document.getElementById('rtmpKey').value;if(key)b.rtmpKey=key;
-show(await api('/api/settings','POST',b));document.getElementById('rtmpKey').value='';alert('Đã lưu')}
-if(tk)load();setInterval(()=>{if(tk)load()},5000);
-</script></body></html>"""
     }
 }

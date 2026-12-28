@@ -1,6 +1,7 @@
 package tcuongdz.neko.record.service
 
 import android.app.Notification
+import android.app.PendingIntent
 import android.app.Service
 import android.content.Context
 import android.content.Intent
@@ -59,13 +60,63 @@ class RemoteService : Service() {
                     repo = repo,
                     port = s.remotePort,
                     token = s.remoteToken,
-                    onStopRequest = { startService(MonitorService.stopIntent(this@RemoteService)) },
-                    onDimToggle = { startService(MonitorService.toggleDimIntent(this@RemoteService)) },
+                    page = { assets.open("remote.html").bufferedReader().use { it.readText() } },
+                    onAction = ::runAction,
                     log = { MonitorBus.log(it) }
                 )
                 if (srv.start()) server = srv
             }
         }
+    }
+
+    private fun action(a: String) =
+        startService(Intent(this, MonitorService::class.java).setAction(a))
+
+    /** Asks for the screen capture consent on this phone. It needs one tap there. */
+    private fun openGrant(): String {
+        val intent = Intent(this, tcuongdz.neko.record.ui.MainActivity::class.java)
+            .putExtra(tcuongdz.neko.record.ui.MainActivity.EXTRA_REGRANT, true)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+        // Also post a heads-up notice in case Android blocks opening from the background.
+        runCatching {
+            val pi = PendingIntent.getActivity(
+                this, 77, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            val n = NotificationCompat.Builder(this, App.CHANNEL_ALERT)
+                .setSmallIcon(R.drawable.ic_stat_guard)
+                .setContentTitle("NekoRecord cần quyền quay màn hình")
+                .setContentText("Chạm để mở hộp xin quyền, rồi bấm Bắt đầu ngay")
+                .setContentIntent(pi).setAutoCancel(true)
+                .setPriority(NotificationCompat.PRIORITY_HIGH)
+                .setCategory(NotificationCompat.CATEGORY_CALL)
+                .setFullScreenIntent(pi, true)
+                .build()
+            getSystemService(android.app.NotificationManager::class.java).notify(4712, n)
+        }
+        runCatching { startActivity(intent) }
+        return "Đã gửi yêu cầu. Trên máy quay hãy bấm 'Bắt đầu ngay' ở hộp xin quyền (Android bắt buộc chạm tại máy)."
+    }
+
+    private fun runAction(name: String): String = when (name) {
+        "stop" -> { startService(MonitorService.stopIntent(this)); "Đã dừng theo dõi" }
+        "dim" -> { startService(MonitorService.toggleDimIntent(this)); "Đã đổi độ sáng" }
+        "pause" -> { action(MonitorService.ACTION_TOGGLE_PAUSE); "Đã gửi lệnh tạm dừng/tiếp tục" }
+        "cover" -> { action(MonitorService.ACTION_TOGGLE_COVER); "Đã gửi lệnh che màn hình" }
+        "grant" -> openGrant()
+        "start" -> {
+            val s = repo.current
+            val st = MonitorBus.state.value
+            when {
+                st.running -> "Đang theo dõi rồi"
+                s.tiktokUser.isBlank() -> "Chưa có tài khoản TikTok"
+                s.needCapture -> openGrant()
+                else -> {
+                    ContextCompat.startForegroundService(this, MonitorService.startIntent(this, 0, null))
+                    "Đã bắt đầu theo dõi"
+                }
+            }
+        }
+        else -> "?"
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int = START_STICKY
