@@ -85,6 +85,8 @@ class MonitorService : Service() {
     private var adaptive: AdaptiveBitrate? = null
 
     @Volatile private var projectionAlive = false
+    private var lastOpenedRoomId: String? = null
+    private var lastOpenedAt = 0L
     @Volatile private var projectionNoticeShown = false
     private var recordedFile: File? = null
     private var liveRoomId: String? = null
@@ -325,6 +327,9 @@ class MonitorService : Service() {
                 if (status.isLive) {
                     offlineCount = 0
                     MonitorBus.setPhase(Phase.LIVE, "Đang live")
+                } else if (!status.confirmed) {
+                    // Network trouble or a blocked answer is not proof that the live ended.
+                    log("Không kiểm tra được (${status.reason ?: "lỗi mạng"}), giữ nguyên trạng thái live")
                 } else {
                     offlineCount++
                     log("Offline check $offlineCount/${s.endChecks} (${status.reason ?: "offline"})")
@@ -393,10 +398,21 @@ class MonitorService : Service() {
         liveRoomId = status.roomId
         MonitorBus.setPhase(Phase.OPENING, "Đã thấy live, đang mở TikTok")
 
-        runCatching {
-            startActivity(WakeActivity.intent(this, s.tiktokUser, status.roomId, s.openInTikTokApp))
-        }.onFailure { log("Cannot wake the screen: ${it.message}") }
-        delay(2500)
+        // Same room as the one opened a moment ago: TikTok is already showing it, so do
+        // not open it again (that would restart the room every minute or two).
+        val now = android.os.SystemClock.elapsedRealtime()
+        val sameRoom = status.roomId != null && status.roomId == lastOpenedRoomId &&
+            now - lastOpenedAt < 30 * 60 * 1000L
+        if (sameRoom) {
+            log("Cùng phòng live vừa mở, không mở lại TikTok")
+        } else {
+            runCatching {
+                startActivity(WakeActivity.intent(this, s.tiktokUser, status.roomId, s.openInTikTokApp))
+            }.onFailure { log("Cannot wake the screen: ${it.message}") }
+            lastOpenedRoomId = status.roomId
+            lastOpenedAt = now
+            delay(2500)
+        }
 
         var endpoint: String? = null
         when (s.streamMode) {
