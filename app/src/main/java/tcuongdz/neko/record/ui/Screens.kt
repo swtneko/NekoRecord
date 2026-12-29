@@ -14,6 +14,7 @@ import android.provider.Settings as SystemSettings
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
@@ -389,22 +390,56 @@ fun NekoRecordApp(
         },
         floatingActionButton = {
             if (!cute && tab == 0) {
-                ExtendedFloatingActionButton(
-                    onClick = if (state.running) onStop else onStart,
-                    shape = MaterialTheme.shapes.large,
-                    icon = {
-                        Icon(
-                            if (state.running) Icons.Rounded.Stop else Icons.Rounded.PlayArrow,
-                            contentDescription = null
-                        )
-                    },
-                    text = { Text(if (state.running) "Dừng" else "Bắt đầu") },
-                    containerColor = if (state.running)
+                val fabBg by animateColorAsState(
+                    targetValue = if (state.running)
                         MaterialTheme.colorScheme.errorContainer
                     else MaterialTheme.colorScheme.primaryContainer,
-                    contentColor = if (state.running)
+                    animationSpec = M3Motion.effectsDefault(),
+                    label = "fabBg"
+                )
+                val fabFg by animateColorAsState(
+                    targetValue = if (state.running)
                         MaterialTheme.colorScheme.onErrorContainer
-                    else MaterialTheme.colorScheme.onPrimaryContainer
+                    else MaterialTheme.colorScheme.onPrimaryContainer,
+                    animationSpec = M3Motion.effectsDefault(),
+                    label = "fabFg"
+                )
+                ExtendedFloatingActionButton(
+                    onClick = if (state.running) onStop else onStart,
+                    shape = RoundedCornerShape(20.dp),
+                    icon = {
+                        AnimatedContent(
+                            targetState = state.running,
+                            transitionSpec = {
+                                (scaleIn(M3Motion.spatialFast(), 0.5f) + fadeIn(M3Motion.effectsFast()))
+                                    .togetherWith(
+                                        scaleOut(M3Motion.spatialFast(), 0.5f) + fadeOut(M3Motion.effectsFast())
+                                    )
+                            },
+                            label = "fabIcon"
+                        ) { running ->
+                            Icon(
+                                if (running) Icons.Rounded.Stop else Icons.Rounded.PlayArrow,
+                                contentDescription = null
+                            )
+                        }
+                    },
+                    text = {
+                        AnimatedContent(
+                            targetState = if (state.running) "Dừng" else "Bắt đầu",
+                            transitionSpec = {
+                                (slideInVertically(M3Motion.spatialFast()) { it / 2 } + fadeIn(M3Motion.effectsFast()))
+                                    .togetherWith(
+                                        slideOutVertically(M3Motion.spatialFast()) { -it / 2 } + fadeOut(M3Motion.effectsFast())
+                                    )
+                            },
+                            label = "fabText"
+                        ) { label ->
+                            Text(label, style = MaterialTheme.typography.labelLarge)
+                        }
+                    },
+                    containerColor = fabBg,
+                    contentColor = fabFg
                 )
             }
         },
@@ -475,13 +510,13 @@ fun NekoRecordApp(
                 } else {
                     val forward = targetState > initialState
                     (
-                        slideInHorizontally(spring(stiffness = Spring.StiffnessMediumLow)) { width ->
-                            if (forward) width / 6 else -width / 6
-                        } + fadeIn(tween(200))
+                        slideInHorizontally(M3Motion.spatialDefault()) { width ->
+                            if (forward) width / 8 else -width / 8
+                        } + scaleIn(M3Motion.spatialDefault(), 0.97f) + fadeIn(M3Motion.effectsDefault())
                         ).togetherWith(
-                        slideOutHorizontally(spring(stiffness = Spring.StiffnessMediumLow)) { width ->
-                            if (forward) -width / 6 else width / 6
-                        } + fadeOut(tween(120))
+                        slideOutHorizontally(M3Motion.spatialFast()) { width ->
+                            if (forward) -width / 10 else width / 10
+                        } + fadeOut(M3Motion.effectsFast())
                     )
                 }
             },
@@ -776,23 +811,12 @@ private fun Section(
         CuteSectionCard(title, subtitle, modifier) { content() }
         return
     }
-    Card(
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
-        ),
-        shape = MaterialTheme.shapes.medium,
-        modifier = modifier
-    ) {
-                    Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(NekoSpacing.lg),
-            verticalArrangement = Arrangement.spacedBy(NekoSpacing.xs)
-        ) {
-            SectionHeader(title, subtitle)
-            content()
-        }
-    }
+    M3SectionCard(
+        title = title,
+        subtitle = subtitle,
+        modifier = modifier,
+        content = content
+    )
 }
 
 @Composable
@@ -883,25 +907,7 @@ private fun FieldLabel(text: String) {
 // neutral label, so the text always keeps its contrast.
 @Composable
 private fun StatusBadge(phase: Phase) {
-    Surface(shape = CircleShape, color = MaterialTheme.colorScheme.surfaceContainerHigh) {
-        Row(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            Box(
-                Modifier
-                    .size(8.dp)
-                    .clip(CircleShape)
-                    .background(statusColor(phase))
-            )
-            Text(
-                statusText(phase),
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-    }
+    M3StatusBadge(phase = phase, label = statusText(phase))
 }
 
 private data class Permissions(
@@ -1007,73 +1013,14 @@ private fun MonitorTab(
             )
         }
         if (!cute) {
-        // Filled card: one surface tone, no shadow, the same corner radius as
-        // the rest of the Material theme.
-        Card(
-            colors = CardDefaults.cardColors(
-                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
-            ),
-            elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-            shape = MaterialTheme.shapes.large,
-            modifier = Modifier
-                .fillMaxWidth()
-                .onGloballyPositioned { targets["home.status"] = it.boundsInRoot() }
-        ) {
-            Column(
-                modifier = Modifier.padding(NekoSpacing.xl),
-                verticalArrangement = Arrangement.spacedBy(NekoSpacing.lg)
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(NekoSpacing.sm)
-                ) {
-                    Box(
-                        Modifier
-                            .size(8.dp)
-                            .clip(CircleShape)
-                            .background(statusColor(state.phase))
-                    )
-                    Text(
-                        "Trạng thái",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-                Text(
-                    statusText(state.phase),
-                    style = MaterialTheme.typography.headlineLarge,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-                if (state.details.isNotBlank()) {
-                    Text(
-                        state.details,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-
-                AnimatedVisibility(
-                    visible = state.currentBitrateKbps > 0,
-                    enter = fadeIn(tween(220)) + expandVertically(tween(220)),
-                    exit = fadeOut(tween(150)) + shrinkVertically(tween(150))
-                ) {
-                    Text(
-                        "Bitrate thật: ${state.currentBitrateKbps} kbps",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-
-                Text(
-                    if (state.running) "Đang theo dõi. Bấm nút bên dưới để dừng."
-                    else                 "Bấm nút bên dưới để bắt đầu theo dõi.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-        }
+            M3HeroStatusCard(
+                phase = state.phase,
+                statusLabel = statusText(state.phase),
+                running = state.running,
+                details = state.details,
+                bitrateKbps = state.currentBitrateKbps,
+                modifier = Modifier.onGloballyPositioned { targets["home.status"] = it.boundsInRoot() }
+            )
         }
 
         Section(
@@ -1173,6 +1120,15 @@ private fun PermissionRow(
     action: String,
     onClick: () -> Unit
 ) {
+    if (!LocalCuteTheme.current) {
+        M3PermissionRow(
+            title = title,
+            granted = granted,
+            action = action,
+            onClick = onClick
+        )
+        return
+    }
     val trailingAction: (@Composable () -> Unit)? = if (granted) null else {
         { TextButton(onClick = onClick) { Text(action) } }
     }
@@ -1419,7 +1375,11 @@ private fun OutputTab(
             InfoText("Chất lượng và vị trí lưu video nằm trong tab Cài đặt.")
         }
 
-        if (settings.streamMode == StreamMode.CUSTOM_RTMP) {
+        AnimatedVisibility(
+            visible = settings.streamMode == StreamMode.CUSTOM_RTMP,
+            enter = fadeIn(M3Motion.effectsDefault()) + expandVertically(M3Motion.spatialDefault()),
+            exit = fadeOut(M3Motion.effectsFast()) + shrinkVertically(M3Motion.spatialFast())
+        ) {
             Section("RTMP") {
                 TextFieldRow(
                     "RTMP URL",
@@ -1438,7 +1398,11 @@ private fun OutputTab(
             }
         }
 
-        if (settings.streamMode == StreamMode.YOUTUBE) {
+        AnimatedVisibility(
+            visible = settings.streamMode == StreamMode.YOUTUBE,
+            enter = fadeIn(M3Motion.effectsDefault()) + expandVertically(M3Motion.spatialDefault()),
+            exit = fadeOut(M3Motion.effectsFast()) + shrinkVertically(M3Motion.spatialFast())
+        ) {
             Section(
                 "YouTube",
                 "Kết nối Google và nội dung buổi live nằm trong tab Cài đặt."
@@ -1612,56 +1576,82 @@ private fun LogTab() {
             top = NekoSpacing.md,
             bottom = NekoSpacing.xxl
         ),
-        verticalArrangement = Arrangement.spacedBy(NekoSpacing.xs)
+        verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
         item(key = "header") {
-            Row(
+            Surface(
+                shape = RoundedCornerShape(24.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(bottom = NekoSpacing.sm),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(NekoSpacing.sm)
+                    .padding(bottom = NekoSpacing.sm)
+                    .m3Enter(0)
             ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        "Log",
-                        style = MaterialTheme.typography.titleLarge,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    Text(
-                        if (lines.isEmpty()) "Chưa có hoạt động"
-                        else "${lines.size} dòng hoạt động",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp, vertical = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(NekoSpacing.md)
+                ) {
+                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(
+                            "Log hoạt động",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            if (lines.isEmpty()) "Chưa có hoạt động"
+                            else "${lines.size} dòng đã ghi",
+                            style = MaterialTheme.typography.bodySmall.copy(
+                                fontFeatureSettings = "tnum"
+                            ),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    androidx.compose.material3.FilledTonalButton(
+                        onClick = { MonitorBus.clearLog() },
+                        enabled = lines.isNotEmpty(),
+                        shape = CircleShape,
+                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
+                        modifier = Modifier.heightIn(min = 36.dp)
+                    ) {
+                        Text("Xoá", style = MaterialTheme.typography.labelLarge)
+                    }
                 }
-                TextButton(
-                    onClick = { MonitorBus.clearLog() },
-                    enabled = lines.isNotEmpty()
-                ) { Text("Xoá") }
             }
         }
         if (lines.isEmpty()) {
             item(key = "empty") {
                 Surface(
-                    shape = MaterialTheme.shapes.medium,
+                    shape = RoundedCornerShape(24.dp),
                     color = MaterialTheme.colorScheme.surfaceContainerLow,
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .m3Enter(1)
                 ) {
                     Column(
                         modifier = Modifier.padding(
-                            vertical = NekoSpacing.xxl,
+                            vertical = 40.dp,
                             horizontal = NekoSpacing.xl
                         ),
                         horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(NekoSpacing.sm)
+                        verticalArrangement = Arrangement.spacedBy(NekoSpacing.md)
                     ) {
-                        Icon(
-                            Icons.Rounded.Article,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(40.dp)
-                        )
+                        Surface(
+                            shape = CircleShape,
+                            color = MaterialTheme.colorScheme.primaryContainer,
+                            modifier = Modifier.size(56.dp)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    Icons.Rounded.Article,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    modifier = Modifier.size(28.dp)
+                                )
+                            }
+                        }
                         Text(
                             "Log hiện ở đây khi app chạy.",
                             style = MaterialTheme.typography.bodyMedium,
@@ -1672,22 +1662,7 @@ private fun LogTab() {
             }
         }
         items(lines) { line ->
-            Text(
-                text = line,
-                style = MaterialTheme.typography.bodySmall,
-                fontFamily = FontFamily.Monospace,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(
-                        MaterialTheme.colorScheme.surfaceContainerLow,
-                        MaterialTheme.shapes.small
-                    )
-                    .padding(
-                        horizontal = NekoSpacing.md,
-                        vertical = NekoSpacing.sm
-                    )
-            )
+            M3LogLine(line)
         }
     }
 }
@@ -1713,7 +1688,7 @@ private fun TextFieldRow(
         singleLine = singleLine,
         minLines = if (singleLine) 1 else 4,
         visualTransformation = if (password) PasswordVisualTransformation() else VisualTransformation.None,
-        shape = if (cute) RoundedCornerShape(16.dp) else OutlinedTextFieldDefaults.shape,
+        shape = if (cute) RoundedCornerShape(16.dp) else RoundedCornerShape(16.dp),
         colors = if (cute) OutlinedTextFieldDefaults.colors(
             focusedContainerColor = p.field,
             unfocusedContainerColor = p.field,
@@ -1721,7 +1696,12 @@ private fun TextFieldRow(
             unfocusedBorderColor = p.line,
             focusedTextColor = p.tx,
             unfocusedTextColor = p.tx
-        ) else OutlinedTextFieldDefaults.colors(),
+        ) else OutlinedTextFieldDefaults.colors(
+            focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+            focusedBorderColor = MaterialTheme.colorScheme.primary,
+            unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant
+        ),
         modifier = Modifier.fillMaxWidth()
     )
 }
@@ -1752,8 +1732,7 @@ private fun NumberRow(label: String, value: Int, onChange: (Int) -> Unit) {
         },
         label = { Text(label) },
         singleLine = true,
-        shape = if (cute) RoundedCornerShape(16.dp)
-        else OutlinedTextFieldDefaults.shape,
+        shape = RoundedCornerShape(16.dp),
         colors = if (cute) OutlinedTextFieldDefaults.colors(
             focusedContainerColor = p.field,
             unfocusedContainerColor = p.field,
@@ -1761,7 +1740,12 @@ private fun NumberRow(label: String, value: Int, onChange: (Int) -> Unit) {
             unfocusedBorderColor = p.line,
             focusedTextColor = p.tx,
             unfocusedTextColor = p.tx
-        ) else OutlinedTextFieldDefaults.colors(),
+        ) else OutlinedTextFieldDefaults.colors(
+            focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+            focusedBorderColor = MaterialTheme.colorScheme.primary,
+            unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant
+        ),
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
         modifier = Modifier
             .fillMaxWidth()
@@ -1801,7 +1785,7 @@ private fun SwitchRow(
             if (cute) {
                 CuteSwitch(checked = checked, onChange = onChange)
             } else {
-                Switch(checked = checked, onCheckedChange = null)
+                M3ExpressiveSwitch(checked = checked, onCheckedChange = null)
             }
         },
         colors = ListItemDefaults.colors(containerColor = Color.Transparent)
@@ -1818,29 +1802,11 @@ private fun <T> ChipRow(
         CutePillRow(options, selected, onSelect)
         return
     }
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .horizontalScroll(rememberScrollState()),
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-        options.forEach { (value, label) ->
-            FilterChip(
-                selected = value == selected,
-                onClick = { onSelect(value) },
-                label = { Text(label) },
-                leadingIcon = if (value == selected) {
-                    {
-                        Icon(
-                            Icons.Rounded.Check,
-                            contentDescription = null,
-                            modifier = Modifier.size(FilterChipDefaults.IconSize)
-                        )
-                    }
-                } else null
-            )
-        }
-    }
+    M3SegmentedChipRow(
+        options = options,
+        selected = selected,
+        onSelect = onSelect
+    )
 }
 
 // ------------------------------------------------------------- tab: settings
@@ -1861,9 +1827,28 @@ private fun SettingsTab(
 
     BackHandler(enabled = section != null) { onSectionChange(null) }
 
-    TabContent(scrollState = scrollState) {
-        if (section == null) {
-            if (LocalCuteTheme.current) {
+    val cute = LocalCuteTheme.current
+    AnimatedContent(
+        targetState = section,
+        transitionSpec = {
+            if (cute) {
+                fadeIn(tween(150)).togetherWith(fadeOut(tween(100)))
+            } else {
+                val forward = targetState != null
+                (slideInHorizontally(M3Motion.spatialDefault()) { width ->
+                    if (forward) width / 5 else -width / 5
+                } + fadeIn(M3Motion.effectsDefault())).togetherWith(
+                    slideOutHorizontally(M3Motion.spatialFast()) { width ->
+                        if (forward) -width / 8 else width / 8
+                    } + fadeOut(M3Motion.effectsFast())
+                )
+            }
+        },
+        label = "settingsSection"
+    ) { activeSection ->
+    TabContent(scrollState = if (activeSection == null) scrollState else rememberScrollState()) {
+        if (activeSection == null) {
+            if (cute) {
                 CutePageHeader(
                     title = "Cài đặt",
                     iconRes = R.drawable.cute_ic_pal,
@@ -1944,7 +1929,7 @@ private fun SettingsTab(
                 )
             }
         } else {
-            when (section) {
+            when (activeSection) {
                 "appearance" -> {
                     Section("Chế độ hiển thị", "Sáng, tối hoặc theo hệ thống.") {
                         ChipRow(
@@ -2186,6 +2171,7 @@ private fun SettingsTab(
                 }
             }
         }
+    }
     }
 
 }
