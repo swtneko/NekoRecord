@@ -365,13 +365,13 @@ fun Modifier.cuteChipFloat(variant: Int = 0): Modifier {
 
 // staggerIn: translateY(22px) scale(.9) -> none, 520ms JELLY ease, delayed by index * 48ms
 @Composable
-fun Modifier.cuteStaggerIn(index: Int, key: Any? = Unit, stepMs: Int = 48): Modifier {
+fun Modifier.cuteStaggerIn(index: Int, key: Any? = Unit, stepMs: Int = 32): Modifier {
     if (!remember { animatorsAllowed() }) return this
     val progress = remember(key) { Animatable(0f) }
     LaunchedEffect(key) {
         progress.snapTo(0f)
-        delay((index.coerceAtMost(10) * stepMs).toLong())
-        progress.animateTo(1f, tween(520, easing = CuteJellyEase))
+        delay((index.coerceAtMost(8) * stepMs).toLong())
+        progress.animateTo(1f, tween(440, easing = CuteJellyEase))
     }
     val drop = with(LocalDensity.current) { 22.dp.toPx() }
     return graphicsLayer {

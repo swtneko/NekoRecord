@@ -526,8 +526,8 @@ fun NekoRecordApp(
                     ) + scaleIn(
                         initialScale = 0.96f,
                         animationSpec = tween(400, easing = CutePlushEase)
-                    ) + fadeIn(tween(240, easing = CuteSilkEase))).togetherWith(
-                        fadeOut(tween(120))
+                    ) + fadeIn(tween(160, easing = CuteSilkEase))).togetherWith(
+                        fadeOut(tween(50))
                     )
                 } else {
                     val forward = targetState > initialState
