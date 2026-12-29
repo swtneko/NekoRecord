@@ -145,10 +145,24 @@ class CaptureEngine(
     private fun prepare(mp: MediaProjection, settings: Settings): Boolean {
         val q = settings.activeQuality
         val portrait = q.orientation == Orientation.PORTRAIT
-        val longSide = maxOf(q.videoWidth, q.videoHeight)
-        val shortSide = minOf(q.videoWidth, q.videoHeight)
+        var longSide = maxOf(q.videoWidth, q.videoHeight)
+        var shortSide = minOf(q.videoWidth, q.videoHeight)
         val rotation = if (portrait) 90 else 0
-        val bitrate = q.bitrateKbps * 1000
+        var bitrate = q.bitrateKbps * 1000
+        // Weak phones (about 4 GB RAM or less) cannot encode 1080p and mix audio at the
+        // same time: the audio thread starves and the sound crackles. Cap the video.
+        val lowEnd = runCatching {
+            val mi = android.app.ActivityManager.MemoryInfo()
+            context.getSystemService(android.app.ActivityManager::class.java).getMemoryInfo(mi)
+            mi.totalMem <= 4_700_000_000L
+        }.getOrDefault(false)
+        if (lowEnd && longSide > 1280) {
+            val ratio = 1280f / longSide
+            longSide = 1280
+            shortSide = ((shortSide * ratio).toInt() / 2 * 2).coerceAtLeast(2)
+            bitrate = minOf(bitrate, 5_000_000)
+            onLog("Máy RAM thấp: tự giảm video xuống ${shortSide}x$longSide, 5 Mbps để tiếng không bị nổ")
+        }
 
         fun build(mode: AudioMode): GenericStream {
             val videoSource = ScreenSource(context, mp)
@@ -199,10 +213,12 @@ class CaptureEngine(
             val audioOk = runCatching {
                 gs.prepareAudio(
                     bitrate = 128 * 1024,
-                    sampleRate = 44100,
+                    // 48 kHz is the native rate of the system mixer, so no resampling crackle.
+                    sampleRate = 48000,
                     isStereo = true,
-                    echoCanceler = q.audioSource == AudioMode.SYSTEM_AND_MIC,
-                    noiseSuppressor = q.audioSource == AudioMode.SYSTEM_AND_MIC
+                    // Echo canceler and noise suppressor distort the game/live sound.
+                    echoCanceler = false,
+                    noiseSuppressor = false
                 )
             }.getOrElse {
                 onLog("prepareAudio failed: ${it.message}")
