@@ -2,6 +2,8 @@ package tcuongdz.neko.record.capture
 
 import android.content.Context
 import android.content.Intent
+import android.net.ConnectivityManager
+import android.net.Network
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.PixelFormat
@@ -74,6 +76,67 @@ class CaptureEngine(
         }
     }
 
+    // ---- automatic reconnect while streaming ----
+    @Volatile private var wantStream = false
+    @Volatile private var reconnecting = false
+    private var streamEndpoint: String? = null
+    private var retryDelayMs = 0L
+    private var netCallback: ConnectivityManager.NetworkCallback? = null
+    private var lastNet: Network? = null
+    private var hadLoss = false
+    private val retryRunnable = Runnable { reconnectNow() }
+
+    private fun scheduleRetry() {
+        mainHandler.removeCallbacks(retryRunnable)
+        val d = retryDelayMs
+        retryDelayMs = if (d == 0L) 1000L else minOf(d * 2, 5000L)
+        mainHandler.postDelayed(retryRunnable, d)
+    }
+
+    private fun reconnectNow() {
+        val gs = stream
+        val ep = streamEndpoint
+        if (!wantStream || gs == null || ep.isNullOrBlank()) return
+        mainHandler.removeCallbacks(retryRunnable)
+        reconnecting = true
+        onLog("Mạng đổi hoặc rớt, đang kết nối lại luồng phát…")
+        runCatching { gs.stopStream() }
+        runCatching { gs.startStream(ep) }.onFailure {
+            onLog("Kết nối lại thất bại: ${it.message}")
+            reconnecting = false
+            scheduleRetry()
+        }
+    }
+
+    private fun watchNetwork() {
+        if (netCallback != null) return
+        val cm = context.getSystemService(ConnectivityManager::class.java) ?: return
+        val cb = object : ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(network: Network) {
+                val changed = hadLoss || (lastNet != null && lastNet != network)
+                hadLoss = false
+                lastNet = network
+                if (changed && wantStream) mainHandler.post { retryDelayMs = 0L; reconnectNow() }
+            }
+
+            override fun onLost(network: Network) {
+                if (network == lastNet) {
+                    lastNet = null
+                    hadLoss = true
+                }
+            }
+        }
+        runCatching { cm.registerDefaultNetworkCallback(cb); netCallback = cb }
+    }
+
+    private fun unwatchNetwork() {
+        val cb = netCallback ?: return
+        netCallback = null
+        lastNet = null
+        hadLoss = false
+        runCatching { context.getSystemService(ConnectivityManager::class.java)?.unregisterNetworkCallback(cb) }
+    }
+
     private val recordListener = object : RecordController.Listener {
         override fun onStatusChange(status: RecordController.Status) {
             onLog("Record: $status")
@@ -87,12 +150,15 @@ class CaptureEngine(
 
         override fun onConnectionSuccess() {
             onLog("RTMP: connected")
+            reconnecting = false
+            retryDelayMs = 0L
             onConnected()
         }
 
         override fun onConnectionFailed(reason: String) {
             onLog("RTMP: failed ($reason)")
             onConnectionFailed(reason)
+            if (wantStream) scheduleRetry()
         }
 
         override fun onNewBitrate(bitrate: Long) {
@@ -101,6 +167,7 @@ class CaptureEngine(
 
         override fun onDisconnect() {
             onLog("RTMP: disconnected")
+            if (wantStream && !reconnecting) scheduleRetry()
         }
 
         override fun onAuthError() {
@@ -285,6 +352,11 @@ class CaptureEngine(
         }
 
         if (!endpoint.isNullOrBlank()) {
+            streamEndpoint = endpoint
+            wantStream = true
+            retryDelayMs = 0L
+            reconnecting = false
+            watchNetwork()
             runCatching { gs.startStream(endpoint) }
                 .onSuccess { onLog("Streaming to ${endpoint.substringBeforeLast('/')}/***") }
                 .onFailure { onLog("Cannot start the stream: ${it.message}") }
@@ -306,6 +378,9 @@ class CaptureEngine(
 
     /** Stops the stream and the file for one live, but keeps the projection alive. */
     fun stopCapture() = onMainThread {
+        wantStream = false
+        mainHandler.removeCallbacks(retryRunnable)
+        unwatchNetwork()
         val gs = stream ?: return@onMainThread
         runCatching { gs.stopStream() }
         runCatching { if (gs.isRecording) gs.stopRecord() }
@@ -344,6 +419,9 @@ class CaptureEngine(
     }
 
     private fun releaseInternal() {
+        wantStream = false
+        mainHandler.removeCallbacks(retryRunnable)
+        unwatchNetwork()
         stream?.let { clearOverlays(it) }
         val gs = stream
         stream = null
