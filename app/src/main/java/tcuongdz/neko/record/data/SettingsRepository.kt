@@ -17,7 +17,11 @@ class SettingsRepository(context: Context) {
         encodeDefaults = true
     }
 
-    private val _state = MutableStateFlow(load())
+    // One shared state for the whole process, so the app, the monitor service and
+    // the remote web page always see the same settings.
+    private val _state: MutableStateFlow<Settings> = synchronized(Companion) {
+        shared ?: MutableStateFlow(load()).also { shared = it }
+    }
     val state: StateFlow<Settings> = _state
 
     val current: Settings get() = _state.value
@@ -57,6 +61,7 @@ class SettingsRepository(context: Context) {
     fun getString(key: String): String? = prefs.getString(key, null)
 
     companion object {
+        @Volatile private var shared: MutableStateFlow<Settings>? = null
         private const val KEY = "settings_v1"
         const val OAUTH_VERIFIER = "oauth_verifier"
         const val OAUTH_STATE = "oauth_state"
