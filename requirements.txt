@@ -1,0 +1,9 @@
+# Giao diện dùng Tkinter (có sẵn trong Python) -> không cần Qt/PySide.
+# build.bat tự cài đúng bản PyInstaller theo phiên bản Python đang dùng.
+google-api-python-client
+google-auth
+google-auth-httplib2
+google-auth-oauthlib
+pillow
+setuptools
+pyinstaller
