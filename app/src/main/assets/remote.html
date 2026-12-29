@@ -487,9 +487,9 @@ dash(){return ph("dash")+`
 <div class="bento"><div class="card hero bt st" id="hero"><div class="mascot" onclick="hop(this)">${MASCOT}</div><div class="say" id="say"></div></div>
 <div class="card chip mt st"><span class="cl">Theo dõi</span><b id="c1">-</b><span class="cl" id="c1s"></span></div>
 <div class="card chip pk st"><span class="cl">Quyền quay màn hình</span><b id="c2">-</b><span class="cl" id="c2s"></span></div>
-<div class="row2 st"><button class="btn go" id="bStart" onclick="act('start',event)">${"▶"} Bắt đầu</button><button class="btn d" id="bStop" onclick="if(confirm('Dừng theo dõi trên máy quay?'))act('stop',event)">■ Dừng</button></div></div>
+<div class="row2 st"><button class="btn go" id="bStart" onclick="act('start',event)">${"▶"} Bắt đầu</button><button class="btn d" id="bStop" onclick="if(confirm('Dừng theo dõi? Quyền quay màn hình vẫn được giữ.'))act('stop',event)">■ Dừng</button></div></div>
 <div class="grp tgt st" id="grantBox"><div class="tgthead"><b>Quyền quay màn hình</b></div>
-<button class="arow" onclick="act('grant',event)">🎬 <span id="grantTxt">Xin quyền quay màn hình</span></button>
+<button class="arow" id="grantBtn" onclick="act(ST.hasProjection?'revoke':'grant',event)">🎬 <span id="grantTxt">Xin quyền quay màn hình</span></button>
 <div class="fh">Nút riêng, dùng được cả khi chưa bật theo dõi. Máy quay sẽ hiện hộp xin quyền, bạn chỉ cần chạm "Bắt đầu ngay" ở máy đó một lần (Android không cho cấp từ xa). Xong app tự chờ live và giữ quyền, không tự bỏ khi live kết thúc.</div></div>
 <div class="grp st" id="ctlBox" style="margin-top:8px"><button class="arow" onclick="act('pause',event)">⏯ Tạm dừng / tiếp tục quay</button><button class="arow" onclick="act('cover',event)">🙈 Che / bỏ che màn hình với người xem</button><button class="arow" onclick="act('dim',event)">🌙 Giảm / bật sáng màn hình máy quay</button></div>`
 +`<div class="st">${sec(0,"Nguồn")}</div><div class="st">${grp(tx("tiktokUser","Tài khoản TikTok","Đổi ở đây là máy quay theo dõi tài khoản mới ngay",{ph:"vd: tcuongdz"}),tx("pollSeconds","Chu kỳ kiểm tra (giây)","",{num:1,min:5,max:600}),sw("openInTikTokApp","Mở app TikTok khi có live"))}</div>`},
@@ -532,7 +532,7 @@ function syncDyn(force){if(!ST)return;const s=ST;
   $("#c2").textContent=s.hasProjection?"Đã có":"Chưa có";$("#c2s").textContent=s.hasProjection?"Giữ cho live sau":"Bấm xin quyền";
   $("#hero").classList.toggle("pk",s.phase=="LIVE");$("#hero").classList.toggle("bt",s.phase!="LIVE");
   $("#bStart").disabled=s.running;$("#bStop").disabled=!s.running;
-  $("#grantTxt").textContent=s.hasProjection?"Xin lại quyền quay màn hình":"Xin quyền quay màn hình";
+  $("#grantTxt").textContent=s.hasProjection?"Tắt quyền quay màn hình":"Xin quyền quay màn hình";
   $("#ctlBox").style.display=s.capturing?"":"none"}
  if(page=="logs"){const L=$("#log"),n=s.log.length,pv=+(L.dataset.n||0);if(n!=pv||force){const atEnd=true;L.innerHTML=s.log.map(x=>{const lv=/lỗi|error|fail|không /i.test(x)?"lv-error":/xong|đã |ok|success/i.test(x)?"lv-ok":/cảnh báo|warn|mất/i.test(x)?"lv-warn":"";return `<div class="${lv}" style="animation:none">${esc(x)}</div>`}).join("");L.dataset.n=n;$("#lcount").textContent=n+" dòng";if(atEnd)scrollTo(0,document.body.scrollHeight)}}}
 function copyLog(e){const t=(ST&&ST.log||[]).join("\n");navigator.clipboard?navigator.clipboard.writeText(t).then(()=>toast("Đã sao chép")):toast("Trình duyệt không cho sao chép")}
