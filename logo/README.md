@@ -13,3 +13,12 @@ GitHub Actions sẽ tự build lại APK và dùng `logo/logo.png` làm biểu t
 Không cần sửa code.
 
 Nếu không có `logo/logo.png`, app dùng logo mặc định đang có trong repo.
+
+## Logo chèn vào video (watermark)
+
+Khi đang quay/live, app luôn vẽ logo trong khung hình nên video thành phẩm có sẵn logo.
+Logo luôn hiện trên màn hình và nhảy tức thì qua 4 góc (trái dưới, phải dưới, phải trên,
+trái trên), không có lúc nào ẩn.
+
+Để thay logo này, upload ảnh tên đúng là `watermark.png` vào thư mục `logo`
+(PNG nền trong suốt, nên rộng hơn cao). GitHub Actions sẽ tự dùng file đó.

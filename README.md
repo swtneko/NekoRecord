@@ -73,7 +73,11 @@ cần đăng nhập. TikTok hay đổi API; nếu một cách hỏng, app thử 
   vào `/storage/emulated/0/Movies/NekoRecord`; nếu không thì ghi tạm trong app rồi
   tự copy sang thư mục đó.
 - `RTMP riêng`: bạn điền URL và stream key. Chỉnh được độ phân giải, FPS,
-  bitrate, keyframe (giây), nguồn âm thanh, và auto bitrate.
+  bitrate, keyframe (giây), nguồn âm thanh, và auto bitrate. Mặc định mới cài:
+  mức 1080p theo tỉ lệ màn hình máy (cạnh ngắn 1080 px), 30 fps, 10000 kbps,
+  âm thanh hệ thống (cho cả quay và live).
+- Các mức 360p–2160p giữ cạnh ngắn của mức đó và kéo cạnh dài theo tỉ lệ màn
+  hình máy, nên khung luôn vừa màn hình. Không còn khung cố định 9:16.
 - `YouTube`: xem mục 5.
 
 **Auto bitrate:** app so bitrate thật (RootEncoder báo) với bitrate đặt. Nếu
@@ -82,7 +86,7 @@ bitrate thật thấp hơn 70% trong 3 lần đo, app giảm 20%. Nếu bitrate 
 tốc độ gói tin thật.
 
 **Nhận biết hết live (tab Kết thúc):**
-- `Hỏi TikTok`: sau `N` lần liên tiếp (mặc định 5) TikTok báo offline thì app dừng.
+- `Hỏi TikTok`: sau `N` lần liên tiếp (mặc định 3) TikTok báo offline thì app dừng.
 - `Đọc chữ trên màn hình`: app đọc chữ của khung hình đang phát bằng ML Kit
   (nhận dạng chữ offline của Google). Bạn nhập các cụm chữ báo hết live, mỗi
   dòng một cụm. Sau `N` lần thấy liên tiếp thì dừng.
@@ -111,8 +115,8 @@ Cài đặt chia thành các nhóm (bấm vào từng nhóm để mở):
 - **Phát trực tiếp**: chế độ phát (Quay màn hình / RTMP / YouTube), URL và key
   RTMP.
 - **YouTube**: Client ID, kết nối Google, tiêu đề, mô tả, tên stream key, chế độ
-  riêng tư, auto-start/stop, độ phân giải và FPS cho stream YouTube (lấy từ chất
-  lượng stream).
+  riêng tư, auto-start/stop. Độ phân giải và FPS chỉ hiển thị, lấy từ Cài đặt
+  livestream.
 - **Cập nhật ứng dụng**: tự kiểm tra bản mới, kiểm tra ngay, tải và cài đặt.
 - **Giao diện nổi (Floating ball)**: bật/tắt bóng nổi trên màn hình.
 
@@ -141,9 +145,9 @@ Khi có live, app sẽ:
 - tạo broadcast với tiêu đề, mô tả, chế độ riêng tư, auto-start, auto-stop,
 - gắn stream vào broadcast,
 - phát vào địa chỉ RTMP mà YouTube trả về,
-- độ phân giải và FPS của stream YouTube lấy từ cài đặt chất lượng stream
-  (>=1080 → 1080p, >=720 → 720p, >=480 → 480p, còn lại 240p; >=60 → 60fps,
-  còn lại 30fps),
+- độ phân giải và FPS của stream YouTube lấy từ cài đặt chất lượng livestream
+  (>=2160 → 2160p, >=1440 → 1440p, >=1080 → 1080p, >=720 → 720p, >=480 → 480p,
+  còn lại 240p; >=60 → 60fps, còn lại 30fps),
 - chuyển broadcast sang `live` nếu tắt auto-start, và sang `complete` khi kết thúc.
 
 ---
@@ -174,17 +178,25 @@ Khi có live, app sẽ:
 
 Chọn trong tab **Kết thúc**:
 - **Root**: cần `su` (Magisk). Lệnh: `su -c reboot`.
-- **Shizuku**: mở app Shizuku, bật service, cấp quyền cho NekoRecord (nút trong
-  tab Theo dõi). App chạy `reboot` qua Shizuku.
-- **Device Owner**: chỉ cần khi không có root/Shizuku. Cài bằng ADB (máy phải
+- **ADB**: NekoRecord tự kết nối tới adb của chính máy, không cần cài Shizuku.
+  Xem mục kết nối ADB ngay dưới đây.
+- **Device Owner**: chỉ cần khi không có root/ADB. Cài bằng ADB (máy phải
   chưa có tài khoản Google nào, hoặc đã factory reset):
   ```
   adb shell dpm set-device-owner tcuongdz.neko.record/.admin.NekoRecordAdmin
   ```
 
-**Wireless ADB:** Android không cho app tự bật ADB không dây. Bật thủ công:
-Tùy chọn nhà phát triển → Gỡ lỗi không dây → Ghép nối. Sau đó Shizuku dùng được
-qua ADB không dây.
+**Kết nối ADB (Cài đặt → Nâng cao):**
+- **Wireless debugging (khuyên dùng)**: bấm **Ghép đôi tự động** trong
+  NekoRecord, rồi mở Tùy chọn nhà phát triển → Gỡ lỗi qua mạng không dây →
+  Ghép đôi thiết bị bằng mã ghép đôi. App tự tìm cổng ghép đôi qua mDNS và
+  hiện thông báo có nút Trả lời; nhập mã 6 số đang hiện trên màn hình. Không
+  phải nhập cổng. Chỉ cần làm một lần; sau đó app tự tìm lại kết nối mỗi khi
+  cần, miễn là Gỡ lỗi không dây vẫn bật.
+- **ADB cổ điển**: nối cáp với máy tính, bật USB debugging, chạy
+  `adb tcpip 5555` trên máy tính một lần, rồi rút cáp. Nhập host (mặc định
+  `127.0.0.1`) và port vào NekoRecord rồi bấm Kết nối. Điện thoại sẽ hỏi "Allow
+  USB debugging?" một lần, giống như khi nối với máy tính.
 
 ---
 
@@ -219,7 +231,9 @@ app/src/main/java/tcuongdz/neko/record/
   youtube/YouTubeLiveSession.kt Tạo stream + broadcast + bind + transition
   oauth/GoogleOAuth.kt       OAuth 2.0 + PKCE
   oauth/OAuthRedirect.kt     Nhận redirect custom scheme
-  power/RebootController.kt  Root / Shizuku / Device Owner
+  power/RebootController.kt  Root / ADB / Device Owner
+  power/ScreenOffController.kt Tắt/bật màn hình qua ADB
+  power/NekoAdb.kt           Kết nối ADB trực tiếp (Wireless debugging + adb tcpip)
   admin/NekoRecordAdmin.kt    DeviceAdminReceiver
   service/MonitorService.kt  Vòng lặp chính
   service/MonitorBus.kt      Trạng thái chia sẻ với UI

@@ -25,7 +25,7 @@ data class UpdateInfo(
  * The build number (versionCode) comes from the CI run number.
  */
 object AppUpdater {
-    private const val REPO = "swtneko/NekoRecord"
+    private const val REPO = "swtneko/NekoRecord-Release"
     private const val API = "https://api.github.com/repos/$REPO/releases/latest"
 
     fun currentVersionName(): String = BuildConfig.VERSION_NAME

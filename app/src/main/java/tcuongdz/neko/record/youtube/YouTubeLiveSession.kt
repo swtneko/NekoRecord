@@ -28,6 +28,8 @@ class YouTubeLiveSession(
     private fun youtubeResolution(s: Settings): String {
         val h = s.streamQuality.videoHeight
         return when {
+            h >= 2160 -> "2160p"
+            h >= 1440 -> "1440p"
             h >= 1080 -> "1080p"
             h >= 720 -> "720p"
             h >= 480 -> "480p"
@@ -47,7 +49,10 @@ class YouTubeLiveSession(
             youtubeFrameRate(s)
         ) ?: return null
 
-        // Decide whether the saved broadcast can still be used.
+        // Decide whether the saved broadcast can still be used. Always read the saved
+        // id again: it may have been kept from the last run (stop, then start again).
+        broadcastId = loadBroadcastId() ?: broadcastId
+        boundStreamId = loadStreamId() ?: boundStreamId
         var id = broadcastId
         if (!id.isNullOrBlank()) {
             val status = api.broadcastLifeCycleStatus(id)
@@ -128,10 +133,15 @@ class YouTubeLiveSession(
     /** Always closes the broadcast when auto-stop is on. */
     suspend fun finish(s: Settings) {
         val id = broadcastId ?: return
-        broadcastId = null
-        boundStreamId = null
-        saveBroadcastId(null)
-        saveStreamId(null)
-        if (s.ytAutoStop) api.transition(id, "complete")
+        if (s.ytAutoStop) {
+            api.transition(id, "complete")
+            broadcastId = null
+            boundStreamId = null
+            saveBroadcastId(null)
+            saveStreamId(null)
+        } else {
+            // Not closed on purpose: the next start fetches its status and keeps using it.
+            log("YouTube: giữ broadcast $id để dùng lại")
+        }
     }
 }

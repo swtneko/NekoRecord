@@ -82,9 +82,6 @@ import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.rounded.Videocam
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.Warning
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
@@ -93,22 +90,17 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LargeTopAppBar
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberTopAppBarState
@@ -134,6 +126,7 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.boundsInRoot
@@ -159,6 +152,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import tcuongdz.neko.record.i18n.Translator
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -170,7 +166,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.math.roundToInt
-import rikka.shizuku.Shizuku
 import tcuongdz.neko.record.R
 import tcuongdz.neko.record.data.AppTheme
 import tcuongdz.neko.record.data.AudioSource
@@ -182,14 +177,20 @@ import tcuongdz.neko.record.data.Orientation
 import tcuongdz.neko.record.data.QualitySettings
 import tcuongdz.neko.record.data.RebootMethod
 import tcuongdz.neko.record.data.Settings
+import tcuongdz.neko.record.power.NekoAdb
 import tcuongdz.neko.record.data.StreamMode
+import tcuongdz.neko.record.data.fittedTo
 import tcuongdz.neko.record.service.MonitorBus
+import tcuongdz.neko.record.service.MonitorState
 import tcuongdz.neko.record.service.Phase
 import tcuongdz.neko.record.update.AppUpdater
 import tcuongdz.neko.record.update.UpdateInfo
+import tcuongdz.neko.record.util.DisplayInfoReader
+import tcuongdz.neko.record.util.ScreenOrientation
 
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
+// [wire-glass-anime-nav]
 fun NekoRecordApp(
     settings: Settings,
     onUpdate: ((Settings) -> Settings) -> Unit,
@@ -200,7 +201,10 @@ fun NekoRecordApp(
     onPickRecordingLocation: () -> Unit,
     onOverlayPermission: () -> Unit,
     onBatteryPermission: () -> Unit,
-    onShizukuPermission: () -> Unit,
+    onAdbPairWireless: (Int, String) -> Unit,
+    onAdbPairAuto: () -> Unit = {},
+    onAdbConnect: (String, Int) -> Unit,
+    onAdbTest: () -> Unit,
     onGrantCapture: () -> Unit,
     onTestCapture: () -> Unit,
     onNotificationSettings: () -> Unit,
@@ -297,8 +301,14 @@ fun NekoRecordApp(
     )
 
     val cute = LocalCuteTheme.current
+    val activeTheme = LocalAppTheme.current
+    val glassTheme = activeTheme == AppTheme.LIQUID_GLASS
+    val animeTheme = activeTheme == AppTheme.ANIME
+    val bentoTheme = activeTheme == AppTheme.BENTO
     val cuteFx = rememberCuteFxController()
+    val glassBackdrops = rememberGlassBackdrops()
     val cuteScrolled = scrollStates.getOrNull(tab)?.value?.let { it > 16 } == true
+    val glassScrolled = scrollStates.getOrNull(tab)?.value?.let { it > 16 } == true
     val cuteTopTitle = if (tab == 4 && settingsSection != null) {
         settingsSectionTitle(settingsSection)
     } else when (tab) {
@@ -311,16 +321,19 @@ fun NekoRecordApp(
 
     CompositionLocalProvider(
         LocalTutorialTargets provides targetRects,
-        LocalCuteFx provides cuteFx
+        LocalCuteFx provides cuteFx,
+        LocalGlass provides glassBackdrops
     ) {
     Box(Modifier.fillMaxSize()) {
     if (cute) CuteBackground()
+    if (animeTheme) AnimeBackdrop()
+    if (bentoTheme) BentoBackdrop()
     Scaffold(
-        containerColor = if (cute) Color.Transparent else MaterialTheme.colorScheme.surface,
+        containerColor = if (cute || glassTheme || animeTheme || bentoTheme) Color.Transparent else MaterialTheme.colorScheme.surface,
         // The Cute theme has a fixed header and no collapsing app bar. Keep the
         // app-bar scroll link off there: with no top bar to measure it, it eats
         // every drag and the page cannot scroll.
-        modifier = if (cute) Modifier
+        modifier = if (cute || glassTheme || animeTheme || bentoTheme) Modifier
         else Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         topBar = {
             if (cute) {
@@ -331,6 +344,7 @@ fun NekoRecordApp(
                     showBack = tab == 4 && settingsSection != null,
                     backLabel = "Cài đặt",
                     onBack = { settingsSection = null },
+                    pageKey = tab to settingsSection,
                     onCycleTheme = {
                         val all = CuteColorTheme.entries
                         val idx = all.indexOf(settings.cuteColorTheme)
@@ -366,6 +380,33 @@ fun NekoRecordApp(
                     ),
                     modifier = Modifier.onGloballyPositioned { targetRects["appbar"] = it.boundsInRoot() }
                 )
+            } else if (glassTheme) {
+                GlassLargeTitle(
+                    title = "NekoRecord",
+                    scrolled = glassScrolled,
+                    modifier = Modifier.onGloballyPositioned { targetRects["appbar"] = it.boundsInRoot() },
+                    trailing = {
+                        StatusBadge(state.phase)
+                        Spacer(Modifier.width(12.dp))
+                    }
+                )
+            } else if (bentoTheme) {
+                BentoTopBar(
+                    title = NekoNavLabels[tab],
+                    tab = tab,
+                    onSelect = { tab = it },
+                    modifier = Modifier.onGloballyPositioned { targetRects["appbar"] = it.boundsInRoot() },
+                    trailing = { StatusBadge(state.phase) }
+                )
+            } else if (animeTheme) {
+                AnimeHeader(
+                    title = "NekoRecord",
+                    modifier = Modifier.onGloballyPositioned { targetRects["appbar"] = it.boundsInRoot() },
+                    trailing = {
+                        StatusBadge(state.phase)
+                        Spacer(Modifier.width(12.dp))
+                    }
+                )
             } else {
                 LargeTopAppBar(
                     title = {
@@ -389,7 +430,7 @@ fun NekoRecordApp(
             }
         },
         floatingActionButton = {
-            if (!cute && tab == 0) {
+            if (!cute && !animeTheme && !bentoTheme && tab == 0) {
                 val fabBg by animateColorAsState(
                     targetValue = if (state.running)
                         MaterialTheme.colorScheme.errorContainer
@@ -451,6 +492,21 @@ fun NekoRecordApp(
                     onSelect = { tab = it },
                     modifier = Modifier.onGloballyPositioned { targetRects["nav"] = it.boundsInRoot() }
                 )
+            }
+            else if (bentoTheme) {
+                // The tabs live in the top bar.
+            } else if (glassTheme) {
+                GlassTabBar(
+                    items = GlassNavItems,
+                    selected = tab,
+                    onSelect = { tab = it }
+                )
+            }             else if (animeTheme) {
+                AnimeDock(
+                    items = AnimeNavItems,
+                    selected = tab,
+                    onSelect = { tab = it }
+                )
             } else {
                 NavigationBar(
                     containerColor = MaterialTheme.colorScheme.surfaceContainer,
@@ -491,6 +547,7 @@ fun NekoRecordApp(
             }
         }
     ) { padding ->
+        GlassSceneIf(glassTheme, glassBackdrops) {
         AnimatedContent(
             targetState = tab,
             transitionSpec = {
@@ -504,8 +561,8 @@ fun NekoRecordApp(
                     ) + scaleIn(
                         initialScale = 0.96f,
                         animationSpec = tween(400, easing = CutePlushEase)
-                    ) + fadeIn(tween(240, easing = CuteSilkEase))).togetherWith(
-                        fadeOut(tween(120))
+                    ) + fadeIn(tween(160, easing = CuteSilkEase))).togetherWith(
+                        fadeOut(tween(50))
                     )
                 } else {
                     val forward = targetState > initialState
@@ -520,27 +577,35 @@ fun NekoRecordApp(
                     )
                 }
             },
-            modifier = Modifier
+            modifier = if (glassTheme) Modifier.fillMaxSize() else Modifier
                 .fillMaxSize()
                 .padding(padding),
             label = "tab"
         ) { current ->
+            CompositionLocalProvider(
+                LocalGlassInsets provides (if (glassTheme) padding else PaddingValues(0.dp))
+            ) {
             Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
                 // One column, readable line length on tablets and wide windows.
                 Box(modifier = Modifier.widthIn(max = 720.dp).fillMaxWidth()) {
                     when (current) {
                         0 -> MonitorTab(
                             settings, onUpdate, onStart, onStop, permissions,
-                            onOverlayPermission, onBatteryPermission, onShizukuPermission,
+                            onOverlayPermission, onBatteryPermission,
+                            onAdbPairWireless, onAdbConnect, onAdbTest,
                             onGrantCapture, onTestCapture, onNotificationSettings,
                             scrollState = scrollStates[0]
                         )
                         1 -> OutputTab(settings, onUpdate, scrollState = scrollStates[1])
                         2 -> EndTab(settings, onUpdate, scrollState = scrollStates[2])
-                        3 -> LogTab()
+                        3 -> CompositionLocalProvider(LocalNoTranslate provides true) { LogTab() }
                         else -> SettingsTab(
                             settings, onUpdate, onSignInYouTube, onPickTokenFile,
                             onPickRecordingLocation,
+                            onAdbPairWireless = onAdbPairWireless,
+                            onAdbPairAuto = onAdbPairAuto,
+                            onAdbConnect = onAdbConnect,
+                            onAdbTest = onAdbTest,
                             scrollState = scrollStates[4],
                             section = settingsSection,
                             onSectionChange = { settingsSection = it },
@@ -552,6 +617,8 @@ fun NekoRecordApp(
                     }
                 }
             }
+            }
+        }
         }
     }
 
@@ -616,54 +683,43 @@ fun NekoRecordApp(
                 }
             }
 
-            // Jump straight to the highlight. No slow scroll through the page.
-            LaunchedEffect(tutorialStep, overlaySize.height, cardHeightPx > 0) {
+            // Teleport straight to the highlight (instant, no scrolling animation).
+            LaunchedEffect(tutorialStep, overlaySize.height) {
                 if (!tutorialActive) return@LaunchedEffect
                 val key = step.targetKey
-                delay(320) // let the tab change finish placing its content
-                withTimeoutOrNull(900L) { snapshotFlow { cardHeightPx }.first { it > 0 } }
-                // The bars are fixed: never scroll the page for them.
                 if (key == "nav" || key == "appbar") {
                     cardAtTop = key == "nav"
                     return@LaunchedEffect
                 }
                 val scroll = scrollStates.getOrNull(step.tab ?: 0) ?: return@LaunchedEffect
-                // The page may not know its scroll range yet.
-                withTimeoutOrNull(2500L) {
-                    snapshotFlow { scroll.maxValue }.first { it > 0 }
-                }
-                if (scroll.maxValue <= 0) delay(250) // one more layout pass
-                val h = (if (cardHeightPx > 0) cardHeightPx else 0).toFloat()
-                    .takeIf { it > 0f } ?: with(density) { 260.dp.toPx() }
-                val rect = withTimeoutOrNull(2000L) {
-                    snapshotFlow { overlayRect(key) }.filterNotNull().first()
-                } ?: return@LaunchedEffect
-                // Put the card on the free side of the target.
-                cardAtTop = rect.center.y > overlaySize.height / 2f
-                delay(60)
-
-                repeat(3) { pass ->
+                // Poll until the target has been laid out (tab change may still be settling).
+                var waited = 0
+                while (overlayRect(key) == null && waited < 3000) { delay(50); waited += 50 }
+                if (overlayRect(key) == null) return@LaunchedEffect
+                delay(120)
+                var lastGoal = -1
+                repeat(10) { pass ->
+                    androidx.compose.runtime.withFrameNanos { }
+                    androidx.compose.runtime.withFrameNanos { }
+                    val h = cardHeightPx.toFloat().takeIf { it > 0f } ?: with(density) { 260.dp.toPx() }
                     val r = overlayRect(key) ?: return@LaunchedEffect
                     val top = bandTop(h)
                     val bottom = bandBottom(h)
-                    if (r.top - pad >= top - 0.5f && r.bottom + pad <= bottom + 0.5f) {
+                    val fits = r.top - pad >= top - 1f && r.bottom + pad <= bottom + 1f
+                    if (fits) return@LaunchedEffect
+                    val free = bottom - top
+                    val wantTop = if (r.height + 2 * pad >= free) top + pad
+                    else top + (free - r.height) / 2f
+                    val goal = (scroll.value + (r.top - wantTop)).roundToInt().coerceIn(0, scroll.maxValue)
+                    if (goal == scroll.value || goal == lastGoal) {
+                        // Cannot scroll further: put the card on the side away from the target.
+                        val side = r.center.y > overlaySize.height / 2f
+                        if (side != cardAtTop) { cardAtTop = side; lastGoal = -1; return@repeat }
                         return@LaunchedEffect
                     }
-                    val delta = if (cardAtTop) r.top - pad - top else r.bottom + pad - bottom
-                    val goal = (scroll.value + delta).roundToInt().coerceIn(0, scroll.maxValue)
-                    if (goal == scroll.value) {
-                        // The page may not have measured its range yet: try again.
-                        if (scroll.maxValue <= 0 && pass < 2) {
-                            delay(250)
-                        } else {
-                            return@LaunchedEffect
-                        }
-                    } else {
-                        // Instant: the page lands on the target, it does not slide there.
-                        scroll.scrollTo(goal)
-                        delay(120)
-                        if (pass == 2) return@LaunchedEffect
-                    }
+                    lastGoal = goal
+                    scroll.scrollTo(goal)
+                    delay(60)
                 }
             }
 
@@ -752,7 +808,13 @@ fun NekoRecordApp(
                 }
             }
         }
-        if (cute) CuteFxOverlay(cuteFx)
+        if (cute) {
+            CuteFxOverlay(cuteFx)
+        }
+        androidx.compose.runtime.DisposableEffect(cute, cuteFx) {
+            CuteFxHost.controller = if (cute) cuteFx else null
+            onDispose { CuteFxHost.controller = null }
+        }
     } // Box
     } // CompositionLocalProvider
 }
@@ -765,19 +827,22 @@ private fun TabContent(
     scrollState: ScrollState = rememberScrollState(),
     content: @Composable ColumnScope.() -> Unit
 ) {
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .verticalScroll(scrollState)
-            .padding(
-                start = NekoSpacing.lg,
-                end = NekoSpacing.lg,
-                top = NekoSpacing.sm,
-                bottom = NekoSpacing.xxl
-            ),
-        verticalArrangement = Arrangement.spacedBy(NekoSpacing.xl),
-        content = content
-    )
+    val stagger = remember { CuteStagger() }
+    CompositionLocalProvider(LocalCuteStagger provides stagger) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(scrollState)
+                .padding(
+                    start = NekoSpacing.lg,
+                    end = NekoSpacing.lg,
+                    top = NekoSpacing.sm + LocalGlassInsets.current.calculateTopPadding(),
+                    bottom = NekoSpacing.xxl + LocalGlassInsets.current.calculateBottomPadding()
+                ),
+            verticalArrangement = Arrangement.spacedBy(NekoSpacing.xl),
+            content = content
+        )
+    }
 }
 
 @Composable
@@ -807,8 +872,40 @@ private fun Section(
     modifier: Modifier = Modifier,
     content: @Composable ColumnScope.() -> Unit
 ) {
+    val appTheme = LocalAppTheme.current
+    val glass = appTheme == AppTheme.LIQUID_GLASS
+    val anime = appTheme == AppTheme.ANIME
     if (LocalCuteTheme.current) {
-        CuteSectionCard(title, subtitle, modifier) { content() }
+        val stagger = LocalCuteStagger.current
+        val order = remember { stagger.next++ }
+        CuteSectionCard(title, subtitle, modifier.cuteStaggerIn(order)) { content() }
+        return
+    }
+    if (appTheme == AppTheme.BENTO) {
+        BentoTile(title = title, subtitle = subtitle, modifier = modifier) { content() }
+        return
+    }
+    if (glass) {
+        GlassGroup(
+            header = title.uppercase(),
+            footer = subtitle,
+            modifier = modifier
+        ) { content() }
+        return
+    }
+    if (anime) {
+        Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            AnimeSectionLabel(title)
+            if (subtitle != null) {
+                Text(
+                    subtitle,
+                    color = AnimeTokens.inkMuted,
+                    fontSize = 12.sp,
+                    modifier = Modifier.padding(start = 4.dp, bottom = 4.dp)
+                )
+            }
+            AnimePanel { content() }
+        }
         return
     }
     M3SectionCard(
@@ -821,8 +918,33 @@ private fun Section(
 
 @Composable
 private fun RowDivider(inset: Dp = 56.dp) {
+    val appTheme = LocalAppTheme.current
     if (LocalCuteTheme.current) {
         CuteDashedDivider()
+        return
+    }
+    if (appTheme == AppTheme.BENTO) {
+        Spacer(Modifier.height(2.dp))
+        return
+    }
+    if (appTheme == AppTheme.LIQUID_GLASS) {
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .padding(start = inset)
+                .height(0.5.dp)
+                .background(GlassTokens.hairline())
+        )
+        return
+    }
+    if (appTheme == AppTheme.ANIME) {
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .padding(start = inset)
+                .height(1.dp)
+                .background(AnimeTokens.neonViolet.copy(alpha = 0.22f))
+        )
         return
     }
     HorizontalDivider(
@@ -844,8 +966,77 @@ private fun ListRow(
     onClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
+    val appTheme = LocalAppTheme.current
     if (LocalCuteTheme.current) {
         CuteListRow(title, supporting, leadingIcon, onClick, trailing, modifier)
+        return
+    }
+    if (appTheme == AppTheme.BENTO) {
+        BentoRow(
+            title = title,
+            subtitle = supporting,
+            icon = leadingIcon,
+            iconTint = leadingTint,
+            trailing = trailing,
+            onClick = onClick,
+            modifier = modifier
+        )
+        return
+    }
+    if (appTheme == AppTheme.LIQUID_GLASS) {
+        GlassRow(
+            title = title,
+            subtitle = supporting,
+            leading = if (leadingIcon != null) {
+                {
+                    Icon(
+                        leadingIcon,
+                        contentDescription = null,
+                        tint = leadingTint ?: MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(22.dp)
+                    )
+                }
+            } else null,
+            trailing = trailing,
+            showDivider = false,
+            onClick = onClick,
+            modifier = modifier
+        )
+        return
+    }
+    if (appTheme == AppTheme.ANIME) {
+        AnimeRow(
+            title = title,
+            subtitle = supporting,
+            leading = if (leadingIcon != null) {
+                {
+                    Box(
+                        Modifier
+                            .size(30.dp)
+                            .background(
+                                (leadingTint ?: AnimeTokens.neonPink).copy(alpha = 0.18f),
+                                RoundedCornerShape(8.dp)
+                            )
+                            .border(
+                                1.dp,
+                                (leadingTint ?: AnimeTokens.neonPink).copy(alpha = 0.6f),
+                                RoundedCornerShape(8.dp)
+                            ),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            leadingIcon,
+                            contentDescription = null,
+                            tint = leadingTint ?: AnimeTokens.neonPink,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                }
+            } else null,
+            trailing = trailing,
+            onClick = onClick,
+            modifier = modifier
+        )
         return
     }
     ListItem(
@@ -886,7 +1077,7 @@ private fun ListRow(
 }
 
 @Composable
-private fun InfoText(text: String) {
+internal fun InfoText(text: String) {
     Text(
         text,
         style = MaterialTheme.typography.bodySmall,
@@ -895,7 +1086,7 @@ private fun InfoText(text: String) {
 }
 
 @Composable
-private fun FieldLabel(text: String) {
+internal fun FieldLabel(text: String) {
     Text(
         text,
         style = MaterialTheme.typography.labelLarge,
@@ -907,16 +1098,23 @@ private fun FieldLabel(text: String) {
 // neutral label, so the text always keeps its contrast.
 @Composable
 private fun StatusBadge(phase: Phase) {
+    when (LocalAppTheme.current) {
+        AppTheme.LIQUID_GLASS -> { GlassPill(statusText(phase), statusColor(phase)); return }
+        AppTheme.ANIME -> { AnimePill(statusText(phase), statusColor(phase)); return }
+        AppTheme.BENTO -> { BentoStatusChip(statusText(phase), statusColor(phase)); return }
+        else -> Unit
+    }
     M3StatusBadge(phase = phase, label = statusText(phase))
 }
 
-private data class Permissions(
+internal data class Permissions(
     val overlay: Boolean,
     val battery: Boolean,
     val notifications: Boolean,
-    val shizuku: Boolean,
+    val adb: Boolean,
     val captureReady: Boolean,
-    val allFilesAccess: Boolean
+    val allFilesAccess: Boolean,
+    val accessibility: Boolean
 )
 
 private fun readPermissions(context: Context): Permissions {
@@ -927,23 +1125,26 @@ private fun readPermissions(context: Context): Permissions {
         ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) ==
             PackageManager.PERMISSION_GRANTED
     } else true
-    val shizukuGranted = runCatching {
-        Shizuku.pingBinder() && Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED
-    }.getOrDefault(false)
+    val adbConnected = tcuongdz.neko.record.power.NekoAdb.isConnected()
     val allFilesAccess = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
         Environment.isExternalStorageManager()
     } else true
+    val accessibilityEnabled = runCatching {
+        val enabled = SystemSettings.Secure.getString(context.contentResolver, SystemSettings.Secure.ENABLED_ACCESSIBILITY_SERVICES).orEmpty()
+        enabled.contains(context.packageName, ignoreCase = true) && enabled.contains("DimToggleAccessibilityService", ignoreCase = true)
+    }.getOrDefault(false)
     return Permissions(
         overlay = overlay,
         battery = battery,
         notifications = notifications,
-        shizuku = shizukuGranted,
+        adb = adbConnected,
         captureReady = MonitorBus.state.value.hasProjection,
-        allFilesAccess = allFilesAccess
+        allFilesAccess = allFilesAccess,
+        accessibility = accessibilityEnabled
     )
 }
 
-private fun statusText(phase: Phase): String = when (phase) {
+internal fun statusText(phase: Phase): String = when (phase) {
     Phase.IDLE -> "Chưa chạy"
     Phase.WAITING -> "Đang chờ"
     Phase.OPENING -> "Đang mở"
@@ -953,12 +1154,12 @@ private fun statusText(phase: Phase): String = when (phase) {
 }
 
 // Fixed status colors. They stay readable with every theme, in light and dark.
-private val StatusLiveColor = Color(0xFF1B873B)
-private val StatusWarnColor = Color(0xFFB25300)
+internal val StatusLiveColor = Color(0xFF1B873B)
+internal val StatusWarnColor = Color(0xFFB25300)
 private val StatusInfoColor = Color(0xFF0A6FEB)
 
 @Composable
-private fun statusColor(phase: Phase): Color = when (phase) {
+internal fun statusColor(phase: Phase): Color = when (phase) {
     Phase.LIVE -> StatusLiveColor
     Phase.REBOOT, Phase.ENDING -> StatusWarnColor
     Phase.OPENING -> StatusInfoColor
@@ -976,7 +1177,9 @@ private fun MonitorTab(
     permissions: Permissions,
     onOverlayPermission: () -> Unit,
     onBatteryPermission: () -> Unit,
-    onShizukuPermission: () -> Unit,
+    onAdbPairWireless: (Int, String) -> Unit,
+    onAdbConnect: (String, Int) -> Unit,
+    onAdbTest: () -> Unit,
     onGrantCapture: () -> Unit,
     onTestCapture: () -> Unit,
     onNotificationSettings: () -> Unit,
@@ -986,11 +1189,33 @@ private fun MonitorTab(
     val context = LocalContext.current
     val targets = LocalTutorialTargets.current
 
+    if (LocalAppTheme.current == AppTheme.BENTO) {
+        BentoHomeScreen(
+            settings, onUpdate, state, permissions, onStart, onStop,
+            onOverlayPermission, onBatteryPermission, onNotificationSettings, scrollState,
+            onGrantCapture
+        )
+        return
+    }
+    if (LocalAppTheme.current == AppTheme.ANIME) {
+        AnimeHomeScreen(
+            settings, onUpdate, state, permissions, onStart, onStop,
+            onOverlayPermission, onBatteryPermission, onNotificationSettings, scrollState,
+            onGrantCapture
+        )
+        return
+    }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(scrollState)
-            .padding(horizontal = 16.dp, vertical = 16.dp),
+            .padding(
+                start = 16.dp,
+                end = 16.dp,
+                top = 16.dp + LocalGlassInsets.current.calculateTopPadding(),
+                bottom = 16.dp + LocalGlassInsets.current.calculateBottomPadding()
+            ),
         verticalArrangement = Arrangement.spacedBy(24.dp)
     ) {
         val cute = LocalCuteTheme.current
@@ -1012,15 +1237,85 @@ private fun MonitorTab(
                 }
             )
         }
+        val glassTheme = LocalAppTheme.current == AppTheme.LIQUID_GLASS
+        val animeTheme = LocalAppTheme.current == AppTheme.ANIME
         if (!cute) {
+        val statusModifier = Modifier
+            .fillMaxWidth()
+            .onGloballyPositioned { targets["home.status"] = it.boundsInRoot() }
+        val statusBody: @Composable ColumnScope.() -> Unit = {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(NekoSpacing.sm)
+                ) {
+                    Box(
+                        Modifier
+                            .size(8.dp)
+                            .clip(CircleShape)
+                            .background(statusColor(state.phase))
+                    )
+                    Text(
+                        "Trạng thái",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Text(
+                    statusText(state.phase),
+                    style = MaterialTheme.typography.headlineLarge,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                if (state.details.isNotBlank()) {
+                    Text(
+                        state.details,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+
+                AnimatedVisibility(
+                    visible = state.currentBitrateKbps > 0,
+                    enter = fadeIn(tween(220)) + expandVertically(tween(220)),
+                    exit = fadeOut(tween(150)) + shrinkVertically(tween(150))
+                ) {
+                    Text(
+                        "Bitrate thật: ${state.currentBitrateKbps} kbps",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+
+                Text(
+                    if (state.running) "Đang theo dõi. Bấm nút bên dưới để dừng."
+                    else                 "Bấm nút bên dưới để bắt đầu theo dõi.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        if (glassTheme) {
+            GlassCard(modifier = statusModifier) {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) { statusBody() }
+            }
+        } else if (animeTheme) {
+            AnimeCard(title = "Trạng thái", rarity = AnimeRarity.SSR, modifier = statusModifier) {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) { statusBody() }
+            }
+        } else {
             M3HeroStatusCard(
                 phase = state.phase,
                 statusLabel = statusText(state.phase),
                 running = state.running,
                 details = state.details,
                 bitrateKbps = state.currentBitrateKbps,
-                modifier = Modifier.onGloballyPositioned { targets["home.status"] = it.boundsInRoot() }
+                modifier = statusModifier
             )
+        }
+        }
+
+        Section("Quyền quay màn hình") {
+            CaptureGrantBar(state, settings, onUpdate, onGrantCapture)
         }
 
         Section(
@@ -1047,13 +1342,6 @@ private fun MonitorTab(
                 permissions.notifications,
                 "Bật",
                 onNotificationSettings
-            )
-            RowDivider()
-            PermissionRow(
-                "Shizuku (restart máy)",
-                permissions.shizuku,
-                "Cấp",
-                onShizukuPermission
             )
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                 RowDivider()
@@ -1142,7 +1430,7 @@ private fun PermissionRow(
 }
 
 @Composable
-private fun UpdateSectionContent(
+internal fun UpdateSectionContent(
     settings: Settings,
     onUpdate: ((Settings) -> Settings) -> Unit
 ) {
@@ -1340,6 +1628,10 @@ private fun OutputTab(
     scrollState: ScrollState = rememberScrollState()
 ) {
     val targets = LocalTutorialTargets.current
+    if (LocalAppTheme.current == AppTheme.ANIME) {
+        AnimeOutputScreen(settings, onUpdate, scrollState)
+        return
+    }
     TabContent(scrollState = scrollState) {
         if (LocalCuteTheme.current) {
             CutePageHeader(
@@ -1427,6 +1719,10 @@ private fun EndTab(
     scrollState: ScrollState = rememberScrollState()
 ) {
     val targets = LocalTutorialTargets.current
+    if (LocalAppTheme.current == AppTheme.ANIME) {
+        AnimeEndScreen(settings, onUpdate, scrollState)
+        return
+    }
     TabContent(scrollState = scrollState) {
         if (LocalCuteTheme.current) {
             CutePageHeader(
@@ -1464,7 +1760,7 @@ private fun EndTab(
                 )
                 Spacer(Modifier.height(12.dp))
                 NumberRow("Chu kỳ đọc màn hình (giây)", settings.endCheckIntervalSeconds) { v ->
-                    onUpdate { it.copy(endCheckIntervalSeconds = v.coerceIn(2, 60)) }
+                    onUpdate { it.copy(endCheckIntervalSeconds = v.coerceIn(1, 60)) }
                 }
                 Spacer(Modifier.height(8.dp))
                 InfoText(
@@ -1485,7 +1781,7 @@ private fun EndTab(
                 ChipRow(
                     options = listOf(
                         RebootMethod.ROOT to "Root",
-                        RebootMethod.SHIZUKU to "Shizuku",
+                        RebootMethod.ADB to "ADB",
                         RebootMethod.DEVICE_OWNER to "Device Owner"
                     ),
                     selected = settings.rebootMethod,
@@ -1497,11 +1793,91 @@ private fun EndTab(
                 }
                 Spacer(Modifier.height(8.dp))
                 InfoText(
-                    "Root: cần su. Shizuku: mở Shizuku và cấp quyền cho app. " +
+                    "Root: cần su. ADB: ghép đôi Wireless debugging hoặc kết nối ADB trong Nâng cao. " +
                         "Device Owner: cài bằng ADB (xem README)."
                 )
             }
         }
+
+        Section("Điều khiển từ xa") {
+            RemoteControlContent(settings, onUpdate)
+        }
+    }
+}
+
+/** Button that asks for the screen capture permission and says what its state is. */
+@Composable
+internal fun CaptureGrantBar(
+    state: MonitorState,
+    settings: Settings,
+    onUpdate: ((Settings) -> Settings) -> Unit,
+    onGrant: () -> Unit
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Button(onClick = onGrant, enabled = !state.capturing, modifier = Modifier.fillMaxWidth()) {
+            Text(if (state.hasProjection) "Tắt quyền quay màn hình" else "Xin quyền quay màn hình")
+        }
+        InfoText(
+            if (state.hasProjection) {
+                "Đã có quyền quay màn hình. Quyền được giữ mãi: bắt đầu, dừng theo dõi hay đổi tài khoản đều không mất. Chỉ mất khi bạn tắt quyền."
+            } else {
+                "Chưa có quyền quay màn hình. Bấm nút để cấp, xong app tự chờ live và không tự bỏ quyền."
+            }
+        )
+        SwitchRow(
+            "Giữ màn hình luôn sáng",
+            "Màn hình không tự tắt khi app đang chạy",
+            settings.keepScreenOn
+        ) { v -> onUpdate { it.copy(keepScreenOn = v) } }
+    }
+}
+
+/** Switch, port and secret token of the remote control server. */
+@Composable
+internal fun RemoteControlContent(
+    settings: Settings,
+    onUpdate: ((Settings) -> Settings) -> Unit
+) {
+    SwitchRow(
+        "Cho điện thoại khác điều khiển",
+        "Mở trang web để xem trạng thái và đổi tài khoản, kênh, cài đặt",
+        settings.remoteEnabled
+    ) { v ->
+        onUpdate {
+            it.copy(
+                remoteEnabled = v,
+                remoteToken = if (v && it.remoteToken.length < 8)
+                    tcuongdz.neko.record.remote.RemoteServer.newToken() else it.remoteToken
+            )
+        }
+    }
+    if (settings.remoteEnabled) {
+        Spacer(Modifier.height(12.dp))
+        NumberRow("Cổng", settings.remotePort) { v ->
+            onUpdate { it.copy(remotePort = v.coerceIn(1024, 65535)) }
+        }
+        Spacer(Modifier.height(12.dp))
+        TextFieldRow(
+            "Mã truy cập",
+            settings.remoteToken,
+            { v -> onUpdate { it.copy(remoteToken = v.trim()) } }
+        )
+        TextButton(onClick = {
+            onUpdate { it.copy(remoteToken = tcuongdz.neko.record.remote.RemoteServer.newToken()) }
+        }) { Text("Tạo mã mới") }
+        val addresses = remember(settings.remoteEnabled) {
+            tcuongdz.neko.record.remote.RemoteServer.localAddresses()
+        }
+        Spacer(Modifier.height(4.dp))
+        InfoText(
+            "Trên điện thoại kia mở trình duyệt, vào: " +
+                (addresses.joinToString("  hoặc  ") { "http://$it:${settings.remotePort}" }
+                    .ifBlank { "(chưa có mạng)" }) +
+                ", rồi nhập mã truy cập. Cùng Wi-Fi thì dùng được ngay. " +
+                "Khi ở xa nhà: cài Tailscale (miễn phí) trên cả hai máy và dùng địa chỉ Tailscale của máy này. " +
+                "Đừng mở cổng này thẳng ra Internet. Bắt đầu quay lại sau khi mất quyền màn hình " +
+                "vẫn phải chạm xác nhận trên máy quay, Android không cho làm từ xa."
+        )
     }
 }
 
@@ -1513,8 +1889,15 @@ private fun LogTab() {
     val targets = LocalTutorialTargets.current
     val cute = LocalCuteTheme.current
     val lines = state.log
+    if (LocalAppTheme.current == AppTheme.ANIME) {
+        AnimeLogScreen()
+        return
+    }
     if (cute) {
         val p = LocalCutePalette.current
+        val logStagger = remember { CuteStagger() }
+        val rowOrder = remember { 1 }
+        CompositionLocalProvider(LocalCuteStagger provides logStagger) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -1530,7 +1913,7 @@ private fun LogTab() {
                 subtitle = "Bé ghi lại hết ở đây nè 📒"
             )
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().cuteStaggerIn(rowOrder),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
@@ -1547,7 +1930,7 @@ private fun LogTab() {
                     )
                 }
             }
-            CuteNotebookContainer(modifier = Modifier.heightIn(min = 180.dp)) {
+            CuteNotebookContainer(modifier = Modifier.heightIn(min = 180.dp).cuteStaggerIn(2)) {
                 if (lines.isEmpty()) {
                     Text(
                         "Log hiện ở đây khi app chạy… 🐾",
@@ -1564,6 +1947,7 @@ private fun LogTab() {
             }
             Spacer(Modifier.height(NekoSpacing.xxl))
         }
+        }
         return
     }
     LazyColumn(
@@ -1573,8 +1957,8 @@ private fun LogTab() {
         contentPadding = PaddingValues(
             start = NekoSpacing.lg,
             end = NekoSpacing.lg,
-            top = NekoSpacing.md,
-            bottom = NekoSpacing.xxl
+            top = NekoSpacing.md + LocalGlassInsets.current.calculateTopPadding(),
+            bottom = NekoSpacing.xxl + LocalGlassInsets.current.calculateBottomPadding()
         ),
         verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
@@ -1623,13 +2007,9 @@ private fun LogTab() {
         }
         if (lines.isEmpty()) {
             item(key = "empty") {
-                Surface(
-                    shape = RoundedCornerShape(24.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainerLow,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .m3Enter(1)
-                ) {
+                val glass = LocalAppTheme.current == AppTheme.LIQUID_GLASS
+                val anime = LocalAppTheme.current == AppTheme.ANIME
+                val emptyBody: @Composable () -> Unit = {
                     Column(
                         modifier = Modifier.padding(
                             vertical = 40.dp,
@@ -1659,6 +2039,17 @@ private fun LogTab() {
                         )
                     }
                 }
+                if (glass) {
+                    GlassCard(modifier = Modifier.fillMaxWidth()) { emptyBody() }
+                } else if (anime) {
+                    AnimeCard(rarity = AnimeRarity.R, modifier = Modifier.fillMaxWidth()) { emptyBody() }
+                } else {
+                    Surface(
+                        shape = MaterialTheme.shapes.medium,
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        modifier = Modifier.fillMaxWidth()
+                    ) { emptyBody() }
+                }
             }
         }
         items(lines) { line ->
@@ -1670,7 +2061,7 @@ private fun LogTab() {
 // ------------------------------------------------------------- small parts
 
 @Composable
-private fun TextFieldRow(
+internal fun TextFieldRow(
     label: String,
     value: String,
     onChange: (String) -> Unit,
@@ -1707,7 +2098,7 @@ private fun TextFieldRow(
 }
 
 @Composable
-private fun NumberRow(label: String, value: Int, onChange: (Int) -> Unit) {
+internal fun NumberRow(label: String, value: Int, onChange: (Int) -> Unit) {
     var text by remember { mutableStateOf(value.toString()) }
     var focused by remember { mutableStateOf(false) }
     val latestValue by androidx.compose.runtime.rememberUpdatedState(value)
@@ -1761,45 +2152,54 @@ private fun NumberRow(label: String, value: Int, onChange: (Int) -> Unit) {
 }
 
 @Composable
-private fun SwitchRow(
+internal fun SwitchRow(
     label: String,
     description: String,
     checked: Boolean,
     onChange: (Boolean) -> Unit
 ) {
     val cute = LocalCuteTheme.current
-    ListItem(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
-            .toggleable(value = checked, role = Role.Switch, onValueChange = onChange),
-        headlineContent = { Text(label, style = MaterialTheme.typography.bodyLarge) },
-        supportingContent = {
-            Text(
-                description,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        },
-        trailingContent = {
+    val appTheme = LocalAppTheme.current
+    ListRow(
+        title = label,
+        supporting = description,
+        trailing = {
             if (cute) {
                 CuteSwitch(checked = checked, onChange = onChange)
+            } else if (appTheme == AppTheme.BENTO) {
+                BentoSwitch(checked = checked)
+            } else if (appTheme == AppTheme.LIQUID_GLASS) {
+                GlassSwitch(checked = checked, onChange = onChange)
+            } else if (appTheme == AppTheme.ANIME) {
+                AnimeSwitch(checked = checked)
             } else {
                 M3ExpressiveSwitch(checked = checked, onCheckedChange = null)
             }
         },
-        colors = ListItemDefaults.colors(containerColor = Color.Transparent)
+        onClick = { onChange(!checked) }
     )
 }
 
 @Composable
-private fun <T> ChipRow(
+internal fun <T> ChipRow(
     options: List<Pair<T, String>>,
     selected: T,
     onSelect: (T) -> Unit
 ) {
     if (LocalCuteTheme.current) {
         CutePillRow(options, selected, onSelect)
+        return
+    }
+    if (LocalAppTheme.current == AppTheme.LIQUID_GLASS) {
+        GlassChipRow(options, selected, onSelect)
+        return
+    }
+    if (LocalAppTheme.current == AppTheme.BENTO) {
+        BentoChipRow(options, selected, onSelect)
+        return
+    }
+    if (LocalAppTheme.current == AppTheme.ANIME) {
+        AnimeChipRow(options, selected, onSelect)
         return
     }
     M3SegmentedChipRow(
@@ -1811,6 +2211,11 @@ private fun <T> ChipRow(
 
 // ------------------------------------------------------------- tab: settings
 
+/**
+ * Settings page. In the Cute theme, opening a section slides the new page in from
+ * the right (translateX 36 + scale .97, 440ms) and going back slides it in from
+ * the left, like viewTransition("push"/"pop") on the NekoAutolive web UI.
+ */
 @Composable
 private fun SettingsTab(
     settings: Settings,
@@ -1818,6 +2223,56 @@ private fun SettingsTab(
     onSignInYouTube: () -> Unit,
     onPickTokenFile: () -> Unit,
     onPickRecordingLocation: () -> Unit,
+    onAdbPairWireless: (Int, String) -> Unit = { _, _ -> },
+    onAdbPairAuto: () -> Unit = {},
+    onAdbConnect: (String, Int) -> Unit = { _, _ -> },
+    onAdbTest: () -> Unit = {},
+    scrollState: ScrollState = rememberScrollState(),
+    section: String? = null,
+    onSectionChange: (String?) -> Unit = {},
+    onStartTutorial: () -> Unit = {}
+) {
+    if (!LocalCuteTheme.current) {
+        SettingsTabBody(
+            settings, onUpdate, onSignInYouTube, onPickTokenFile, onPickRecordingLocation,
+            onAdbPairWireless, onAdbPairAuto, onAdbConnect, onAdbTest, scrollState,
+            section, onSectionChange, onStartTutorial
+        )
+        return
+    }
+    LaunchedEffect(section) { scrollState.scrollTo(0) }
+    val push = with(LocalDensity.current) { 36.dp.roundToPx() }
+    val pop = with(LocalDensity.current) { 30.dp.roundToPx() }
+    AnimatedContent(
+        targetState = section,
+        transitionSpec = {
+            val forward = targetState != null
+            (slideInHorizontally(tween(440, easing = CutePlushEase)) { if (forward) push else -pop } +
+                scaleIn(initialScale = 0.97f, animationSpec = tween(440, easing = CutePlushEase)) +
+                fadeIn(tween(260, easing = CuteSilkEase)))
+                .togetherWith(fadeOut(tween(90)))
+        },
+        label = "settingsSection"
+    ) { current ->
+        SettingsTabBody(
+            settings, onUpdate, onSignInYouTube, onPickTokenFile, onPickRecordingLocation,
+            onAdbPairWireless, onAdbPairAuto, onAdbConnect, onAdbTest, scrollState,
+            current, onSectionChange, onStartTutorial
+        )
+    }
+}
+
+@Composable
+private fun SettingsTabBody(
+    settings: Settings,
+    onUpdate: ((Settings) -> Settings) -> Unit,
+    onSignInYouTube: () -> Unit,
+    onPickTokenFile: () -> Unit,
+    onPickRecordingLocation: () -> Unit,
+    onAdbPairWireless: (Int, String) -> Unit = { _, _ -> },
+    onAdbPairAuto: () -> Unit = {},
+    onAdbConnect: (String, Int) -> Unit = { _, _ -> },
+    onAdbTest: () -> Unit = {},
     scrollState: ScrollState = rememberScrollState(),
     section: String? = null,
     onSectionChange: (String?) -> Unit = {},
@@ -1847,7 +2302,11 @@ private fun SettingsTab(
         label = "settingsSection"
     ) { activeSection ->
     TabContent(scrollState = if (activeSection == null) scrollState else rememberScrollState()) {
-        if (activeSection == null) {
+        if (activeSection == null && LocalAppTheme.current == AppTheme.BENTO) {
+            BentoSettingsMenu(onSectionChange, onStartTutorial)
+        } else if (activeSection == null && LocalAppTheme.current == AppTheme.ANIME) {
+            AnimeSettingsMenu(onSectionChange, onStartTutorial)
+        } else if (activeSection == null) {
             if (cute) {
                 CutePageHeader(
                     title = "Cài đặt",
@@ -1868,13 +2327,7 @@ private fun SettingsTab(
                     }
                 )
             }
-            if (LocalCuteTheme.current) {
-                CuteSectionCard("Hướng dẫn", "Xem lại cách dùng NekoRecord") {
-                    tutorialRow()
-                }
-            } else {
-                Section("Hướng dẫn", "Xem lại cách dùng NekoRecord") { tutorialRow() }
-            }
+            Section("Hướng dẫn", "Xem lại cách dùng NekoRecord") { tutorialRow() }
 
             Section(
                 "Chức năng",
@@ -1927,10 +2380,27 @@ private fun SettingsTab(
                     onClick = { onSectionChange("floating") },
                     trailing = { Icon(Icons.Rounded.ChevronRight, contentDescription = null) }
                 )
+                RowDivider()
+                ListRow(
+                    "Màn hình",
+                    "Ảnh che màn hình, giảm sáng",
+                    Icons.Rounded.Visibility,
+                    onClick = { onSectionChange("screen") },
+                    trailing = { Icon(Icons.Rounded.ChevronRight, contentDescription = null) }
+                )
+                RowDivider()
+                ListRow(
+                    "Nâng cao",
+                    "Kết nối ADB để restart máy",
+                    Icons.Rounded.Settings,
+                    onClick = { onSectionChange("advanced") },
+                    trailing = { Icon(Icons.Rounded.ChevronRight, contentDescription = null) }
+                )
             }
         } else {
             when (activeSection) {
                 "appearance" -> {
+                    LanguageSection(settings, onUpdate)
                     Section("Chế độ hiển thị", "Sáng, tối hoặc theo hệ thống.") {
                         ChipRow(
                             options = listOf(
@@ -1953,8 +2423,11 @@ private fun SettingsTab(
                     Section("Theme", "Đổi là thấy ngay, không cần khởi động lại.") {
                         ChipRow(
                             options = listOf(
+                                AppTheme.CUTE to "Cute",
                                 AppTheme.MATERIAL to "Material 3",
-                                AppTheme.CUTE to "Cute"
+                                AppTheme.BENTO to "Bento",
+                                AppTheme.ANIME to "Anime Game",
+                                AppTheme.LIQUID_GLASS to "Liquid Glass"
                             ),
                             selected = settings.appTheme,
                             onSelect = { theme ->
@@ -1963,9 +2436,13 @@ private fun SettingsTab(
                         )
                         Spacer(Modifier.height(8.dp))
                         InfoText(
-                            if (settings.appTheme == AppTheme.CUTE)
-                                "Cute: nền kem chấm bi, thẻ pastel, chữ tròn, thanh tab nổi."
-                            else "Material 3: kiểu Pixel, màu theo hệ thống."
+                            when (settings.appTheme) {
+                                AppTheme.CUTE -> "Cute: nền kem chấm bi, thẻ pastel, chữ tròn, thanh tab nổi."
+                                AppTheme.LIQUID_GLASS -> "Liquid Glass: kiểu iOS Settings — group list, tab bar trong mờ, large title, spring."
+                                AppTheme.ANIME -> "Anime Gacha: card nổi, badge rarity, dock game, glow neon (không dùng Material nav)."
+                                AppTheme.BENTO -> "Bento: nền giấy ấm, ô màu pastel to nhỏ, tab dạng viên thuốc phía trên."
+                                AppTheme.MATERIAL -> "Material 3: kiểu Pixel, màu theo hệ thống."
+                            }
                         )
                     }
                     if (settings.appTheme == AppTheme.CUTE) {
@@ -2105,25 +2582,11 @@ private fun SettingsTab(
                             onSelect = { v -> onUpdate { it.copy(ytPrivacy = v) } }
                         )
                         Spacer(Modifier.height(16.dp))
-                        FieldLabel("Độ phân giải")
+                        FieldLabel("Độ phân giải & FPS")
                         Spacer(Modifier.height(8.dp))
-                        ChipRow(
-                            options = listOf(
-                                "720p" to "720p",
-                                "1080p" to "1080p",
-                                "480p" to "480p",
-                                "240p" to "240p"
-                            ),
-                            selected = settings.ytResolution,
-                            onSelect = { v -> onUpdate { it.copy(ytResolution = v) } }
-                        )
-                        Spacer(Modifier.height(16.dp))
-                        FieldLabel("FPS")
-                        Spacer(Modifier.height(8.dp))
-                        ChipRow(
-                            options = listOf("30fps" to "30 fps", "60fps" to "60 fps"),
-                            selected = settings.ytFrameRate,
-                            onSelect = { v -> onUpdate { it.copy(ytFrameRate = v) } }
+                        InfoText(
+                            "${settings.streamQuality.videoWidth} x ${settings.streamQuality.videoHeight} px, " +
+                                "${settings.streamQuality.fps} fps. Sửa ở Cài đặt livestream."
                         )
                         Spacer(Modifier.height(8.dp))
                         SwitchRow(
@@ -2159,14 +2622,193 @@ private fun SettingsTab(
                     Section("Bóng nổi", "Bóng NekoRecord nổi trên màn hình.") {
                         SwitchRow(
                             "Bật bóng nổi",
-                            "Hiện bóng NekoRecord, Settings, Start trên màn hình",
+                            "Menu gồm NekoRecord, Cài đặt, Bắt đầu; khi quay có Dừng, Tạm dừng, Che màn",
                             settings.floatingBallEnabled
                         ) { v -> onUpdate { it.copy(floatingBallEnabled = v) } }
+                        Spacer(Modifier.height(8.dp))
+                        FieldLabel("Kích thước bóng: ${settings.floatingBallSizePercent}%")
+                        NekoSlider(
+                            value = settings.floatingBallSizePercent.toFloat(),
+                            onValueChange = { v ->
+                                val p = (v / 5f).roundToInt() * 5
+                                if (p != settings.floatingBallSizePercent) {
+                                    onUpdate { it.copy(floatingBallSizePercent = p) }
+                                }
+                            },
+                            valueRange = 50f..180f
+                        )
                         Spacer(Modifier.height(8.dp))
                         InfoText(
                             "Chạm bóng để mở menu. Giữ và kéo để đổi vị trí. " +
                                 "Bấm ✕ để thu menu lại. Bóng tự bật lại khi khởi động máy."
                         )
+                    }
+                }
+                "screen" -> {
+                    Section(
+                        "Ảnh che màn hình",
+                        "Khi bấm Che màn hoặc Tạm dừng trên bóng nổi, người xem chỉ thấy ảnh này."
+                    ) {
+                        CoverImagePicker()
+                    }
+                    val context = LocalContext.current
+                    var dimmed by remember { mutableStateOf(tcuongdz.neko.record.power.ScreenDimmer.isDimmed) }
+                    Section("Giảm sáng màn hình (dim)", "Bật/tắt và chỉnh mức giảm sáng. Hoạt động cả khi chưa live và đang live.") {
+                        LaunchedEffect(settings.dimLevelPercent, settings.dimColor) {
+                            tcuongdz.neko.record.power.ScreenDimmer.setLevel(settings.dimLevelPercent / 100f)
+                            tcuongdz.neko.record.power.ScreenDimmer.setColor(settings.dimColor.color.toInt())
+                        }
+                        SwitchRow(
+                            "Giảm sáng khi chuẩn bị live",
+                            "Bật dim trong quá trình mở TikTok và chuẩn bị stream.",
+                            settings.dimWhenPreparingLive
+                        ) { v -> onUpdate { it.copy(dimWhenPreparingLive = v) } }
+                        Spacer(Modifier.height(8.dp))
+                        SwitchRow(
+                            "Giảm sáng khi đang live",
+                            "Giữ dim trong suốt thời gian live để tiết kiệm pin.",
+                            settings.dimWhileLive
+                        ) { v -> onUpdate { it.copy(dimWhileLive = v) } }
+                        Spacer(Modifier.height(8.dp))
+                        FieldLabel("Màu dim")
+                        ChipRow(
+                            options = tcuongdz.neko.record.data.DimColor.values().map { it to it.label },
+                            selected = settings.dimColor,
+                            onSelect = { c -> onUpdate { it.copy(dimColor = c) } }
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        NumberRow("Mức giảm sáng (%)", settings.dimLevelPercent) { v ->
+                            val p = v.coerceIn(50, 98)
+                            onUpdate { it.copy(dimLevelPercent = p) }
+                            tcuongdz.neko.record.power.ScreenDimmer.setLevel(p / 100f)
+                        }
+                        Spacer(Modifier.height(8.dp))
+                        Button(
+                            onClick = {
+                                dimmed = tcuongdz.neko.record.power.ScreenDimmer.toggle(context)
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text(if (dimmed) "Tắt giảm sáng" else "Bật giảm sáng ngay") }
+                        Spacer(Modifier.height(8.dp))
+                        OutlinedButton(
+                            onClick = {
+                                val i = Intent(SystemSettings.ACTION_ACCESSIBILITY_SETTINGS)
+                                i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                context.startActivity(i)
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text("Mở cài đặt Trợ năng (phím tắt giảm sáng)") }
+                        Spacer(Modifier.height(8.dp))
+                        InfoText(
+                            "Giảm sáng giúp tiết kiệm pin và hạn chế ánh sáng màn hình. Khi đã giảm sáng, chỉnh mức/màu ở trên áp dụng ngay. Dùng phím Giảm âm lượng 3 lần nhanh để bật/tắt (cần bật NekoRecord trong Trợ năng)."
+                        )
+                    }
+                }
+                "advanced" -> {
+                    val context = LocalContext.current
+                    val coroutineScope = rememberCoroutineScope()
+                    Section(
+                        "ADB (dùng để restart máy)",
+                        "NekoRecord kết nối tới adb của chính máy này. Sau khi ghép đôi, chỉ cần bấm Bắt đầu. ADB dùng cho restart máy sau live."
+                    ) {
+                        val connected = NekoAdb.isConnected()
+                        InfoText(
+                            if (connected) "Đã kết nối ADB."
+                            else "Chưa kết nối ADB. Dùng một trong hai cách bên dưới."
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        OutlinedButton(
+                            onClick = {
+                                val intent = Intent("com.android.settings.APPLICATION_DEVELOPMENT_SETTINGS")
+                                runCatching { context.startActivity(intent) }
+                                    .onFailure {
+                                        runCatching {
+                                            context.startActivity(Intent(SystemSettings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS))
+                                        }.onFailure {
+                                            runCatching { context.startActivity(Intent(SystemSettings.ACTION_SETTINGS)) }
+                                        }
+                                    }
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text("Mở Tùy chọn nhà phát triển") }
+                    }
+                    Section(
+                        "1. Wireless debugging (khuyên dùng)",
+                        "NekoRecord tự tìm cổng ghép đôi. Bạn chỉ nhập mã 6 số."
+                    ) {
+                        Button(
+                            onClick = onAdbPairAuto,
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text("Ghép đôi tự động") }
+                        Spacer(Modifier.height(8.dp))
+                        InfoText(
+                            "Bấm nút trên, rồi mở Tùy chọn nhà phát triển > Gỡ lỗi qua mạng không dây > " +
+                                "Ghép đôi thiết bị bằng mã ghép đôi. NekoRecord hiện thông báo, bạn bấm Trả lời " +
+                                "và nhập mã 6 số đang hiện trên màn hình. Không cần nhập cổng."
+                        )
+                        Spacer(Modifier.height(12.dp))
+                        var manual by rememberSaveable { mutableStateOf(false) }
+                        TextButton(onClick = { manual = !manual }) {
+                            Text(if (manual) "Ẩn nhập tay" else "Nhập tay (nếu tự động không thấy cổng)")
+                        }
+                        if (manual) {
+                            var port by rememberSaveable { mutableStateOf("") }
+                            var code by rememberSaveable { mutableStateOf("") }
+                            OutlinedTextField(
+                                value = port,
+                                onValueChange = { port = it.filter(Char::isDigit) },
+                                label = { Text("Cổng ghép đôi") },
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            Spacer(Modifier.height(8.dp))
+                            OutlinedTextField(
+                                value = code,
+                                onValueChange = { code = it.filter(Char::isDigit) },
+                                label = { Text("Mã ghép đôi 6 số") },
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            Spacer(Modifier.height(8.dp))
+                            Button(
+                                onClick = {
+                                    val p = port.toIntOrNull()
+                                    if (p == null || code.isBlank()) {
+                                        android.widget.Toast.makeText(context, "Nhập đủ cổng và mã", android.widget.Toast.LENGTH_SHORT).show()
+                                    } else {
+                                        onAdbPairWireless(p, code)
+                                    }
+                                },
+                                modifier = Modifier.fillMaxWidth()
+                            ) { Text("Ghép đôi") }
+                        }
+                        Spacer(Modifier.height(8.dp))
+                        InfoText(
+                            "Chỉ cần ghép đôi một lần. Sau đó NekoRecord tự tìm lại kết nối mỗi khi cần, miễn là Gỡ lỗi qua mạng không dây vẫn bật."
+                        )
+                    }
+                    Section(
+                        "2. ADB cổ điển (qua máy tính, một lần)",
+                        "Nối điện thoại với máy tính bằng cáp, bật USB debugging, rồi chạy `adb tcpip 5555` trên máy tính. Sau đó rút cáp, điện thoại vẫn giữ kết nối qua mạng."
+                    ) {
+                        TextFieldRow("Host", settings.adbHost, { v -> onUpdate { it.copy(adbHost = v) } })
+                        Spacer(Modifier.height(12.dp))
+                        TextFieldRow(
+                            "Port",
+                            settings.adbPort.toString(),
+                            { v -> onUpdate { it.copy(adbPort = v.toIntOrNull() ?: it.adbPort) } }
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        Button(
+                            onClick = { onAdbConnect(settings.adbHost, settings.adbPort) },
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text("Kết nối") }
+                    }
+                    Section("Kiểm tra kết nối") {
+                        OutlinedButton(
+                            onClick = onAdbTest,
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text("Thử lệnh ADB") }
                     }
                 }
             }
@@ -2183,6 +2825,10 @@ private fun QualitySettingsEditor(
     showKeyframe: Boolean,
     showAdaptive: Boolean
 ) {
+    val context = LocalContext.current
+    val configuration = LocalConfiguration.current
+    // Read the real window size and ratio, and again after a rotation.
+    val display = remember(context, configuration) { DisplayInfoReader.read(context) }
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         FieldLabel("Chế độ quay")
         ChipRow(
@@ -2191,67 +2837,55 @@ private fun QualitySettingsEditor(
                 Orientation.LANDSCAPE to "Quay ngang"
             ),
             selected = quality.orientation,
+            // Keep a preset in the same place and only turn the frame.
             onSelect = { o ->
-                onChange(
-                    if (quality.orientation == o) quality
-                    else quality.copy(
-                        orientation = o,
-                        videoWidth = quality.videoHeight,
-                        videoHeight = quality.videoWidth
-                    )
-                )
+                if (quality.orientation != o) {
+                    onChange(quality.copy(orientation = o).fittedTo(display.aspectRatio))
+                }
             }
         )
         Spacer(Modifier.height(6.dp))
         FieldLabel("Độ phân giải có sẵn")
-        val presets = listOf(
-            Triple("360p", 640, 360),
-            Triple("480p", 854, 480),
-            Triple("720p", 1280, 720),
-            Triple("1080p", 1920, 1080),
-            Triple("1440p", 2560, 1440)
+        // Each level keeps its short side and takes the long side from the phone ratio.
+        val levels = listOf(
+            "360p" to 360,
+            "480p" to 480,
+            "720p" to 720,
+            "1080p" to 1080,
+            "1440p" to 1440,
+            "2160p" to 2160
         )
-        val landscape = quality.orientation == Orientation.LANDSCAPE
-        val currentPreset = presets.firstOrNull { (_, w, h) ->
-            val targetW = if (landscape) w else h
-            val targetH = if (landscape) h else w
-            quality.videoWidth == targetW && quality.videoHeight == targetH
+        val presets = levels.map { (label, short) ->
+            label to quality.copy(videoWidth = short, videoHeight = short).fittedTo(display.aspectRatio)
+        }
+        val currentPreset = presets.firstOrNull { (_, q) ->
+            q.videoWidth == quality.videoWidth && q.videoHeight == quality.videoHeight
         }?.first ?: "custom"
         ChipRow(
             options = presets.map { it.first to it.first } + ("custom" to "Tự nhập"),
             selected = currentPreset,
             onSelect = { key ->
-                val preset = presets.firstOrNull { it.first == key }
-                if (preset != null) {
-                    val (_, w, h) = preset
-                    onChange(
-                        quality.copy(
-                            videoWidth = if (quality.orientation == Orientation.LANDSCAPE) w else h,
-                            videoHeight = if (quality.orientation == Orientation.LANDSCAPE) h else w
-                        )
-                    )
-                }
+                presets.firstOrNull { it.first == key }?.let { (_, q) -> onChange(q) }
             }
         )
-        val context = LocalContext.current
+        InfoText(
+            "Mức có sẵn theo tỉ lệ màn hình máy: mỗi mức giữ cạnh ngắn " +
+                "(360p = 360 px) và kéo cạnh dài cho vừa tỉ lệ."
+        )
+        val ratioLabel = display.aspectRatioStandard ?: display.aspectRatioExact
+        val orientationLabel = when (display.orientation) {
+            ScreenOrientation.PORTRAIT -> "dọc"
+            ScreenOrientation.LANDSCAPE -> "ngang"
+            else -> "không rõ"
+        }
+        InfoText(
+            "Màn hình máy: ${display.widthPx} x ${display.heightPx} px · $ratioLabel · " +
+                "${display.refreshRateHz.roundToInt()} Hz · $orientationLabel"
+        )
         OutlinedButton(
-            onClick = {
-                val dm = context.resources.displayMetrics
-                val w = dm.widthPixels.coerceAtLeast(1)
-                val h = dm.heightPixels.coerceAtLeast(1)
-                val shortSide = 1080
-                val longSide = (shortSide * maxOf(w, h) / minOf(w, h)).coerceIn(160, 4096)
-                val portrait = h >= w
-                onChange(
-                    quality.copy(
-                        orientation = if (portrait) Orientation.PORTRAIT else Orientation.LANDSCAPE,
-                        videoWidth = if (portrait) shortSide else longSide,
-                        videoHeight = if (portrait) longSide else shortSide
-                    )
-                )
-            },
+            onClick = { onChange(quality.fittedTo(display.aspectRatio)) },
             modifier = Modifier.fillMaxWidth()
-        ) { Text("Dùng tỉ lệ máy (tự fetch)") }
+        ) { Text("Dùng tỉ lệ máy (giữ mức chất lượng)") }
         NumberRow("Độ rộng (px)", quality.videoWidth) { v ->
             onChange(quality.copy(videoWidth = v.coerceIn(160, 4096)))
         }
@@ -2305,6 +2939,8 @@ private fun settingsSectionTitle(section: String?): String = when (section) {
     "youtube" -> "YouTube"
     "update" -> "Cập nhật ứng dụng"
     "floating" -> "Bóng nổi"
+    "screen" -> "Màn hình"
+    "advanced" -> "Nâng cao"
     else -> "Cài đặt"
 }
 
@@ -2438,4 +3074,247 @@ private fun TutorialDialog(onDismiss: () -> Unit) {
             OutlinedButton(onClick = onDismiss) { Text("Bỏ qua") }
         }
     )
+}
+
+@Composable
+private fun CoverImagePicker() {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var version by remember { mutableStateOf(0) }
+    val preview = remember(version) {
+        tcuongdz.neko.record.capture.CoverImage.render(context, 270, 480).asImageBitmap()
+    }
+    val hasCustom = remember(version) { tcuongdz.neko.record.capture.CoverImage.exists(context) }
+    val picker = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.GetContent()
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            val ok = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                tcuongdz.neko.record.capture.CoverImage.save(context, uri)
+            }
+            if (ok) version++
+            else android.widget.Toast.makeText(context, "Không đọc được ảnh", android.widget.Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    androidx.compose.foundation.Image(
+        bitmap = preview,
+        contentDescription = "Ảnh che màn hình hiện tại",
+        modifier = Modifier.fillMaxWidth().height(200.dp)
+    )
+    Spacer(Modifier.height(8.dp))
+    Button(onClick = { picker.launch("image/*") }, modifier = Modifier.fillMaxWidth()) {
+        Text("Chọn ảnh")
+    }
+    if (hasCustom) {
+        Spacer(Modifier.height(8.dp))
+        OutlinedButton(
+            onClick = {
+                tcuongdz.neko.record.capture.CoverImage.delete(context)
+                version++
+            },
+            modifier = Modifier.fillMaxWidth()
+        ) { Text("Dùng ảnh mặc định") }
+    }
+}
+
+
+@Composable
+private fun GlassSceneIf(
+    enabled: Boolean,
+    backdrops: GlassBackdrops,
+    content: @Composable () -> Unit
+) {
+    if (enabled) GlassScene(backdrops, content = content) else content()
+}
+
+
+/** Language choice: follow the phone, or pick one of the 130+ world languages. */
+@Composable
+internal fun LanguageSection(
+    settings: Settings,
+    onUpdate: ((Settings) -> Settings) -> Unit
+) {
+    val languages = remember { tcuongdz.neko.record.i18n.Translator.languages() }
+    val current = remember(settings.language) {
+        if (settings.language == "system") null
+        else tcuongdz.neko.record.i18n.Translator.language(settings.language)
+    }
+    var open by remember { mutableStateOf(false) }
+    Section("Ngôn ngữ", "130+ ngôn ngữ: chọn ngôn ngữ, app tự dịch khi có mạng.") {
+        val shape = RoundedCornerShape(14.dp)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(shape)
+                .background(MaterialTheme.colorScheme.surfaceContainer)
+                .border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape)
+                .clickable { open = true }
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                current?.flag ?: "🌐",
+                fontSize = 22.sp,
+                modifier = Modifier.width(34.dp)
+            )
+            Column(Modifier.weight(1f)) {
+                Text(
+                    current?.native ?: Translator.tr("Theo hệ thống"),
+                    color = MaterialTheme.colorScheme.onSurface,
+                    style = MaterialTheme.typography.titleSmall,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    current?.let { it.english + if (it.vietnamese.isNotBlank()) " · " + it.vietnamese else "" }
+                        ?: "English · Tiếng Việt",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.labelSmall,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            Spacer(Modifier.width(8.dp))
+            Text(
+                Translator.tr("Đổi ngôn ngữ"),
+                color = MaterialTheme.colorScheme.primary,
+                style = MaterialTheme.typography.labelLarge
+            )
+        }
+        InfoText("Chữ đã viết sẵn bản dịch thì dùng ngay, không cần mạng. Chữ còn thiếu sẽ dịch tự động khi có mạng và lưu lại. Thông báo và nhật ký giữ nguyên tiếng gốc.")
+    }
+    if (open) {
+        LanguagePickerDialog(
+            current = settings.language,
+            languages = languages,
+            onPick = { code ->
+                onUpdate { it.copy(language = code) }
+                open = false
+            },
+            onClose = { open = false }
+        )
+    }
+}
+
+/** Search and pick a language, like the picker on the Neko Archive website. */
+@Composable
+private fun LanguagePickerDialog(
+    current: String,
+    languages: List<tcuongdz.neko.record.i18n.WorldLanguage>,
+    onPick: (String) -> Unit,
+    onClose: () -> Unit
+) {
+    var query by rememberSaveable { mutableStateOf("") }
+    val shown = remember(query, languages) {
+        val q = query.trim().lowercase()
+        if (q.isEmpty()) languages
+        else languages.filter {
+            it.native.lowercase().contains(q) ||
+                it.english.lowercase().contains(q) ||
+                it.vietnamese.lowercase().contains(q) ||
+                it.code.lowercase().contains(q)
+        }
+    }
+    Dialog(onDismissRequest = onClose) {
+        Surface(
+            shape = RoundedCornerShape(20.dp),
+            tonalElevation = 3.dp,
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(max = 600.dp)
+        ) {
+            Column(Modifier.padding(14.dp)) {
+                Text(
+                    Translator.tr("Đổi ngôn ngữ"),
+                    color = MaterialTheme.colorScheme.onSurface,
+                    style = MaterialTheme.typography.titleMedium
+                )
+                Spacer(Modifier.height(10.dp))
+                OutlinedTextField(
+                    value = query,
+                    onValueChange = { query = it },
+                    placeholder = { Text(Translator.tr("Tìm ngôn ngữ")) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Spacer(Modifier.height(8.dp))
+                if (shown.isEmpty()) {
+                    Text(
+                        Translator.tr("Không tìm thấy ngôn ngữ"),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.padding(12.dp)
+                    )
+                } else {
+                    LazyColumn(Modifier.fillMaxWidth().heightIn(max = 450.dp)) {
+                        item(key = "system") {
+                            LanguageRow(
+                                flag = "🌐",
+                                title = Translator.tr("Theo hệ thống"),
+                                subtitle = "English · Tiếng Việt",
+                                selected = current == "system",
+                                onClick = { onPick("system") }
+                            )
+                        }
+                        items(shown, key = { it.code }) { lang ->
+                            LanguageRow(
+                                flag = lang.flag,
+                                title = lang.native,
+                                subtitle = lang.english +
+                                    if (lang.vietnamese.isNotBlank()) " · " + lang.vietnamese else "",
+                                selected = current == lang.code,
+                                onClick = { onPick(lang.code) }
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun LanguageRow(
+    flag: String,
+    title: String,
+    subtitle: String,
+    selected: Boolean,
+    onClick: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(10.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 8.dp, vertical = 9.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(flag, fontSize = 20.sp, modifier = Modifier.width(34.dp))
+        Column(Modifier.weight(1f)) {
+            Text(
+                title,
+                color = MaterialTheme.colorScheme.onSurface,
+                style = MaterialTheme.typography.bodyMedium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                subtitle,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.labelSmall,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+        if (selected) {
+            Icon(
+                Icons.Rounded.Check,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(20.dp)
+            )
+        }
+    }
 }

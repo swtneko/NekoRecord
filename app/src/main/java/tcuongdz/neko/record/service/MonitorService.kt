@@ -35,11 +35,13 @@ import tcuongdz.neko.record.R
 import tcuongdz.neko.record.capture.AdaptiveBitrate
 import tcuongdz.neko.record.capture.CaptureEngine
 import tcuongdz.neko.record.capture.ScreenTextDetector
+import tcuongdz.neko.record.capture.TsRemuxer
 import tcuongdz.neko.record.data.EndDetectMode
 import tcuongdz.neko.record.data.Settings
 import tcuongdz.neko.record.data.SettingsRepository
 import tcuongdz.neko.record.data.StreamMode
 import tcuongdz.neko.record.power.RebootController
+import tcuongdz.neko.record.power.ScreenDimmer
 import tcuongdz.neko.record.tiktok.LiveStatus
 import tcuongdz.neko.record.tiktok.TikTokLiveChecker
 import tcuongdz.neko.record.ui.MainActivity
@@ -55,6 +57,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import java.io.File
 import java.util.concurrent.TimeUnit
@@ -82,7 +85,9 @@ class MonitorService : Service() {
     private var adaptive: AdaptiveBitrate? = null
 
     @Volatile private var projectionAlive = false
+    @Volatile private var projectionNoticeShown = false
     private var recordedFile: File? = null
+    private var liveRoomId: String? = null
 
     private var wakeLock: PowerManager.WakeLock? = null
 
@@ -108,6 +113,7 @@ class MonitorService : Service() {
             saveStreamId = { repo.putString(SettingsRepository.YT_BROADCAST_STREAM_ID, it) }
         )
         observeState()
+        observeRemote()
         recoverLeftoverRecordings()
     }
 
@@ -129,6 +135,12 @@ class MonitorService : Service() {
         when (intent.action) {
             ACTION_STOP -> {
                 log("Stop requested")
+                if (projectionAlive && engine != null) stopMonitoringKeepConsent() else shutdown()
+                return if (projectionAlive) START_STICKY else START_NOT_STICKY
+            }
+
+            ACTION_REVOKE -> {
+                log("Đã tắt quyền quay màn hình")
                 shutdown()
                 return START_NOT_STICKY
             }
@@ -146,6 +158,52 @@ class MonitorService : Service() {
                 return START_NOT_STICKY
             }
 
+            ACTION_GRANT -> {
+                // Only keeps the screen capture consent. Monitoring starts later, with Start.
+                startAsForeground("Đã có quyền quay màn hình")
+                val resultCode = intent.getIntExtra(EXTRA_RESULT_CODE, 0)
+                val data = IntentCompat.getParcelableExtra(intent, EXTRA_RESULT_DATA, Intent::class.java)
+                if (resultCode == 0 || data == null) {
+                    if (!MonitorBus.state.value.running) shutdown()
+                    return START_NOT_STICKY
+                }
+                if (MonitorBus.state.value.capturing && projectionAlive) {
+                    log("Đang quay live, bỏ qua yêu cầu cấp quyền mới")
+                } else {
+                    activateCapture(resultCode, data, repo.current, idle = !MonitorBus.state.value.running)
+                }
+                return START_STICKY
+            }
+
+            ACTION_TOGGLE_DIM -> {
+                val nowDimmed = ScreenDimmer.toggle(applicationContext)
+                log(if (nowDimmed) "Đã giảm sáng màn hình" else "Đã bật sáng màn hình")
+                MonitorBus.log(if (nowDimmed) "Đã giảm sáng màn hình" else "Đã bật sáng màn hình")
+                return START_STICKY
+            }
+
+            ACTION_TOGGLE_PAUSE -> {
+                val pause = !MonitorBus.state.value.paused
+                if (MonitorBus.state.value.capturing && engine?.setPaused(pause, repo.current) == true) {
+                    MonitorBus.setPaused(pause)
+                    log(if (pause) "Đã tạm dừng" else "Đã tiếp tục")
+                } else {
+                    log("Không tạm dừng/tiếp tục được")
+                }
+                return START_STICKY
+            }
+
+            ACTION_TOGGLE_COVER -> {
+                val cover = !MonitorBus.state.value.covered
+                if (MonitorBus.state.value.capturing && engine?.setCovered(cover, repo.current) == true) {
+                    MonitorBus.setCovered(cover)
+                    log(if (cover) "Đã che màn hình với người xem" else "Đã bỏ che màn hình")
+                } else {
+                    log("Không che được màn hình")
+                }
+                return START_STICKY
+            }
+
             ACTION_START -> {
                 startAsForeground("Starting")
                 MonitorBus.setRunning(true)
@@ -154,11 +212,18 @@ class MonitorService : Service() {
                 val resultCode = intent.getIntExtra(EXTRA_RESULT_CODE, 0)
                 val data = IntentCompat.getParcelableExtra(intent, EXTRA_RESULT_DATA, Intent::class.java)
                 if (resultCode != 0 && data != null) {
-                    activateCapture(resultCode, data, repo.current)
+                    if (MonitorBus.state.value.capturing && projectionAlive) {
+                        log("Đang quay live, bỏ qua yêu cầu cấp quyền mới")
+                    } else {
+                        activateCapture(resultCode, data, repo.current)
+                    }
                 } else {
-                    log("No screen capture consent")
-                    MonitorBus.setProjection(false)
-                    projectionAlive = false
+                    if (!projectionAlive) {
+                        log("No screen capture consent")
+                        MonitorBus.setProjection(false)
+                    } else {
+                        MonitorBus.setPhase(Phase.WAITING, "Đang chờ live")
+                    }
                 }
 
                 startLoop()
@@ -187,11 +252,18 @@ class MonitorService : Service() {
 
         while (isActive) {
             if (!projectionAlive && !liveRun) {
-                log("Quyền quay màn hình không còn. Dừng và bấm Bắt đầu lại.")
-                MonitorBus.setPhase(Phase.IDLE, "Mất quyền quay màn hình. Bấm Dừng rồi Bắt đầu lại.")
-                shutdown()
-                return@coroutineScope
+                // Do not shut down: keep waiting so the person can grant the
+                // screen capture again (a new account, or a live that came back).
+                if (!projectionNoticeShown) {
+                    projectionNoticeShown = true
+                    log("Quyền quay màn hình không còn. Mở app (hoặc chạm thông báo) để cấp lại, app vẫn chờ.")
+                }
+                MonitorBus.setProjection(false)
+                MonitorBus.setPhase(Phase.WAITING, "Mất quyền quay màn hình · chạm để cấp lại")
+                delay(3000)
+                continue
             }
+            projectionNoticeShown = false
 
             val s = repo.current
 
@@ -231,6 +303,7 @@ class MonitorService : Service() {
                 runCatching { endLive(s) }.onFailure { log("Live stop failed: ${it.message}") }
                 continue
             }
+
             if (s.endMode == EndDetectMode.SCREEN_TEXT && textDetectionOn) {
                 val hits = markerHits.getAndSet(0)
                 if (hits > 0) {
@@ -245,13 +318,16 @@ class MonitorService : Service() {
                     runCatching { endLive(s) }.onFailure { log("Live stop failed: ${it.message}") }
                     continue
                 }
-                delay(s.endCheckIntervalSeconds.coerceAtLeast(2) * 1000L)
+                delay(s.endCheckIntervalSeconds.coerceAtLeast(1) * 1000L)
             } else {
-                val status = runCatching { checker.check(s.tiktokUser) }
-                    .getOrElse { LiveStatus(false, reason = it.message) }
+                val status = runCatching { checker.check(s.tiktokUser, liveRoomId) }
+                    .getOrElse { LiveStatus(false, reason = it.message, confirmed = false) }
                 if (status.isLive) {
                     offlineCount = 0
                     MonitorBus.setPhase(Phase.LIVE, "Đang live")
+                } else if (!status.confirmed) {
+                    // Network trouble or a blocked answer is not proof that the live ended.
+                    log("Không kiểm tra được (${status.reason ?: "lỗi mạng"}), giữ nguyên trạng thái live")
                 } else {
                     offlineCount++
                     log("Offline check $offlineCount/${s.endChecks} (${status.reason ?: "offline"})")
@@ -269,7 +345,7 @@ class MonitorService : Service() {
 
     // --------------------------------------------------------------- live on
 
-    private fun activateCapture(resultCode: Int, data: Intent, s: Settings) {
+    private fun activateCapture(resultCode: Int, data: Intent, s: Settings, idle: Boolean = false) {
         engine?.release()
         engine = null
         projectionAlive = false
@@ -290,6 +366,9 @@ class MonitorService : Service() {
             },
             onProjectionStopped = {
                 projectionAlive = false
+                MonitorBus.setProjection(false)
+                // Granted but not monitoring: nothing left to keep alive.
+                if (!MonitorBus.state.value.running) shutdown()
             }
         )
 
@@ -303,9 +382,18 @@ class MonitorService : Service() {
             MonitorBus.setProjection(false)
             log("Cannot start the screen capture session. Press Dung then Bat dau again.")
         }
+        if (idle) {
+            if (projectionAlive) {
+                MonitorBus.setPhase(Phase.IDLE, "Đã có quyền quay màn hình · bấm Bắt đầu để theo dõi")
+                log("Đã có quyền quay màn hình, chưa theo dõi. Bấm Bắt đầu khi sẵn sàng")
+            } else {
+                shutdown()
+            }
+        }
     }
 
     private suspend fun beginLive(status: LiveStatus, s: Settings) {
+        liveRoomId = status.roomId
         MonitorBus.setPhase(Phase.OPENING, "Đã thấy live, đang mở TikTok")
 
         runCatching {
@@ -341,8 +429,19 @@ class MonitorService : Service() {
         val sendEndpoint = if (s.streamMode == StreamMode.SCREEN_RECORD) null else endpoint
         val recordPath = capture.startCapture(s, sendEndpoint)
         recordedFile = recordPath?.let { File(it) }
+        if (recordPath != null || sendEndpoint != null) MonitorBus.captureStarted()
 
         if (recordPath != null) log("Đang quay video: ${File(recordPath).name} (sẽ lưu vào Movies/NekoRecord khi kết thúc)")
+
+        if (s.dimWhenPreparingLive) {
+            runCatching { ScreenDimmer.dim(applicationContext, s.dimLevelPercent / 100f, s.dimColor.color.toInt()) }
+                .onFailure { log("Giảm sáng thất bại: ${it.message}") }
+        }
+
+        if (s.dimWhileLive && !ScreenDimmer.isDimmed) {
+            runCatching { ScreenDimmer.dim(applicationContext, s.dimLevelPercent / 100f, s.dimColor.color.toInt()) }
+                .onFailure { log("Giảm sáng thất bại: ${it.message}") }
+        }
 
         if (sendEndpoint != null) {
             adaptive = AdaptiveBitrate(
@@ -358,7 +457,7 @@ class MonitorService : Service() {
         if (s.endMode == EndDetectMode.SCREEN_TEXT) {
             val textDetector = ScreenTextDetector(
                 markers = s.markers,
-                intervalMs = s.endCheckIntervalSeconds.coerceAtLeast(2) * 1000L,
+                intervalMs = s.endCheckIntervalSeconds.coerceAtLeast(1) * 1000L,
                 onMatch = { marker ->
                     markerHits.incrementAndGet()
                     log("Text on screen: \"$marker\"")
@@ -404,26 +503,16 @@ class MonitorService : Service() {
 
         engine?.stopCapture()
         streaming = false
+        MonitorBus.captureStopped()
+
+        runCatching { ScreenDimmer.restore(applicationContext) }
 
         val recorded = recordedFile
         recordedFile = null
         if (recorded != null && recorded.exists()) {
-            // Give the encoder a moment to finish writing the MP4 container.
+            // Give the encoder a moment to flush the last packets.
             delay(500)
-            if (isSharedRecordingFile(recorded)) {
-                log("Video đã lưu tại /storage/emulated/0/Movies/NekoRecord")
-            } else {
-                val location = s.recordingLocationUri
-                if (location.isNotBlank()) {
-                    runCatching { saveRecordingToLocation(recorded, Uri.parse(location)) }
-                        .onSuccess { log("Đã lưu video vào vị trí đã chọn") }
-                        .onFailure { log("Không lưu được vào vị trí đã chọn: ${it.message}") }
-                } else {
-                    runCatching { saveRecordingToDefault(recorded) }
-                        .onSuccess { log("Đã lưu video vào /storage/emulated/0/Movies/NekoRecord") }
-                        .onFailure { log("Không lưu được vào thư mục mặc định: ${it.message}") }
-                }
-            }
+            withContext(Dispatchers.IO) { finalizeRecording(recorded, s) }
         }
 
         if (s.streamMode == StreamMode.YOUTUBE) {
@@ -438,6 +527,7 @@ class MonitorService : Service() {
             if (!ok) log("Reboot did not start")
         }
 
+        liveRoomId = null
         MonitorBus.setPhase(Phase.WAITING, "Đang chờ live tiếp theo")
         if (projectionAlive) {
             log("Sẵn sàng cho live tiếp theo, giữ nguyên quyền quay màn hình")
@@ -467,7 +557,7 @@ class MonitorService : Service() {
                 projection.registerCallback(callback, Handler(Looper.getMainLooper()))
                 val size = 64
                 val reader = ImageReader.newInstance(size, size, PixelFormat.RGBA_8888, 2)
-                val display: VirtualDisplay = projection.createVirtualDisplay(
+                val display: VirtualDisplay? = projection.createVirtualDisplay(
                     "NekoRecordTest",
                     size,
                     size,
@@ -478,7 +568,7 @@ class MonitorService : Service() {
                     null
                 )
                 delay(4000)
-                runCatching { display.release() }
+                runCatching { display?.release() }
                 runCatching { reader.close() }
                 runCatching { projection.unregisterCallback(callback) }
                 runCatching { projection.stop() }
@@ -529,17 +619,25 @@ class MonitorService : Service() {
             }
     }
 
-    private fun buildNotification(text: String): Notification {
+    private fun buildNotification(text: String, regrant: Boolean = false): Notification {
+        val openIntent = Intent(this, MainActivity::class.java)
+        if (regrant) openIntent.putExtra(MainActivity.EXTRA_REGRANT, true)
         val open = PendingIntent.getActivity(
             this,
             0,
-            Intent(this, MainActivity::class.java),
+            openIntent,
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )
         val stop = PendingIntent.getService(
             this,
             1,
             Intent(this, MonitorService::class.java).setAction(ACTION_STOP),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+        )
+        val toggleDim = PendingIntent.getService(
+            this,
+            2,
+            Intent(this, MonitorService::class.java).setAction(ACTION_TOGGLE_DIM),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )
         val logo = runCatching { BitmapFactory.decodeResource(resources, R.drawable.ic_launcher_logo) }.getOrNull()
@@ -550,10 +648,43 @@ class MonitorService : Service() {
             .setContentTitle("NekoRecord")
             .setContentText(text)
             .setOngoing(true)
-            .setSilent(true)
+            .setSilent(!regrant)
             .setContentIntent(open)
             .addAction(0, "Stop", stop)
+            .addAction(0, "Giảm/Bật sáng", toggleDim)
             .build()
+    }
+
+    private var remoteJob: Job? = null
+
+    /** Runs the remote control server while the setting is on, and restarts it on a change. */
+    private var screenLock: PowerManager.WakeLock? = null
+
+    @Suppress("DEPRECATION")
+    private fun applyKeepScreenOn(on: Boolean) {
+        if (on) {
+            if (screenLock?.isHeld == true) return
+            val pm = getSystemService(PowerManager::class.java)
+            val lock = pm.newWakeLock(
+                PowerManager.SCREEN_BRIGHT_WAKE_LOCK or PowerManager.ACQUIRE_CAUSES_WAKEUP,
+                "NekoRecord::screen"
+            )
+            lock.setReferenceCounted(false)
+            runCatching { lock.acquire() }.onFailure { log("Không giữ được màn hình sáng: ${it.message}") }
+            screenLock = lock
+        } else {
+            runCatching { if (screenLock?.isHeld == true) screenLock?.release() }
+            screenLock = null
+        }
+    }
+
+    private fun observeRemote() {
+        if (remoteJob?.isActive == true) return
+        remoteJob = scope.launch {
+            repo.state.collect { s ->
+                applyKeepScreenOn(s.keepScreenOn)
+            }
+        }
     }
 
     private fun observeState() {
@@ -573,7 +704,8 @@ class MonitorService : Service() {
                     lastText = text
                     runCatching {
                         val nm = getSystemService(android.app.NotificationManager::class.java)
-                        nm.notify(NOTIF_ID, buildNotification(text))
+                        val st = MonitorBus.state.value
+                        nm.notify(NOTIF_ID, buildNotification(text, st.running && !st.hasProjection && st.phase == Phase.WAITING))
                     }
                 }
             }
@@ -583,12 +715,9 @@ class MonitorService : Service() {
     private fun acquireWakeLock() {
         if (wakeLock?.isHeld == true) return
         val pm = getSystemService(PowerManager::class.java)
-        @Suppress("DEPRECATION")
-        // Keep the screen on too: on Android 14/15 a MediaProjection session is
-        // stopped when the screen locks, so a partial wake lock is not enough for
-        // long lives.
+        // A partial wake lock keeps the CPU alive without forcing the screen on.
         val lock = pm.newWakeLock(
-            PowerManager.FULL_WAKE_LOCK or PowerManager.ACQUIRE_CAUSES_WAKEUP,
+            PowerManager.PARTIAL_WAKE_LOCK,
             "NekoRecord::monitor"
         )
         lock.setReferenceCounted(false)
@@ -597,7 +726,7 @@ class MonitorService : Service() {
         runCatching { lock.acquire() }
             .onFailure { log("Cannot keep the screen on: ${it.message}") }
         wakeLock = lock
-        log("Screen stays on while the monitor runs")
+        log("CPU stays awake while the monitor runs")
     }
 
     private fun linkDownKbps(): Int {
@@ -606,7 +735,13 @@ class MonitorService : Service() {
         return caps.linkDownstreamBandwidthKbps
     }
 
+    // Manual process-stop cleanup may run without endLive(). Restore screen power
+    // first so a previously powered-off display is not left off.
     private fun stopEverything() {
+        applyKeepScreenOn(false)
+        remoteJob?.cancel()
+        remoteJob = null
+        runCatching { ScreenDimmer.restore(applicationContext) }
         loopJob?.cancel()
         loopJob = null
         sampleJob?.cancel()
@@ -618,30 +753,44 @@ class MonitorService : Service() {
         engine = null
         streaming = false
         projectionAlive = false
-        // Save the recorded MP4 to the user-visible location before dropping
-        // the reference, so a manual stop or service death does not leave the
-        // file stuck in the app-private Android/data directory.
+        MonitorBus.captureStopped()
+        // Convert and save the recording without blocking the stop. If the
+        // process dies first, recoverLeftoverRecordings() finishes it later.
         val recorded = recordedFile
         recordedFile = null
         if (recorded != null && recorded.exists()) {
-            if (isSharedRecordingFile(recorded)) {
-                log("Video đã lưu tại /storage/emulated/0/Movies/NekoRecord")
-            } else {
-                runCatching {
-                    val s = repo.current
-                    if (s.recordingLocationUri.isNotBlank()) {
-                        saveRecordingToLocation(recorded, Uri.parse(s.recordingLocationUri))
-                        log("Đã lưu video vào vị trí đã chọn")
-                    } else {
-                        saveRecordingToDefault(recorded)
-                        log("Đã lưu video vào /storage/emulated/0/Movies/NekoRecord")
-                    }
-                }.onFailure { log("Không lưu được video: ${it.message}") }
-            }
+            val s = repo.current
+            finalizeScope.launch { finalizeRecording(recorded, s) }
         }
+        // Restore dim if needed.
+        runCatching { ScreenDimmer.restore(applicationContext) }
         MonitorBus.setProjection(false)
         runCatching { if (wakeLock?.isHeld == true) wakeLock?.release() }
         wakeLock = null
+    }
+
+    /** Stops watching but keeps the screen capture consent until the person turns it off. */
+    private fun stopMonitoringKeepConsent() {
+        loopJob?.cancel(); loopJob = null
+        sampleJob?.cancel(); sampleJob = null
+        adaptive = null
+        detector?.stop(); detector = null
+        textDetectionOn = false
+        runCatching { engine?.stopCapture() }
+        streaming = false
+        MonitorBus.captureStopped()
+        runCatching { ScreenDimmer.restore(applicationContext) }
+        val recorded = recordedFile
+        recordedFile = null
+        if (recorded != null && recorded.exists()) {
+            val s = repo.current
+            finalizeScope.launch { finalizeRecording(recorded, s) }
+        }
+        liveRoomId = null
+        runCatching { if (wakeLock?.isHeld == true) wakeLock?.release() }
+        wakeLock = null
+        MonitorBus.setRunning(false)
+        MonitorBus.setPhase(Phase.IDLE, "Đã có quyền quay màn hình · bấm Bắt đầu để theo dõi")
     }
 
     private fun shutdown() {
@@ -652,10 +801,41 @@ class MonitorService : Service() {
         stopSelf()
     }
 
+    /**
+     * Turns a finished .ts recording into an MP4 and puts it in the chosen place.
+     * If the conversion fails the .ts itself is kept so nothing is lost.
+     */
+    private fun finalizeRecording(file: File, s: Settings) {
+        var source = file
+        if (file.extension.equals("ts", ignoreCase = true)) {
+            val mp4 = TsRemuxer.toMp4(file)
+            if (mp4 != null) {
+                file.delete()
+                source = mp4
+            } else {
+                log("Không chuyển được sang MP4, giữ nguyên file .ts: ${file.name}")
+            }
+        }
+        if (isSharedRecordingFile(source)) {
+            log("Video đã lưu tại /storage/emulated/0/Movies/NekoRecord (${source.name})")
+            return
+        }
+        val location = s.recordingLocationUri
+        if (location.isNotBlank()) {
+            runCatching { saveRecordingToLocation(source, Uri.parse(location)) }
+                .onSuccess { log("Đã lưu video vào vị trí đã chọn") }
+                .onFailure { log("Không lưu được vào vị trí đã chọn: ${it.message}") }
+        } else {
+            runCatching { saveRecordingToDefault(source) }
+                .onSuccess { log("Đã lưu video vào /storage/emulated/0/Movies/NekoRecord") }
+                .onFailure { log("Không lưu được vào thư mục mặc định: ${it.message}") }
+        }
+    }
+
     private fun saveRecordingToLocation(file: File, treeUri: Uri) {
         val tree = DocumentFile.fromTreeUri(this, treeUri)
             ?: error("Không mở được thư mục")
-        val doc = tree.createFile("video/mp4", file.name)
+        val doc = tree.createFile(if (file.extension == "ts") "video/mp2t" else "video/mp4", file.name)
             ?: error("Không tạo được file trong thư mục")
         contentResolver.openOutputStream(doc.uri)?.use { out ->
             file.inputStream().use { it.copyTo(out) }
@@ -667,7 +847,7 @@ class MonitorService : Service() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             val values = ContentValues().apply {
                 put(MediaStore.Video.Media.DISPLAY_NAME, file.name)
-                put(MediaStore.Video.Media.MIME_TYPE, "video/mp4")
+                put(MediaStore.Video.Media.MIME_TYPE, if (file.extension == "ts") "video/mp2t" else "video/mp4")
                 put(MediaStore.Video.Media.RELATIVE_PATH, "Movies/NekoRecord")
             }
             val uri = contentResolver.insert(
@@ -690,20 +870,28 @@ class MonitorService : Service() {
         scope.launch(Dispatchers.IO) {
             val s = repo.current
             if (!s.saveRecording) return@launch
-            val dir = applicationContext.getExternalFilesDir(Environment.DIRECTORY_MOVIES)
-                ?.let { File(it, "NekoRecord") } ?: return@launch
-            if (!dir.exists()) return@launch
-            val files = dir.listFiles { f -> f.isFile && f.name.endsWith(".mp4", ignoreCase = true) }
-                ?: return@launch
-            for (file in files) {
-                runCatching {
-                    if (s.recordingLocationUri.isNotBlank()) {
-                        saveRecordingToLocation(file, Uri.parse(s.recordingLocationUri))
-                    } else {
-                        saveRecordingToDefault(file)
-                    }
-                    log("Đã khôi phục video: ${file.name}")
-                }.onFailure { log("Không khôi phục được ${file.name}: ${it.message}") }
+            val dirs = mutableListOf<File>()
+            applicationContext.getExternalFilesDir(Environment.DIRECTORY_MOVIES)
+                ?.let { dirs += File(it, "NekoRecord") }
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R || Environment.isExternalStorageManager()) {
+                dirs += File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MOVIES), "NekoRecord")
+            }
+            val now = System.currentTimeMillis()
+            for (dir in dirs) {
+                if (!dir.exists()) continue
+                val files = dir.listFiles { f ->
+                    f.isFile && f.name.startsWith("live_") &&
+                        // Skip anything still being written right now.
+                        now - f.lastModified() > 60_000 &&
+                        (f.extension.equals("ts", true) ||
+                            (f.extension.equals("mp4", true) && !isSharedRecordingFile(f)))
+                } ?: continue
+                for (file in files) {
+                    runCatching {
+                        finalizeRecording(file, s)
+                        log("Đã khôi phục video: ${file.name}")
+                    }.onFailure { log("Không khôi phục được ${file.name}: ${it.message}") }
+                }
             }
         }
     }
@@ -720,8 +908,14 @@ class MonitorService : Service() {
     }
 
     companion object {
+        private val finalizeScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         const val ACTION_START = "tcuongdz.neko.record.action.START"
         const val ACTION_STOP = "tcuongdz.neko.record.action.STOP"
+        const val ACTION_TOGGLE_DIM = "tcuongdz.neko.record.action.TOGGLE_DIM"
+        const val ACTION_TOGGLE_PAUSE = "tcuongdz.neko.record.action.TOGGLE_PAUSE"
+        const val ACTION_TOGGLE_COVER = "tcuongdz.neko.record.action.TOGGLE_COVER"
+        const val ACTION_REVOKE = "tcuongdz.neko.record.action.REVOKE"
+        const val ACTION_GRANT = "tcuongdz.neko.record.action.GRANT"
         const val ACTION_TEST = "tcuongdz.neko.record.action.TEST"
         const val EXTRA_RESULT_CODE = "result_code"
         const val EXTRA_RESULT_DATA = "result_data"
@@ -735,6 +929,18 @@ class MonitorService : Service() {
 
         fun stopIntent(context: Context): Intent =
             Intent(context, MonitorService::class.java).setAction(ACTION_STOP)
+
+        fun toggleDimIntent(context: Context): Intent =
+            Intent(context, MonitorService::class.java).setAction(ACTION_TOGGLE_DIM)
+
+        fun revokeIntent(context: Context): Intent =
+            Intent(context, MonitorService::class.java).setAction(ACTION_REVOKE)
+
+        fun grantIntent(context: Context, resultCode: Int, data: Intent?): Intent =
+            Intent(context, MonitorService::class.java)
+                .setAction(ACTION_GRANT)
+                .putExtra(EXTRA_RESULT_CODE, resultCode)
+                .putExtra(EXTRA_RESULT_DATA, data)
 
         fun testIntent(context: Context, resultCode: Int, data: Intent?): Intent =
             Intent(context, MonitorService::class.java)

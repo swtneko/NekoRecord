@@ -91,7 +91,153 @@ private val DarkColorScheme = darkColorScheme(
     surfaceContainerHighest = Color(0xFF33353B)
 )
 
-// ---- cute theme: exact 1:1 palettes from NekoAutolive web UI ----
+private val GlassLightScheme = lightColorScheme(
+    primary = Color(0xFF315D9B),
+    onPrimary = Color.White,
+    primaryContainer = Color(0xFFD8E5FF),
+    onPrimaryContainer = Color(0xFF001B3D),
+    secondary = Color(0xFF526071),
+    onSecondary = Color.White,
+    secondaryContainer = Color(0xFFD6E4F7),
+    onSecondaryContainer = Color(0xFF0F1D2A),
+    tertiary = Color(0xFF655A8E),
+    onTertiary = Color.White,
+    tertiaryContainer = Color(0xFFE9DDFF),
+    onTertiaryContainer = Color(0xFF21134A),
+    background = Color(0xFFF4F7FC),
+    onBackground = Color(0xFF191C20),
+    surface = Color(0xFFF4F7FC),
+    onSurface = Color(0xFF191C20),
+    surfaceVariant = Color(0xFFE8EEF8),
+    onSurfaceVariant = Color(0xFF42474E),
+    outline = Color(0xFF73777E),
+    outlineVariant = Color(0xFFC3C8D0)
+)
+
+private val GlassDarkScheme = darkColorScheme(
+    primary = Color(0xFFA8C7FF),
+    onPrimary = Color(0xFF002F67),
+    primaryContainer = Color(0xFF17477F),
+    onPrimaryContainer = Color(0xFFD8E5FF),
+    secondary = Color(0xFFB9C8DC),
+    onSecondary = Color(0xFF233140),
+    secondaryContainer = Color(0xFF394958),
+    onSecondaryContainer = Color(0xFFD6E4F7),
+    tertiary = Color(0xFFD0BCFF),
+    onTertiary = Color(0xFF35275E),
+    tertiaryContainer = Color(0xFF4D416F),
+    onTertiaryContainer = Color(0xFFE9DDFF),
+    background = Color(0xFF0C1118),
+    onBackground = Color(0xFFE2E6EE),
+    surface = Color(0xFF0C1118),
+    onSurface = Color(0xFFE2E6EE),
+    surfaceVariant = Color(0xFF202A36),
+    onSurfaceVariant = Color(0xFFC3C8D0),
+    outline = Color(0xFF8D939D),
+    outlineVariant = Color(0xFF414952)
+)
+
+private val BentoLightScheme = lightColorScheme(
+    primary = Color(0xFFFF5A36),
+    onPrimary = Color.White,
+    primaryContainer = Color(0xFFFFD9C7),
+    onPrimaryContainer = Color(0xFF5A1D0A),
+    secondary = Color(0xFF1F63B5),
+    onSecondary = Color.White,
+    secondaryContainer = Color(0xFFCFE6FF),
+    onSecondaryContainer = Color(0xFF0B2F5A),
+    tertiary = Color(0xFF1B7A4E),
+    onTertiary = Color.White,
+    background = Color(0xFFF5F2EB),
+    onBackground = Color(0xFF1B1B1F),
+    surface = Color.White,
+    onSurface = Color(0xFF1B1B1F),
+    surfaceVariant = Color(0xFFEDE8DE),
+    onSurfaceVariant = Color(0xFF6B665B),
+    surfaceContainerLowest = Color.White,
+    surfaceContainerLow = Color(0xFFFBF9F4),
+    surfaceContainer = Color(0xFFF1EDE4),
+    surfaceContainerHigh = Color(0xFFEBE6DB),
+    surfaceContainerHighest = Color(0xFFE2DCCE),
+    outline = Color(0xFF8B8579),
+    outlineVariant = Color(0xFFD9D3C7)
+)
+
+private val BentoDarkScheme = darkColorScheme(
+    primary = Color(0xFFFF7A5C),
+    onPrimary = Color(0xFF1B1B1B),
+    primaryContainer = Color(0xFF5A1D0A),
+    onPrimaryContainer = Color(0xFFFFD9C7),
+    secondary = Color(0xFF8FC2FF),
+    onSecondary = Color(0xFF0B2F5A),
+    tertiary = Color(0xFF8FE0B8),
+    onTertiary = Color(0xFF0B3A24),
+    background = Color(0xFF141414),
+    onBackground = Color(0xFFF2EFE8),
+    surface = Color(0xFF1F1F1F),
+    onSurface = Color(0xFFF2EFE8),
+    surfaceVariant = Color(0xFF2A2A2A),
+    onSurfaceVariant = Color(0xFFB3AEA3),
+    surfaceContainerLowest = Color(0xFF101010),
+    surfaceContainerLow = Color(0xFF1A1A1A),
+    surfaceContainer = Color(0xFF242424),
+    surfaceContainerHigh = Color(0xFF2E2E2E),
+    surfaceContainerHighest = Color(0xFF383838),
+    outline = Color(0xFF8A857B),
+    outlineVariant = Color(0xFF3A3A3A)
+)
+
+private val BentoShapes = Shapes(
+    extraSmall = RoundedCornerShape(10.dp),
+    small = RoundedCornerShape(16.dp),
+    medium = RoundedCornerShape(22.dp),
+    large = RoundedCornerShape(28.dp),
+    extraLarge = RoundedCornerShape(34.dp)
+)
+
+private val AnimeScheme = darkColorScheme(
+    primary = Color(0xFFFF7DBA),
+    onPrimary = Color(0xFF5A0030),
+    primaryContainer = Color(0xFF7C174D),
+    onPrimaryContainer = Color(0xFFFFD9E7),
+    secondary = Color(0xFFB9C8FF),
+    onSecondary = Color(0xFF17265D),
+    secondaryContainer = Color(0xFF303F78),
+    onSecondaryContainer = Color(0xFFDEE2FF),
+    tertiary = Color(0xFFFFB68A),
+    onTertiary = Color(0xFF522000),
+    tertiaryContainer = Color(0xFF753600),
+    onTertiaryContainer = Color(0xFFFFDBC8),
+    error = Color(0xFFFFB4AB),
+    onError = Color(0xFF690005),
+    errorContainer = Color(0xFF93000A),
+    onErrorContainer = Color(0xFFFFDAD6),
+    background = Color(0xFF100B18),
+    onBackground = Color(0xFFF5DFF0),
+    surface = Color(0xFF100B18),
+    onSurface = Color(0xFFF5DFF0),
+    surfaceVariant = Color(0xFF29203A),
+    onSurfaceVariant = Color(0xFFD8C2D5),
+    outline = Color(0xFFA38EA2),
+    outlineVariant = Color(0xFF4A3B50)
+)
+
+private val GlassShapes = Shapes(
+    extraSmall = RoundedCornerShape(12.dp),
+    small = RoundedCornerShape(16.dp),
+    medium = RoundedCornerShape(22.dp),
+    large = RoundedCornerShape(28.dp),
+    extraLarge = RoundedCornerShape(34.dp)
+)
+
+private val AnimeShapes = Shapes(
+    extraSmall = RoundedCornerShape(4.dp),
+    small = RoundedCornerShape(8.dp),
+    medium = RoundedCornerShape(12.dp),
+    large = RoundedCornerShape(18.dp),
+    extraLarge = RoundedCornerShape(24.dp)
+)
+
 
 /** Exact CSS variable equivalents from ngdep_webui-6dbyw2.py. */
 data class CutePalette(
@@ -421,6 +567,28 @@ private val CuteTypography: Typography = Typography().let { base ->
     )
 }
 
+private val AnimeTypography: Typography = Typography().let { base ->
+    base.copy(
+        displayLarge = base.displayLarge.copy(fontWeight = FontWeight.Black),
+        displayMedium = base.displayMedium.copy(fontWeight = FontWeight.Black),
+        displaySmall = base.displaySmall.copy(fontWeight = FontWeight.Black),
+        headlineLarge = base.headlineLarge.copy(fontWeight = FontWeight.Black),
+        headlineMedium = base.headlineMedium.copy(fontWeight = FontWeight.Black),
+        headlineSmall = base.headlineSmall.copy(fontWeight = FontWeight.ExtraBold),
+        titleLarge = base.titleLarge.copy(fontWeight = FontWeight.ExtraBold),
+        titleMedium = base.titleMedium.copy(fontWeight = FontWeight.Bold),
+        titleSmall = base.titleSmall.copy(fontWeight = FontWeight.Bold),
+        bodyLarge = base.bodyLarge.copy(fontWeight = FontWeight.Medium),
+        bodyMedium = base.bodyMedium.copy(fontWeight = FontWeight.Medium),
+        bodySmall = base.bodySmall.copy(fontWeight = FontWeight.Medium),
+        labelLarge = base.labelLarge.copy(fontWeight = FontWeight.Black),
+        labelMedium = base.labelMedium.copy(fontWeight = FontWeight.Bold),
+        labelSmall = base.labelSmall.copy(fontWeight = FontWeight.Bold)
+    )
+}
+
+val LocalAppTheme = staticCompositionLocalOf { AppTheme.MATERIAL }
+
 /** True when the cute theme is on. Screens use it for cards, bars and dots. */
 val LocalCuteTheme = staticCompositionLocalOf { false }
 
@@ -439,6 +607,9 @@ fun NekoRecordTheme(
     content: @Composable () -> Unit
 ) {
     val cute = appTheme == AppTheme.CUTE
+    val glass = appTheme == AppTheme.LIQUID_GLASS
+    val anime = appTheme == AppTheme.ANIME
+    val bento = appTheme == AppTheme.BENTO
     val palette = if (cute) {
         if (darkTheme) CuteCocoaPalette else cutePaletteFor(cuteColorTheme)
     } else {
@@ -446,6 +617,9 @@ fun NekoRecordTheme(
     }
     val colorScheme = when {
         cute -> palette.toColorScheme()
+        glass -> if (darkTheme) GlassDarkScheme else GlassLightScheme
+        anime -> AnimeScheme
+        bento -> if (darkTheme) BentoDarkScheme else BentoLightScheme
         Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
             val context = LocalContext.current
             if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
@@ -454,14 +628,25 @@ fun NekoRecordTheme(
         else -> LightColorScheme
     }
     CompositionLocalProvider(
+        LocalAppTheme provides appTheme,
         LocalCuteTheme provides cute,
         LocalCutePalette provides palette,
         LocalCutePattern provides cutePattern
     ) {
         MaterialTheme(
             colorScheme = colorScheme,
-            typography = if (cute) CuteTypography else M3Typography,
-            shapes = if (cute) CuteShapes else NekoShapes,
+            typography = when {
+                cute -> CuteTypography
+                anime -> AnimeTypography
+                else -> M3Typography
+            },
+            shapes = when {
+                cute -> CuteShapes
+                glass -> GlassShapes
+                anime -> AnimeShapes
+                bento -> BentoShapes
+                else -> NekoShapes
+            },
             content = content
         )
     }

@@ -30,14 +30,14 @@ val googleClientSecret: String = run {
 
 android {
     namespace = "tcuongdz.neko.record"
-    compileSdk = 35
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "tcuongdz.neko.record"
         minSdk = 26
         targetSdk = 34
         versionCode = buildNumber
-        versionName = "1.$buildNumber"
+        versionName = "020209.$buildNumber"
         buildConfigField("String", "GOOGLE_CLIENT_SECRET", "\"$googleClientSecret\"")
         vectorDrawables { useSupportLibrary = true }
     }
@@ -55,7 +55,8 @@ android {
 
     buildTypes {
         release {
-            isMinifyEnabled = false
+            isMinifyEnabled = true
+            isShrinkResources = true
             signingConfig = signingConfigs.getByName("release")
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
@@ -88,15 +89,18 @@ dependencies {
     implementation("androidx.core:core-ktx:1.13.1")
     implementation("androidx.documentfile:documentfile:1.0.1")
     implementation("androidx.appcompat:appcompat:1.7.0")
-    implementation("androidx.activity:activity-compose:1.9.3")
+    implementation("androidx.activity:activity-compose:1.11.0")
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.7")
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.8.7")
 
-    implementation(platform("androidx.compose:compose-bom:2024.10.01"))
+    implementation(platform("androidx.compose:compose-bom:2025.12.00"))
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.ui:ui-tooling-preview")
     implementation("androidx.compose.material3:material3")
     implementation("androidx.compose.material:material-icons-extended")
+    // Liquid Glass theme: real backdrop blur / refraction / highlights.
+    implementation("io.github.kyant0:backdrop:1.0.6")
+    implementation("io.github.kyant0:shapes:1.2.0")
     debugImplementation("androidx.compose.ui:ui-tooling")
 
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
@@ -109,7 +113,16 @@ dependencies {
     // Offline text recognition for the "screen text" end detection
     implementation("com.google.mlkit:text-recognition:16.0.1")
 
-    // Shizuku (reboot without root)
-    implementation("dev.rikka.shizuku:api:13.1.5")
-    implementation("dev.rikka.shizuku:provider:13.1.5")
+    // Direct ADB connection (Wireless debugging pairing + classic `adb tcpip`),
+    // no Shizuku app required.
+    // Fork of libadb-android that does the pairing TLS with BouncyCastle
+    // instead of Conscrypt. Conscrypt pairing from the same phone needs
+    // hidden APIs and fails on many devices; this fork does not.
+    implementation("com.github.osservatorionessuno:libadb-android-bc:3.6.0")
+    implementation("org.bouncycastle:bctls-jdk15to18:1.84")
+    // Self-signed certificate for the ADB key pair. Same artifact + version
+    // libadb-android already pulls in transitively (as `implementation`, so
+    // not visible to our own compileKotlin unless declared here too) - this
+    // must stay jdk15to18:1.84 to match, or packaging sees duplicate classes.
+    implementation("org.bouncycastle:bcpkix-jdk15to18:1.84")
 }

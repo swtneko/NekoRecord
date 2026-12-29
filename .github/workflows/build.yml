@@ -33,6 +33,16 @@ jobs:
             echo "logo/logo.png not found, using the built-in logo"
           fi
 
+      - name: Use custom watermark
+        run: |
+          mkdir -p app/src/main/assets
+          if [ -f logo/watermark.png ]; then
+            cp logo/watermark.png app/src/main/assets/watermark.png
+            echo "Using logo/watermark.png as the video watermark"
+          else
+            echo "logo/watermark.png not found, using the built-in watermark"
+          fi
+
       - name: Show Android SDK
         run: |
           echo "ANDROID_HOME=$ANDROID_HOME"
@@ -41,7 +51,7 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: "8.13"
+          gradle-version: "8.14.3"
 
       - name: Build debug APK
         run: gradle assembleDebug --no-daemon --stacktrace
@@ -67,10 +77,10 @@ jobs:
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.0.${{ github.run_number }}
-          name: NekoRecord v1.0.${{ github.run_number }}
+          tag_name: v020209.${{ github.run_number }}
+          name: NekoRecord v020209.${{ github.run_number }}
           body: |
-            NekoRecord v1.0.${{ github.run_number }}
+            NekoRecord v020209.${{ github.run_number }}
 
             Tu dong build tu commit `${{ github.sha }}`.
 
@@ -82,5 +92,21 @@ jobs:
             - Thanh tien trinh tai xuong khi cap nhat trong app.
 
             Cach cai: mo app -> tab Theo doi -> Kiem tra cap nhat. Neu da tai xong, bam Cai dat.
+          files: app/build/outputs/apk/release/app-release.apk
+          make_latest: "true"
+
+      - name: Publish APK to public release repo
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        continue-on-error: true
+        uses: softprops/action-gh-release@v2
+        with:
+          repository: swtneko/NekoRecord-Release
+          token: ${{ secrets.RELEASE_REPO_TOKEN }}
+          tag_name: v020209.${{ github.run_number }}
+          name: NekoRecord v020209.${{ github.run_number }}
+          body: |
+            NekoRecord v020209.${{ github.run_number }}
+
+            Tu dong build tu commit `${{ github.sha }}`.
           files: app/build/outputs/apk/release/app-release.apk
           make_latest: "true"

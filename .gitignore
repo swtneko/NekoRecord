@@ -10,6 +10,8 @@
 .cxx
 local.properties
 .kotlin/
+# Local build toolchain (JDK, Android SDK, Gradle)
+.tools/
 *.log
 *.apk
 *.zip

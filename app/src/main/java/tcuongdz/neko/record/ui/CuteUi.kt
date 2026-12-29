@@ -54,7 +54,6 @@ import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.compositionLocalOf
@@ -366,13 +365,13 @@ fun Modifier.cuteChipFloat(variant: Int = 0): Modifier {
 
 // staggerIn: translateY(22px) scale(.9) -> none, 520ms JELLY ease, delayed by index * 48ms
 @Composable
-fun Modifier.cuteStaggerIn(index: Int, key: Any? = Unit, stepMs: Int = 48): Modifier {
+fun Modifier.cuteStaggerIn(index: Int, key: Any? = Unit, stepMs: Int = 32): Modifier {
     if (!remember { animatorsAllowed() }) return this
     val progress = remember(key) { Animatable(0f) }
     LaunchedEffect(key) {
         progress.snapTo(0f)
-        delay((index.coerceAtMost(10) * stepMs).toLong())
-        progress.animateTo(1f, tween(520, easing = CuteJellyEase))
+        delay((index.coerceAtMost(8) * stepMs).toLong())
+        progress.animateTo(1f, tween(440, easing = CuteJellyEase))
     }
     val drop = with(LocalDensity.current) { 22.dp.toPx() }
     return graphicsLayer {
@@ -568,7 +567,17 @@ private fun Modifier.cuteDockHop(trigger: Int): Modifier {
     val bounce = with(LocalDensity.current) { 2.dp.toPx() }
 
     LaunchedEffect(trigger) {
-        if (trigger == 0) return@LaunchedEffect
+        if (trigger == 0) {
+            // Another tab was tapped: this icon's hop was cancelled halfway, so
+            // settle it back to rest instead of leaving it squashed or tilted.
+            coroutineScope {
+                launch { sx.animateTo(1f, tween(140, easing = CuteSilkEase)) }
+                launch { sy.animateTo(1f, tween(140, easing = CuteSilkEase)) }
+                launch { ty.animateTo(0f, tween(140, easing = CuteSilkEase)) }
+                launch { rot.animateTo(0f, tween(140, easing = CuteSilkEase)) }
+            }
+            return@LaunchedEffect
+        }
         coroutineScope {
             launch {
                 sx.snapTo(1f)
@@ -1153,7 +1162,9 @@ fun CutePageHeader(
     modifier: Modifier = Modifier
 ) {
     val p = LocalCutePalette.current
-    Column(modifier = modifier.fillMaxWidth()) {
+    val stagger = LocalCuteStagger.current
+    val order = remember { stagger.next++ }
+    Column(modifier = modifier.fillMaxWidth().cuteStaggerIn(order)) {
         Row(
             modifier = Modifier.padding(horizontal = 2.dp, vertical = 2.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -1469,10 +1480,19 @@ fun CuteTopBar(
     backLabel: String = "Cài đặt",
     onBack: (() -> Unit)? = null,
     onCycleTheme: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    pageKey: Any = Unit
 ) {
     val p = LocalCutePalette.current
     val fx = LocalCuteFx.current
+    // setBar(): #top fades in and drops 12px, 380ms PLUSH, on every page change.
+    val enter = remember { Animatable(1f) }
+    LaunchedEffect(pageKey) {
+        if (!animatorsAllowed()) return@LaunchedEffect
+        enter.snapTo(0f)
+        enter.animateTo(1f, tween(380, easing = CutePlushEase))
+    }
+    val enterDrop = with(LocalDensity.current) { 12.dp.toPx() }
     var palCenter by remember { mutableStateOf(Offset.Zero) }
     val showTitle = showBack || scrolled
     val titleAlpha by animateFloatAsState(
@@ -1498,6 +1518,10 @@ fun CuteTopBar(
 
     Column(
         modifier = modifier
+            .graphicsLayer {
+                alpha = enter.value.coerceIn(0f, 1f)
+                translationY = (enter.value - 1f) * enterDrop
+            }
             .fillMaxWidth()
             .background(barBg)
             .drawBehind {
@@ -1878,11 +1902,16 @@ fun CuteListRow(
     modifier: Modifier = Modifier
 ) {
     val p = LocalCutePalette.current
+    val source = remember { MutableInteractionSource() }
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
-            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+            .then(if (onClick != null) Modifier.cuteArowPress(source, 16.dp) else Modifier)
+            .then(
+                if (onClick != null) Modifier.clickable(
+                    interactionSource = source, indication = null, onClick = onClick
+                ) else Modifier
+            )
             .heightIn(min = 52.dp)
             .padding(vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -2015,6 +2044,10 @@ fun CuteStatusCard(
     val p = LocalCutePalette.current
     val fx = LocalCuteFx.current
     val hopper = rememberCuteHopper()
+    val staggerCtr = LocalCuteStagger.current
+    val ord0 = remember { staggerCtr.next++ }
+    val ord1 = remember { staggerCtr.next++ }
+    val ord2 = remember { staggerCtr.next++ }
     var cheer by remember { mutableStateOf("Chạm bé mèo để nhận lời chúc nè") }
     var bubbleTick by remember { mutableIntStateOf(0) }
     var mascotCenter by remember { mutableStateOf(Offset.Zero) }
@@ -2050,7 +2083,7 @@ fun CuteStatusCard(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .cuteStaggerIn(0)
+                .cuteStaggerIn(ord0)
                 .cuteLiveGlow(isLive, 28.dp, p.pkInk)
                 .cuteJelly(
                     radius = 28.dp,
@@ -2136,102 +2169,74 @@ fun CuteStatusCard(
             }
         }
 
-        // Bento stat chips (.chip.mt + .chip.pk)
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .cuteStaggerIn(1)
-                    .cuteChipFloat(0)
-                    .cuteJelly(
-                        radius = 26.dp,
-                        fill = p.mt,
-                        borderColor = p.mtLine,
-                        shadowColor = p.mtJelly,
-                        borderWidth = 2.dp,
-                        shadow = 4.dp
-                    )
-                    .padding(horizontal = 16.dp, vertical = 14.dp)
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(42.dp)
-                        .cuteJelly(
-                            radius = 15.dp,
-                            fill = p.card,
-                            borderColor = p.mtLine,
-                            shadowColor = Color(0x0D000000),
-                            borderWidth = 2.dp,
-                            shadow = 3.dp
-                        ),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Image(
-                        painterResource(R.drawable.cute_ic_bolt),
-                        contentDescription = null,
-                        modifier = Modifier.size(26.dp)
-                    )
-                }
-                Spacer(Modifier.height(8.dp))
-                Text(
-                    "Đang chạy",
-                    style = MaterialTheme.typography.labelLarge.copy(fontSize = 13.5.sp),
-                    color = p.mtInk.copy(alpha = 0.9f)
+        // One status box, like the Material theme. Idle is gray, running is
+        // green, live is red.
+        val statFill: Color
+        val statLine: Color
+        val statInk: Color
+        val statShadow: Color
+        when (phase) {
+            Phase.LIVE -> {
+                statFill = p.pk
+                statLine = p.pkLine
+                statInk = p.pkInk
+                statShadow = p.pkJelly
+            }
+            Phase.IDLE -> {
+                statFill = p.jelly
+                statLine = p.line
+                statInk = p.tx2
+                statShadow = p.line
+            }
+            else -> {
+                statFill = p.mt
+                statLine = p.mtLine
+                statInk = p.mtInk
+                statShadow = p.mtJelly
+            }
+        }
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .cuteStaggerIn(ord1)
+                .cuteJelly(
+                    radius = 26.dp,
+                    fill = statFill,
+                    borderColor = statLine,
+                    shadowColor = statShadow,
+                    borderWidth = 2.dp,
+                    shadow = 4.dp
                 )
-                CutePopNumber(
-                    text = if (running) "1" else "0",
-                    color = p.mtInk
+                .padding(horizontal = 18.dp, vertical = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                CuteLiveDot(phase = phase, color = statInk, size = 9.dp)
+                Text(
+                    "Trạng thái",
+                    style = MaterialTheme.typography.labelLarge.copy(fontSize = 13.5.sp),
+                    color = statInk.copy(alpha = 0.9f)
                 )
             }
-
-            Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .cuteStaggerIn(2)
-                    .cuteChipFloat(1)
-                    .cuteJelly(
-                        radius = 26.dp,
-                        fill = p.pk,
-                        borderColor = p.pkLine,
-                        shadowColor = p.pkJelly,
-                        borderWidth = 2.dp,
-                        shadow = 4.dp
-                    )
-                    .padding(horizontal = 16.dp, vertical = 14.dp)
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(42.dp)
-                        .cuteJelly(
-                            radius = 15.dp,
-                            fill = p.card,
-                            borderColor = p.pkLine,
-                            shadowColor = Color(0x0D000000),
-                            borderWidth = 2.dp,
-                            shadow = 3.dp
-                        ),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Image(
-                        painterResource(R.drawable.cute_ic_live),
-                        contentDescription = null,
-                        modifier = Modifier
-                            .size(26.dp)
-                            .cuteLiveWave(isLive)
-                    )
-                }
-                Spacer(Modifier.height(8.dp))
+            CutePopNumber(
+                text = cutePhaseText(phase),
+                color = statInk
+            )
+            Text(
+                if (details.isNotBlank()) details
+                else if (running) "Đang theo dõi. Bấm Dừng khi muốn nghỉ."
+                else "Bấm Bắt đầu để theo dõi.",
+                style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.5.sp),
+                color = statInk.copy(alpha = 0.85f)
+            )
+            if (bitrateKbps > 0) {
                 Text(
-                    if (bitrateKbps > 0) "Bitrate" else "Đang LIVE",
-                    style = MaterialTheme.typography.labelLarge.copy(fontSize = 13.5.sp),
-                    color = p.pkInk.copy(alpha = 0.9f)
-                )
-                CutePopNumber(
-                    text = if (bitrateKbps > 0) "$bitrateKbps" else if (isLive) "1" else "0",
-                    color = p.pkInk
+                    "Bitrate thật: $bitrateKbps kbps",
+                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.5.sp),
+                    color = statInk.copy(alpha = 0.85f)
                 )
             }
         }
@@ -2240,7 +2245,7 @@ fun CuteStatusCard(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .cuteStaggerIn(3),
+                .cuteStaggerIn(ord2),
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             CuteBigButton(
@@ -2397,6 +2402,10 @@ fun CuteColorPalettePicker(
                 val on = theme == selectedTheme
                 val source = remember(theme) { MutableInteractionSource() }
                 val bounce = remember { Animatable(1f) }
+                val swatchDown by source.collectIsPressedAsState()
+                val downScale by animateFloatAsState(
+                    if (swatchDown) 0.88f else 1f, tween(160, easing = CuteJellyEase), label = "swDown$theme"
+                )
                 LaunchedEffect(on) {
                     if (on && animatorsAllowed()) {
                         bounce.snapTo(0.75f)
@@ -2435,8 +2444,8 @@ fun CuteColorPalettePicker(
                         modifier = Modifier
                             .size(54.dp)
                             .graphicsLayer {
-                                scaleX = bounce.value
-                                scaleY = bounce.value
+                                scaleX = bounce.value * downScale
+                                scaleY = bounce.value * downScale
                             }
                             .border(
                                 width = if (on) 3.dp else 2.dp,
@@ -2495,6 +2504,7 @@ fun CuteColorPalettePicker(
 
         CuteDashedDivider()
 
+        val resetSource = remember { MutableInteractionSource() }
         Text(
             "Đặt lại giao diện",
             style = MaterialTheme.typography.bodyLarge.copy(
@@ -2504,8 +2514,8 @@ fun CuteColorPalettePicker(
             color = p.ac,
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(14.dp))
-                .clickable {
+                .cuteArowPress(resetSource, 14.dp)
+                .clickable(interactionSource = resetSource, indication = null) {
                     onReset()
                     fx?.toast("Đã đặt lại giao diện 🌈")
                 }

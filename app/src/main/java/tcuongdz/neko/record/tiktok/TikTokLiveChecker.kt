@@ -11,7 +11,9 @@ data class LiveStatus(
     val isLive: Boolean,
     val roomId: String? = null,
     val title: String? = null,
-    val reason: String? = null
+    val reason: String? = null,
+    /** False when the answer may be wrong (blocked, empty or failed requests). */
+    val confirmed: Boolean = true
 )
 
 /**
@@ -33,12 +35,19 @@ class TikTokLiveChecker(
         "Mozilla/5.0 (Linux; Android 13; Pixel 6) AppleWebKit/537.36 (KHTML, like Gecko) " +
             "Chrome/122.0.0.0 Mobile Safari/537.36"
 
-    suspend fun check(rawUser: String): LiveStatus = withContext(Dispatchers.IO) {
+    suspend fun check(rawUser: String, knownRoomId: String? = null): LiveStatus = withContext(Dispatchers.IO) {
         val user = rawUser.trim().removePrefix("@")
         if (user.isEmpty()) return@withContext LiveStatus(false, reason = "no user name")
 
         val api = runCatching { checkApi(user) }.getOrNull()
         if (api != null && api.isLive) return@withContext api
+
+        // While a live is running, ask about that exact room too: a slow or odd answer
+        // from the user lookup must not end a live that is still alive.
+        if (!knownRoomId.isNullOrEmpty()) {
+            val alive = runCatching { checkAlive(knownRoomId) }.getOrNull()
+            if (alive == true) return@withContext LiveStatus(true, knownRoomId, api?.title)
+        }
 
         val roomId = api?.roomId
         if (!roomId.isNullOrEmpty()) {
@@ -47,9 +56,12 @@ class TikTokLiveChecker(
         }
 
         val html = runCatching { checkHtml(user) }.getOrNull()
-        if (html != null) return@withContext html
-
-        return@withContext api ?: LiveStatus(false, reason = "all checks failed")
+        if (html != null && html.isLive) return@withContext html
+        // The API answered with real data: trust it over the web page, which can
+        // be a blocked or empty page that only looks "offline".
+        if (api != null) return@withContext api
+        if (html != null) return@withContext html.copy(confirmed = false, reason = "chỉ đọc được trang web")
+        return@withContext LiveStatus(false, reason = "all checks failed", confirmed = false)
     }
 
     private fun checkApi(user: String): LiveStatus? {
@@ -72,7 +84,9 @@ class TikTokLiveChecker(
             liveRoom?.optBoolean("live", false) == true ||
             (status != 4 && !roomId.isNullOrEmpty() && roomId != "0")
 
-        return LiveStatus(isLive = isLive, roomId = roomId?.takeIf { it != "0" }, title = title)
+        // An answer without liveRoom (rate limit, region, empty data) proves nothing.
+        val known = liveRoom != null && status != -1
+        return LiveStatus(isLive = isLive, roomId = roomId?.takeIf { it != "0" }, title = title, confirmed = isLive || known)
     }
 
     private fun checkAlive(roomId: String): Boolean? {

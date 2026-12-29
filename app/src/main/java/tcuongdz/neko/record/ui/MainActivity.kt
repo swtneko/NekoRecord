@@ -36,6 +36,7 @@ import tcuongdz.neko.record.oauth.GoogleOAuth
 import tcuongdz.neko.record.oauth.GoogleTokenFile
 import tcuongdz.neko.record.oauth.LoopbackServer
 import tcuongdz.neko.record.service.FloatingBallService
+import tcuongdz.neko.record.power.ScreenDimmer
 import tcuongdz.neko.record.service.MonitorBus
 import tcuongdz.neko.record.service.MonitorService
 import tcuongdz.neko.record.update.AppUpdater
@@ -43,7 +44,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
-import rikka.shizuku.Shizuku
+import tcuongdz.neko.record.power.NekoAdb
 
 class MainActivity : ComponentActivity() {
 
@@ -52,8 +53,17 @@ class MainActivity : ComponentActivity() {
 
     private val captureLauncher =
         registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+            val grantOnly = grantOnlyRequest
+            grantOnlyRequest = false
             if (result.resultCode == Activity.RESULT_OK && result.data != null) {
-                startMonitor(result.resultCode, result.data)
+                if (grantOnly && !MonitorBus.state.value.running) {
+                    ContextCompat.startForegroundService(
+                        this, MonitorService.grantIntent(this, result.resultCode, result.data)
+                    )
+                    toast("Đã có quyền quay màn hình. Bấm Bắt đầu khi sẵn sàng")
+                } else {
+                    startMonitor(result.resultCode, result.data)
+                }
             } else {
                 toast("Không có quyền quay màn hình")
                 MonitorBus.log("Screen capture permission denied")
@@ -91,6 +101,8 @@ class MainActivity : ComponentActivity() {
         }
 
     private var pendingStart = false
+    private var regrantRequest = false
+    private var grantOnlyRequest = false
 
     // Tab and start action requested by the floating ball menu.
     private var requestedTab by mutableStateOf<Int?>(null)
@@ -144,19 +156,10 @@ class MainActivity : ComponentActivity() {
             }
         }
 
-    private val shizukuListener = Shizuku.OnRequestPermissionResultListener { _, grantResult ->
-        if (grantResult == PackageManager.PERMISSION_GRANTED) {
-            toast("Đã cấp quyền Shizuku")
-        } else {
-            toast("Shizuku từ chối quyền")
-        }
-    }
-
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         repo = SettingsRepository(this)
         AppUpdater.cleanupIfInstalled(this)
-        runCatching { Shizuku.addRequestPermissionResultListener(shizukuListener) }
         enableEdgeToEdge()
         readRequest(intent)
 
@@ -171,15 +174,23 @@ class MainActivity : ComponentActivity() {
 
         lifecycleScope.launch {
             repo.state.collect { s ->
+                tcuongdz.neko.record.i18n.Translator.init(applicationContext)
+                tcuongdz.neko.record.i18n.Translator.setLanguage(s.language)
                 if (s.floatingBallEnabled) FloatingBallService.start(this@MainActivity)
                 else FloatingBallService.stop(this@MainActivity)
+                ScreenDimmer.setLevel(s.dimLevelPercent / 100f)
+                ScreenDimmer.setColor(s.dimColor.color.toInt())
             }
         }
 
 
         setContent {
             val settings by repo.state.collectAsStateWithLifecycle()
+            androidx.compose.runtime.LaunchedEffect(settings.remoteEnabled) {
+                if (settings.remoteEnabled) tcuongdz.neko.record.service.RemoteService.start(this@MainActivity)
+            }
             val dark = when {
+                settings.appTheme == tcuongdz.neko.record.data.AppTheme.ANIME -> true
                 settings.appTheme == tcuongdz.neko.record.data.AppTheme.CUTE &&
                     settings.cuteColorTheme == tcuongdz.neko.record.data.CuteColorTheme.COCOA -> true
                 settings.displayMode == DisplayMode.LIGHT -> false
@@ -212,7 +223,10 @@ class MainActivity : ComponentActivity() {
                         onPickRecordingLocation = { pickRecordingLocation() },
                         onOverlayPermission = { openOverlaySettings() },
                         onBatteryPermission = { openBatterySettings() },
-                        onShizukuPermission = { requestShizuku() },
+                        onAdbPairWireless = { port, code -> pairAdbWireless(port, code) },
+                        onAdbPairAuto = { startAdbPairing() },
+                        onAdbConnect = { host, port -> connectAdb(host, port) },
+                        onAdbTest = { testAdb() },
                         onGrantCapture = { askCaptureOnly() },
                         onTestCapture = { askCaptureTest() },
                         onNotificationSettings = { openNotificationSettings() },
@@ -237,14 +251,26 @@ class MainActivity : ComponentActivity() {
         if (intent == null) return
         val tab = intent.getIntExtra(EXTRA_TAB, -1)
         if (tab in 0..4) requestedTab = tab
+        if (intent.getBooleanExtra(EXTRA_REGRANT, false)) {
+            intent.removeExtra(EXTRA_REGRANT)
+            regrantRequest = true
+        }
         if (intent.getBooleanExtra(EXTRA_AUTO_START, false)) {
             requestedTab = 0
             autoStartRequest = true
         }
     }
 
+    override fun onDestroy() {
+        super.onDestroy()
+    }
+
     override fun onResume() {
         super.onResume()
+        if (regrantRequest) {
+            regrantRequest = false
+            askCaptureOnly()
+        }
     }
 
     // --------------------------------------------------------------- monitor
@@ -279,6 +305,12 @@ class MainActivity : ComponentActivity() {
             startMonitor(0, null)
             return
         }
+        val cur = MonitorBus.state.value
+        if (cur.hasProjection && !cur.running) {
+            // The consent was already given with "Xin quyền": just start watching.
+            startMonitor(0, null)
+            return
+        }
         val manager = getSystemService(MediaProjectionManager::class.java)
         if (manager == null) {
             toast("Thiết bị không hỗ trợ quay màn hình")
@@ -291,11 +323,20 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun askCaptureOnly() {
-        if (MonitorBus.state.value.running) {
-            toast("Đang chạy. Bấm Dừng rồi bấm Bắt đầu lại để cấp quyền mới.")
+        if (MonitorBus.state.value.capturing) {
+            toast("Đang quay live, chưa đổi quyền được. Chờ live kết thúc.")
             return
         }
+        // Already granted: the same button turns the permission off.
+        if (MonitorBus.state.value.hasProjection) {
+            startService(MonitorService.revokeIntent(this))
+            toast("Đã tắt quyền quay màn hình")
+            return
+        }
+        // Works when stopped, and also while waiting: the running service takes
+        // the new consent without restarting.
         val manager = getSystemService(MediaProjectionManager::class.java) ?: return
+        grantOnlyRequest = true
         captureLauncher.launch(manager.createScreenCaptureIntent())
     }
 
@@ -452,19 +493,67 @@ class MainActivity : ComponentActivity() {
         runCatching { startActivity(Intent(SystemSettings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) }
     }
 
-    private fun requestShizuku() {
-        val ok = runCatching {
-            if (!Shizuku.pingBinder()) {
-                toast("Shizuku chưa chạy")
-                return
+    // ------------------------------------------------------------------ ADB
+
+    private val pairingPermissionLauncher =
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) { startAdbPairingNow() }
+
+    /** Starts the notice that finds the pairing port and asks for the 6-digit code. */
+    private fun startAdbPairing() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) !=
+            PackageManager.PERMISSION_GRANTED
+        ) {
+            pairingPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            return
+        }
+        startAdbPairingNow()
+    }
+
+    private fun startAdbPairingNow() {
+        tcuongdz.neko.record.service.AdbPairingService.start(this)
+        toast("Mở mã ghép đôi trong Tùy chọn nhà phát triển")
+    }
+
+    private fun pairAdbWireless(port: Int, code: String) {
+        lifecycleScope.launch {
+            val result = NekoAdb.pairWireless(this@MainActivity, port, code)
+            result.onSuccess {
+                toast("Ghép đôi ADB thành công")
+                MonitorBus.log("Đã ghép đôi Wireless debugging")
+            }.onFailure {
+                toast("Ghép đôi thất bại: ${it.message}")
+                MonitorBus.log("Ghép đôi ADB thất bại: ${it.message}")
             }
-            if (Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED) {
-                toast("Shizuku đã có quyền")
-            } else {
-                Shizuku.requestPermission(0)
+        }
+    }
+
+    private fun connectAdb(host: String, port: Int) {
+        lifecycleScope.launch {
+            val result = NekoAdb.connect(this@MainActivity, host, port)
+            result.onSuccess {
+                toast("Đã kết nối ADB")
+                MonitorBus.log("Đã kết nối ADB tới $host:$port")
+            }.onFailure {
+                toast("Kết nối thất bại: ${it.message}")
+                MonitorBus.log("Kết nối ADB thất bại: ${it.message}")
             }
-        }.getOrElse {
-            toast("Shizuku không khả dụng: ${it.message}")
+        }
+    }
+
+    private fun testAdb() {
+        lifecycleScope.launch {
+            val connected = NekoAdb.autoConnect(this@MainActivity)
+            if (!connected) {
+                toast("Chưa kết nối được ADB")
+                return@launch
+            }
+            val result = NekoAdb.shell(this@MainActivity, "echo ok")
+            result.onSuccess { out ->
+                toast("ADB OK: ${out.trim()}")
+            }.onFailure {
+                toast("Lệnh thử thất bại: ${it.message}")
+            }
         }
     }
 
@@ -472,6 +561,11 @@ class MainActivity : ComponentActivity() {
         Build.VERSION.SDK_INT < Build.VERSION_CODES.M || SystemSettings.canDrawOverlays(this)
 
     private fun toast(text: String) {
+        val fx = tcuongdz.neko.record.ui.CuteFxHost.controller
+        if (fx != null) {
+            fx.toast(text)
+            return
+        }
         Toast.makeText(this, text, Toast.LENGTH_SHORT).show()
     }
 
@@ -481,5 +575,6 @@ class MainActivity : ComponentActivity() {
 
         /** Starts the TikTok monitor right after the activity resumes. */
         const val EXTRA_AUTO_START = "extra_auto_start"
+        const val EXTRA_REGRANT = "extra_regrant"
     }
 }

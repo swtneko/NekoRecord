@@ -1,15 +1,25 @@
 package tcuongdz.neko.record.data
 
+import kotlin.math.roundToInt
 import kotlinx.serialization.Serializable
 
 /** Look of the app. A theme change needs an app restart. */
 @Serializable
 enum class AppTheme {
+    /** Cute look: cream paper, pastel cards, round font. The default. */
+    CUTE,
+
     /** Material 3, Pixel look with dynamic color. */
     MATERIAL,
 
-    /** Cute look: cream paper, pastel cards, round font. */
-    CUTE
+    /** Bento: warm paper page, pastel tiles, pill tabs on top. */
+    BENTO,
+
+    /** Anime game look: dark arcade surfaces with neon pink and violet accents. */
+    ANIME,
+
+    /** Liquid glass: translucent surfaces, soft gradients and iPhone-like spacing. */
+    LIQUID_GLASS
 }
 
 /** Light or dark look. */
@@ -72,9 +82,19 @@ enum class EndDetectMode {
 @Serializable
 enum class RebootMethod {
     ROOT,
-    SHIZUKU,
+    ADB,
     DEVICE_OWNER,
     NONE
+}
+
+/** Color used by the dim overlay. */
+@Serializable
+enum class DimColor(val label: String, val color: Long) {
+    BLACK("Đen", 0xFF000000),
+    DARK_BLUE("Xanh đậm", 0xFF0A1020),
+    DARK_GRAY("Xám đậm", 0xFF121212),
+    DARK_GREEN("Xanh lá đậm", 0xFF0B1A0F),
+    DARK_PURPLE("Tím đậm", 0xFF120A1A)
 }
 
 @Serializable
@@ -88,10 +108,10 @@ enum class AudioSource {
 /** Picture orientation of the recording and the stream. */
 @Serializable
 enum class Orientation {
-    /** Vertical video (9:16). */
+    /** Vertical video. The frame takes the phone screen ratio. */
     PORTRAIT,
 
-    /** Horizontal video (16:9). */
+    /** Horizontal video. The frame takes the phone screen ratio. */
     LANDSCAPE
 }
 
@@ -101,12 +121,12 @@ data class QualitySettings(
     val videoWidth: Int = 1080,
     val videoHeight: Int = 1920,
     val fps: Int = 30,
-    val bitrateKbps: Int = 2500,
+    val bitrateKbps: Int = 10000,
     val keyframeSeconds: Int = 2,
     val audioSource: AudioSource = AudioSource.INTERNAL,
     val adaptiveBitrate: Boolean = true,
-    val minBitrateKbps: Int = 600,
-    val maxBitrateKbps: Int = 6000
+    val minBitrateKbps: Int = 2000,
+    val maxBitrateKbps: Int = 10000
 )
 
 @Serializable
@@ -127,10 +147,7 @@ data class Settings(
 
     // quality settings (separate for recording and livestream)
     val recordQuality: QualitySettings = QualitySettings(),
-    val streamQuality: QualitySettings = QualitySettings(
-        videoWidth = 1280,
-        videoHeight = 720
-    ),
+    val streamQuality: QualitySettings = QualitySettings(),
 
     // ---- YouTube ----
     val ytClientId: String = "",
@@ -140,24 +157,42 @@ data class Settings(
     val ytDescription: String = "",
     val ytStreamName: String = "nekorecord",
     val ytPrivacy: String = "unlisted",
-    val ytResolution: String = "720p",
     val ytAutoStart: Boolean = true,
     val ytAutoStop: Boolean = true,
-    val ytFrameRate: String = "30fps",
 
     // ---- end detection ----
     val endMode: EndDetectMode = EndDetectMode.OFFLINE_POLL,
-    val endChecks: Int = 5,
-    val endMarkers: String = "live has ended\nđã kết thúc\nstream ended",
-    val endCheckIntervalSeconds: Int = 5,
+    val endChecks: Int = 3,
+    val endMarkers: String = "LIVE has ended\nPhiên LIVE đã kết thúc",
+    val endCheckIntervalSeconds: Int = 1,
 
     // ---- after the end ----
     val rebootAfterEnd: Boolean = false,
     val rebootMethod: RebootMethod = RebootMethod.NONE,
     val rebootDelaySeconds: Int = 10,
 
+    // ---- remote control from another phone ----
+    val remoteEnabled: Boolean = false,
+    val remotePort: Int = 8765,
+    val remoteToken: String = "",
+
     // ---- floating ball ----
     val floatingBallEnabled: Boolean = false,
+    /** Size of the floating ball and its menu, 50-180 percent. */
+    val floatingBallSizePercent: Int = 100,
+
+    // ---- keep the screen on while the monitor runs ----
+    val keepScreenOn: Boolean = false,
+
+    // ---- screen dim ----
+    val dimWhenPreparingLive: Boolean = true,
+    val dimWhileLive: Boolean = true,
+    val dimLevelPercent: Int = 92,
+    val dimColor: DimColor = DimColor.BLACK,
+
+    // ---- classic ADB connect (after `adb tcpip` from a computer) ----
+    val adbHost: String = "127.0.0.1",
+    val adbPort: Int = 5555,
 
     // ---- app update ----
     val updateCheckIntervalDays: Int = 3,
@@ -167,8 +202,10 @@ data class Settings(
     val tutorialSeen: Boolean = false,
 
     // ---- look ----
-    val appTheme: AppTheme = AppTheme.MATERIAL,
+    val appTheme: AppTheme = AppTheme.CUTE,
     val displayMode: DisplayMode = DisplayMode.SYSTEM,
+    /** "system" or a language code such as "en", "ja", "vi". */
+    val language: String = "system",
     val cuteColorTheme: CuteColorTheme = CuteColorTheme.CREAM,
     val cutePattern: CutePattern = CutePattern.DOTS
 ) {
@@ -189,4 +226,23 @@ data class Settings(
 
     val activeQuality: QualitySettings
         get() = if (streamMode == StreamMode.SCREEN_RECORD) recordQuality else streamQuality
+}
+
+/**
+ * Keep the quality level (the short side) from the phone screen ratio.
+ *
+ * [aspectRatio] is the long side divided by the short side, always >= 1. The
+ * long side is rounded up to an even number and stays between 160 and 4096 px.
+ */
+fun QualitySettings.fittedTo(aspectRatio: Float): QualitySettings {
+    if (!aspectRatio.isFinite() || aspectRatio < 1f) return this
+    val shortSide = minOf(videoWidth, videoHeight).coerceIn(160, 2160)
+    val longSide = (shortSide * aspectRatio).roundToInt()
+        .let { if (it % 2 == 0) it else it + 1 }
+        .coerceIn(160, 4096)
+    val portrait = orientation == Orientation.PORTRAIT
+    return copy(
+        videoWidth = if (portrait) shortSide else longSide,
+        videoHeight = if (portrait) longSide else shortSide
+    )
 }

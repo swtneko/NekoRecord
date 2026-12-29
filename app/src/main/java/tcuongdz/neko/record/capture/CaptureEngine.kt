@@ -2,7 +2,10 @@ package tcuongdz.neko.record.capture
 
 import android.content.Context
 import android.content.Intent
+import android.net.ConnectivityManager
+import android.net.Network
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.PixelFormat
 import android.media.ImageReader
 import android.media.MediaCodecInfo
@@ -21,6 +24,9 @@ import com.pedro.encoder.input.sources.audio.NoAudioSource
 import com.pedro.encoder.input.sources.video.ScreenSource
 import com.pedro.library.base.recording.RecordController
 import com.pedro.library.generic.GenericStream
+import com.pedro.library.util.Mpeg2TsMuxerRecordController
+import com.pedro.encoder.input.gl.render.filters.`object`.ImageFilterRender
+import com.pedro.encoder.utils.gl.TranslateTo
 import com.pedro.library.view.TakePhotoCallback
 import tcuongdz.neko.record.data.AudioSource as AudioMode
 import tcuongdz.neko.record.data.Orientation
@@ -64,10 +70,71 @@ class CaptureEngine(
 
     private val projectionCallback = object : MediaProjection.Callback() {
         override fun onStop() {
-            onLog("Hệ thống dừng quyền quay màn hình")
+            onLog("Hệ thống dừng quyền quay màn hình (Android ${Build.VERSION.SDK_INT}, đang ${if (stream?.isRecording == true || stream?.isStreaming == true) "quay" else "chờ"})")
             running = false
             onProjectionStopped()
         }
+    }
+
+    // ---- automatic reconnect while streaming ----
+    @Volatile private var wantStream = false
+    @Volatile private var reconnecting = false
+    private var streamEndpoint: String? = null
+    private var retryDelayMs = 0L
+    private var netCallback: ConnectivityManager.NetworkCallback? = null
+    private var lastNet: Network? = null
+    private var hadLoss = false
+    private val retryRunnable = Runnable { reconnectNow() }
+
+    private fun scheduleRetry() {
+        mainHandler.removeCallbacks(retryRunnable)
+        val d = retryDelayMs
+        retryDelayMs = if (d == 0L) 1000L else minOf(d * 2, 5000L)
+        mainHandler.postDelayed(retryRunnable, d)
+    }
+
+    private fun reconnectNow() {
+        val gs = stream
+        val ep = streamEndpoint
+        if (!wantStream || gs == null || ep.isNullOrBlank()) return
+        mainHandler.removeCallbacks(retryRunnable)
+        reconnecting = true
+        onLog("Mạng đổi hoặc rớt, đang kết nối lại luồng phát…")
+        runCatching { gs.stopStream() }
+        runCatching { gs.startStream(ep) }.onFailure {
+            onLog("Kết nối lại thất bại: ${it.message}")
+            reconnecting = false
+            scheduleRetry()
+        }
+    }
+
+    private fun watchNetwork() {
+        if (netCallback != null) return
+        val cm = context.getSystemService(ConnectivityManager::class.java) ?: return
+        val cb = object : ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(network: Network) {
+                val changed = hadLoss || (lastNet != null && lastNet != network)
+                hadLoss = false
+                lastNet = network
+                if (changed && wantStream) mainHandler.post { retryDelayMs = 0L; reconnectNow() }
+            }
+
+            override fun onLost(network: Network) {
+                if (network == lastNet) {
+                    lastNet = null
+                    hadLoss = true
+                }
+            }
+        }
+        runCatching { cm.registerDefaultNetworkCallback(cb); netCallback = cb }
+    }
+
+    private fun unwatchNetwork() {
+        val cb = netCallback ?: return
+        netCallback = null
+        lastNet = null
+        hadLoss = false
+        runCatching { context.getSystemService(ConnectivityManager::class.java)?.unregisterNetworkCallback(cb) }
     }
 
     private val recordListener = object : RecordController.Listener {
@@ -83,12 +150,15 @@ class CaptureEngine(
 
         override fun onConnectionSuccess() {
             onLog("RTMP: connected")
+            reconnecting = false
+            retryDelayMs = 0L
             onConnected()
         }
 
         override fun onConnectionFailed(reason: String) {
             onLog("RTMP: failed ($reason)")
             onConnectionFailed(reason)
+            if (wantStream) scheduleRetry()
         }
 
         override fun onNewBitrate(bitrate: Long) {
@@ -97,6 +167,7 @@ class CaptureEngine(
 
         override fun onDisconnect() {
             onLog("RTMP: disconnected")
+            if (wantStream && !reconnecting) scheduleRetry()
         }
 
         override fun onAuthError() {
@@ -162,7 +233,11 @@ class CaptureEngine(
                     MicrophoneSource()
                 }
             }
-            return GenericStream(context, connectChecker, videoSource, audioSource)
+            return GenericStream(context, connectChecker, videoSource, audioSource).also {
+                // MPEG-TS has no index at the end, so a recording cut by a dead
+                // battery stays playable. It is converted to MP4 afterwards.
+                it.setRecordController(Mpeg2TsMuxerRecordController())
+            }
         }
 
         fun prepareVideo(gs: GenericStream): Boolean = runCatching {
@@ -191,10 +266,12 @@ class CaptureEngine(
             val audioOk = runCatching {
                 gs.prepareAudio(
                     bitrate = 128 * 1024,
-                    sampleRate = 44100,
+                    // 48 kHz is the native rate of the system mixer, so no resampling crackle.
+                    sampleRate = 48000,
                     isStereo = true,
-                    echoCanceler = q.audioSource == AudioMode.SYSTEM_AND_MIC,
-                    noiseSuppressor = q.audioSource == AudioMode.SYSTEM_AND_MIC
+                    // Echo canceler and noise suppressor distort the game/live sound.
+                    echoCanceler = false,
+                    noiseSuppressor = false
                 )
             }.getOrElse {
                 onLog("prepareAudio failed: ${it.message}")
@@ -270,11 +347,16 @@ class CaptureEngine(
             }
             if (started) {
                 recordPath = path
-                onLog("Recording to ${File(path).name} (temporary, will be moved to Movies/NekoRecord)")
+                onLog("Recording to ${File(path).name} (crash-safe .ts, converted to MP4 when the live ends)")
             }
         }
 
         if (!endpoint.isNullOrBlank()) {
+            streamEndpoint = endpoint
+            wantStream = true
+            retryDelayMs = 0L
+            reconnecting = false
+            watchNetwork()
             runCatching { gs.startStream(endpoint) }
                 .onSuccess { onLog("Streaming to ${endpoint.substringBeforeLast('/')}/***") }
                 .onFailure { onLog("Cannot start the stream: ${it.message}") }
@@ -284,15 +366,25 @@ class CaptureEngine(
         // selected fps so the stream and the MP4 keep a steady frame rate.
         runCatching { gs.getGlInterface().setForceRender(true, settings.activeQuality.fps.coerceIn(1, 60)) }
 
+        covered = false
+        paused = false
+        logoStep = 0 // bottom-left first
+        applyOverlays(gs, settings)
+        startLogoJumps()
+
         running = true
         recordPath
     }
 
     /** Stops the stream and the file for one live, but keeps the projection alive. */
     fun stopCapture() = onMainThread {
+        wantStream = false
+        mainHandler.removeCallbacks(retryRunnable)
+        unwatchNetwork()
         val gs = stream ?: return@onMainThread
         runCatching { gs.stopStream() }
         runCatching { if (gs.isRecording) gs.stopRecord() }
+        clearOverlays(gs)
         runCatching { gs.getGlInterface().setForceRender(false) }
         lastBitrateKbps = 0
         running = true
@@ -327,6 +419,10 @@ class CaptureEngine(
     }
 
     private fun releaseInternal() {
+        wantStream = false
+        mainHandler.removeCallbacks(retryRunnable)
+        unwatchNetwork()
+        stream?.let { clearOverlays(it) }
         val gs = stream
         stream = null
         running = false
@@ -388,10 +484,143 @@ class CaptureEngine(
             File(base, "NekoRecord")
         }
         if (!dir.exists()) dir.mkdirs()
-        return File(dir, "live_${System.currentTimeMillis()}.mp4")
+        return File(dir, "live_${System.currentTimeMillis()}.ts")
+    }
+
+    // ------------------------------------------------------------ logo
+
+    private var logoFilter: ImageFilterRender? = null
+    private var logoStep = 0
+    private val corners = arrayOf(
+        TranslateTo.BOTTOM_LEFT, TranslateTo.BOTTOM_RIGHT,
+        TranslateTo.TOP_RIGHT, TranslateTo.TOP_LEFT
+    )
+
+    private val logoTick = object : Runnable {
+        override fun run() {
+            val f = logoFilter ?: return
+            // The logo is always on screen. It jumps straight to the next corner.
+            logoStep = (logoStep + 1) % corners.size
+            runCatching { f.setPosition(corners[logoStep]) }
+            mainHandler.postDelayed(this, LOGO_STAY_MS)
+        }
+    }
+
+    // ------------------------------------------------------------ overlays
+
+    private var covered = false
+    private var paused = false
+
+    /** Hides the screen from viewers. The phone itself keeps working as usual. */
+    fun setCovered(cover: Boolean, settings: Settings): Boolean = onMainThread {
+        val gs = stream ?: return@onMainThread false
+        covered = cover
+        applyOverlays(gs, settings)
+    }
+
+    /**
+     * Pauses one live. The MP4 skips the paused part. A stream cannot stop
+     * sending, so viewers see the cover picture and hear nothing.
+     */
+    fun setPaused(pause: Boolean, settings: Settings): Boolean = onMainThread {
+        val gs = stream ?: return@onMainThread false
+        paused = pause
+        runCatching {
+            if (gs.isRecording) {
+                if (pause) gs.pauseRecord() else gs.resumeRecord()
+            }
+            setMuted(gs, pause)
+        }.onFailure {
+            onLog("Tạm dừng lỗi: ${it.message}")
+            return@onMainThread false
+        }
+        applyOverlays(gs, settings)
+        true
+    }
+
+    private fun setMuted(gs: GenericStream, mute: Boolean) {
+        when (val source = gs.audioSource) {
+            is MicrophoneSource -> if (mute) source.mute() else source.unMute()
+            is InternalAudioSource -> if (mute) source.mute() else source.unMute()
+            is MixAudioSource -> if (mute) source.mute() else source.unMute()
+            else -> Unit
+        }
+    }
+
+    /**
+     * Draws into every frame, so the MP4 and the stream both have it. The cover
+     * goes first, so the logo always stays on top.
+     */
+    private fun applyOverlays(gs: GenericStream, settings: Settings): Boolean {
+        val q = settings.activeQuality
+        val portrait = q.orientation == Orientation.PORTRAIT
+        val frameW = if (portrait) minOf(q.videoWidth, q.videoHeight) else maxOf(q.videoWidth, q.videoHeight)
+        val frameH = if (portrait) maxOf(q.videoWidth, q.videoHeight) else minOf(q.videoWidth, q.videoHeight)
+
+        logoFilter = null
+        runCatching { gs.getGlInterface().clearFilters() }
+
+        var ok = true
+        if (covered || paused) {
+            ok = runCatching {
+                val picture = CoverImage.render(context, frameW, frameH)
+                val filter = ImageFilterRender()
+                gs.getGlInterface().addFilter(filter)
+                filter.setImage(picture)
+                filter.setScale(100f, 100f)
+                filter.setPosition(TranslateTo.TOP_LEFT)
+                filter.alpha = 1f
+            }.onFailure { onLog("Che màn hình: lỗi (${it.message})") }.isSuccess
+        }
+        addLogo(gs, frameW, frameH)
+        return ok
+    }
+
+    private fun addLogo(gs: GenericStream, frameW: Int, frameH: Int) {
+        val bmp = runCatching {
+            context.assets.open("watermark.png").use { BitmapFactory.decodeStream(it) }
+        }.getOrNull()
+        if (bmp == null) {
+            onLog("Logo: không tìm thấy watermark.png")
+            return
+        }
+        runCatching {
+            // Width = 30% of the short side; height keeps the logo aspect.
+            val widthPx = minOf(frameW, frameH) * LOGO_WIDTH_RATIO
+            val heightPx = widthPx * bmp.height / bmp.width
+            val percentX = widthPx / frameW * 100f
+            val percentY = heightPx / frameH * 100f
+
+            val filter = ImageFilterRender()
+            gs.getGlInterface().addFilter(filter)
+            filter.setImage(bmp)
+            filter.setScale(percentX, percentY)
+            filter.setPosition(corners[logoStep])
+            filter.alpha = 1f
+            logoFilter = filter
+        }.onFailure {
+            onLog("Logo: không bật được (${it.message})")
+            logoFilter = null
+        }
+    }
+
+    private fun startLogoJumps() {
+        mainHandler.removeCallbacks(logoTick)
+        mainHandler.postDelayed(logoTick, LOGO_STAY_MS)
+    }
+
+    private fun clearOverlays(gs: GenericStream) {
+        mainHandler.removeCallbacks(logoTick)
+        logoFilter = null
+        runCatching { gs.getGlInterface().clearFilters() }
+        if (paused) runCatching { setMuted(gs, false) }
+        covered = false
+        paused = false
     }
 
     private companion object {
+        const val LOGO_STAY_MS = 4_000L
+        const val LOGO_WIDTH_RATIO = 0.30f
         const val PREVIEW_SIZE = 64
     }
 }
