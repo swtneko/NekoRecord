@@ -373,6 +373,14 @@ class MonitorService : Service() {
             MonitorBus.setProjection(false)
             log("Cannot start the screen capture session. Press Dung then Bat dau again.")
         }
+        if (idle) {
+            if (projectionAlive) {
+                MonitorBus.setPhase(Phase.IDLE, "Đã có quyền quay màn hình · bấm Bắt đầu để theo dõi")
+                log("Đã có quyền quay màn hình, chưa theo dõi. Bấm Bắt đầu khi sẵn sàng")
+            } else {
+                shutdown()
+            }
+        }
     }
 
     private suspend fun beginLive(status: LiveStatus, s: Settings) {
@@ -511,15 +519,6 @@ class MonitorService : Service() {
         }
 
         liveRoomId = null
-        if (idle) {
-            if (projectionAlive) {
-                MonitorBus.setPhase(Phase.IDLE, "Đã có quyền quay màn hình · bấm Bắt đầu để theo dõi")
-                log("Đã có quyền quay màn hình, chưa theo dõi. Bấm Bắt đầu khi sẵn sàng")
-            } else {
-                shutdown()
-            }
-            return
-        }
         MonitorBus.setPhase(Phase.WAITING, "Đang chờ live tiếp theo")
         if (projectionAlive) {
             log("Sẵn sàng cho live tiếp theo, giữ nguyên quyền quay màn hình")
