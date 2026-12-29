@@ -327,6 +327,12 @@ class MainActivity : ComponentActivity() {
             toast("Đang quay live, chưa đổi quyền được. Chờ live kết thúc.")
             return
         }
+        // Already granted: the same button turns the permission off.
+        if (MonitorBus.state.value.hasProjection) {
+            startService(MonitorService.revokeIntent(this))
+            toast("Đã tắt quyền quay màn hình")
+            return
+        }
         // Works when stopped, and also while waiting: the running service takes
         // the new consent without restarting.
         val manager = getSystemService(MediaProjectionManager::class.java) ?: return

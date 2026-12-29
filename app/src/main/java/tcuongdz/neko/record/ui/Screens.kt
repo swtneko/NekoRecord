@@ -1797,11 +1797,11 @@ internal fun CaptureGrantBar(
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Button(onClick = onGrant, enabled = !state.capturing, modifier = Modifier.fillMaxWidth()) {
-            Text(if (state.hasProjection) "Xin lại quyền quay màn hình" else "Xin quyền quay màn hình")
+            Text(if (state.hasProjection) "Tắt quyền quay màn hình" else "Xin quyền quay màn hình")
         }
         InfoText(
             if (state.hasProjection) {
-                "Đã có quyền quay màn hình. App giữ quyền này khi live kết thúc và chuyển sang chờ live tiếp theo, chỉ dừng khi bạn bấm Dừng."
+                "Đã có quyền quay màn hình. Quyền được giữ mãi: bắt đầu, dừng theo dõi hay đổi tài khoản đều không mất. Chỉ mất khi bạn tắt quyền."
             } else {
                 "Chưa có quyền quay màn hình. Bấm nút để cấp, xong app tự chờ live và không tự bỏ quyền."
             }

@@ -135,6 +135,12 @@ class MonitorService : Service() {
         when (intent.action) {
             ACTION_STOP -> {
                 log("Stop requested")
+                if (projectionAlive && engine != null) stopMonitoringKeepConsent() else shutdown()
+                return if (projectionAlive) START_STICKY else START_NOT_STICKY
+            }
+
+            ACTION_REVOKE -> {
+                log("Đã tắt quyền quay màn hình")
                 shutdown()
                 return START_NOT_STICKY
             }
@@ -760,6 +766,30 @@ class MonitorService : Service() {
         wakeLock = null
     }
 
+    /** Stops watching but keeps the screen capture consent until the person turns it off. */
+    private fun stopMonitoringKeepConsent() {
+        loopJob?.cancel(); loopJob = null
+        sampleJob?.cancel(); sampleJob = null
+        adaptive = null
+        detector?.stop(); detector = null
+        textDetectionOn = false
+        runCatching { engine?.stopCapture() }
+        streaming = false
+        MonitorBus.captureStopped()
+        runCatching { ScreenDimmer.restore(applicationContext) }
+        val recorded = recordedFile
+        recordedFile = null
+        if (recorded != null && recorded.exists()) {
+            val s = repo.current
+            finalizeScope.launch { finalizeRecording(recorded, s) }
+        }
+        liveRoomId = null
+        runCatching { if (wakeLock?.isHeld == true) wakeLock?.release() }
+        wakeLock = null
+        MonitorBus.setRunning(false)
+        MonitorBus.setPhase(Phase.IDLE, "Đã có quyền quay màn hình · bấm Bắt đầu để theo dõi")
+    }
+
     private fun shutdown() {
         stopEverything()
         MonitorBus.setPhase(Phase.IDLE, "")
@@ -881,6 +911,7 @@ class MonitorService : Service() {
         const val ACTION_TOGGLE_DIM = "tcuongdz.neko.record.action.TOGGLE_DIM"
         const val ACTION_TOGGLE_PAUSE = "tcuongdz.neko.record.action.TOGGLE_PAUSE"
         const val ACTION_TOGGLE_COVER = "tcuongdz.neko.record.action.TOGGLE_COVER"
+        const val ACTION_REVOKE = "tcuongdz.neko.record.action.REVOKE"
         const val ACTION_GRANT = "tcuongdz.neko.record.action.GRANT"
         const val ACTION_TEST = "tcuongdz.neko.record.action.TEST"
         const val EXTRA_RESULT_CODE = "result_code"
@@ -898,6 +929,9 @@ class MonitorService : Service() {
 
         fun toggleDimIntent(context: Context): Intent =
             Intent(context, MonitorService::class.java).setAction(ACTION_TOGGLE_DIM)
+
+        fun revokeIntent(context: Context): Intent =
+            Intent(context, MonitorService::class.java).setAction(ACTION_REVOKE)
 
         fun grantIntent(context: Context, resultCode: Int, data: Intent?): Intent =
             Intent(context, MonitorService::class.java)

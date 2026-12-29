@@ -103,6 +103,7 @@ class RemoteService : Service() {
         "pause" -> { action(MonitorService.ACTION_TOGGLE_PAUSE); "Đã gửi lệnh tạm dừng/tiếp tục" }
         "cover" -> { action(MonitorService.ACTION_TOGGLE_COVER); "Đã gửi lệnh che màn hình" }
         "grant" -> openGrant()
+        "revoke" -> { startService(MonitorService.revokeIntent(this)); "Đã tắt quyền quay màn hình" }
         "start" -> {
             val s = repo.current
             val st = MonitorBus.state.value

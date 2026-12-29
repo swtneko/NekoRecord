@@ -140,7 +140,7 @@ class RemoteServer(
                 }
                 r.method == "POST" && r.path.startsWith("/api/do/") -> {
                     val name = r.path.removePrefix("/api/do/")
-                    if (name !in setOf("start", "stop", "grant", "dim", "pause", "cover")) {
+                    if (name !in setOf("start", "stop", "grant", "revoke", "dim", "pause", "cover")) {
                         return Triple("404 Not Found", "application/json", "{\"error\":\"not found\"}")
                     }
                     log("Điện thoại khác yêu cầu: $name")
