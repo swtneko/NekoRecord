@@ -25,56 +25,70 @@ import tcuongdz.neko.record.data.AppTheme
 import tcuongdz.neko.record.data.CuteColorTheme
 import tcuongdz.neko.record.data.CutePattern
 
-// Brand palette in Material 3 roles. Used when dynamic color is not available
-// (Android 11 and older), so the app keeps a full, readable color system.
+// Brand palette in Material 3 Expressive roles (used on Android 11 and older;
+// Android 12+ uses system dynamic color).
 private val LightColorScheme = lightColorScheme(
-    primary = Color(0xFF1A73E8),
+    primary = Color(0xFF0B57D0),
     onPrimary = Color(0xFFFFFFFF),
     primaryContainer = Color(0xFFD3E3FD),
-    onPrimaryContainer = Color(0xFF001D36),
+    onPrimaryContainer = Color(0xFF041E49),
     secondary = Color(0xFF00639B),
     onSecondary = Color(0xFFFFFFFF),
     secondaryContainer = Color(0xFFC2E7FF),
-    onSecondaryContainer = Color(0xFF001E2F),
-    tertiary = Color(0xFF6750A4),
+    onSecondaryContainer = Color(0xFF001D35),
+    tertiary = Color(0xFF146C2E),
     onTertiary = Color(0xFFFFFFFF),
-    tertiaryContainer = Color(0xFFE8DEF8),
-    onTertiaryContainer = Color(0xFF21005D),
+    tertiaryContainer = Color(0xFFC4EED0),
+    onTertiaryContainer = Color(0xFF072711),
     error = Color(0xFFB3261E),
     onError = Color(0xFFFFFFFF),
-    background = Color(0xFFFDFBFF),
+    errorContainer = Color(0xFFF9DEDC),
+    onErrorContainer = Color(0xFF410E0B),
+    background = Color(0xFFF8F9FD),
     onBackground = Color(0xFF1A1C1E),
-    surface = Color(0xFFFDFBFF),
+    surface = Color(0xFFF8F9FD),
     onSurface = Color(0xFF1A1C1E),
-    surfaceVariant = Color(0xFFE1E2EC),
-    onSurfaceVariant = Color(0xFF444746),
-    outline = Color(0xFF747775),
-    outlineVariant = Color(0xFFC4C7C5)
+    surfaceVariant = Color(0xFFE0E3EB),
+    onSurfaceVariant = Color(0xFF44474E),
+    outline = Color(0xFF74777F),
+    outlineVariant = Color(0xFFC4C6D0),
+    surfaceContainerLowest = Color(0xFFFFFFFF),
+    surfaceContainerLow = Color(0xFFF3F5FA),
+    surfaceContainer = Color(0xFFEDEFF5),
+    surfaceContainerHigh = Color(0xFFE7E9F0),
+    surfaceContainerHighest = Color(0xFFE1E3EA)
 )
 
 private val DarkColorScheme = darkColorScheme(
     primary = Color(0xFFA8C7FA),
-    onPrimary = Color(0xFF003063),
-    primaryContainer = Color(0xFF004A77),
+    onPrimary = Color(0xFF062E6F),
+    primaryContainer = Color(0xFF0842A0),
     onPrimaryContainer = Color(0xFFD3E3FD),
-    secondary = Color(0xFF9CCAFF),
-    onSecondary = Color(0xFF003354),
+    secondary = Color(0xFF7FCFFF),
+    onSecondary = Color(0xFF003355),
     secondaryContainer = Color(0xFF004A77),
     onSecondaryContainer = Color(0xFFC2E7FF),
-    tertiary = Color(0xFFD0BCFF),
-    onTertiary = Color(0xFF381E72),
-    tertiaryContainer = Color(0xFF4F378B),
-    onTertiaryContainer = Color(0xFFE8DEF8),
+    tertiary = Color(0xFF6DD58C),
+    onTertiary = Color(0xFF0A3818),
+    tertiaryContainer = Color(0xFF0F5223),
+    onTertiaryContainer = Color(0xFFC4EED0),
     error = Color(0xFFF2B8B5),
     onError = Color(0xFF601410),
-    background = Color(0xFF131314),
-    onBackground = Color(0xFFE3E3E3),
-    surface = Color(0xFF131314),
-    onSurface = Color(0xFFE3E3E3),
-    surfaceVariant = Color(0xFF444746),
-    onSurfaceVariant = Color(0xFFC4C7C5),
-    outline = Color(0xFF8E918F),
-    outlineVariant = Color(0xFF444746)
+    errorContainer = Color(0xFF8C1D18),
+    onErrorContainer = Color(0xFFF9DEDC),
+    background = Color(0xFF111318),
+    onBackground = Color(0xFFE2E2E9),
+    surface = Color(0xFF111318),
+    onSurface = Color(0xFFE2E2E9),
+    surfaceVariant = Color(0xFF44474E),
+    onSurfaceVariant = Color(0xFFC4C6D0),
+    outline = Color(0xFF8E9099),
+    outlineVariant = Color(0xFF44474E),
+    surfaceContainerLowest = Color(0xFF0C0E13),
+    surfaceContainerLow = Color(0xFF191C22),
+    surfaceContainer = Color(0xFF1D2026),
+    surfaceContainerHigh = Color(0xFF282A30),
+    surfaceContainerHighest = Color(0xFF33353B)
 )
 
 private val GlassLightScheme = lightColorScheme(
@@ -475,14 +489,35 @@ private fun CutePalette.toColorScheme() = if (isDark) {
     )
 }
 
-// The Material 3 shape scale, at the spec values: 4 / 8 / 12 / 16 / 28.
+// Material 3 Expressive shape scale: crisp 6dp inner / 16dp medium / 24dp large / 28dp hero.
 val NekoShapes = Shapes(
     extraSmall = RoundedCornerShape(4.dp),
-    small = RoundedCornerShape(8.dp),
-    medium = RoundedCornerShape(12.dp),
-    large = RoundedCornerShape(16.dp),
+    small = RoundedCornerShape(10.dp),
+    medium = RoundedCornerShape(16.dp),
+    large = RoundedCornerShape(24.dp),
     extraLarge = RoundedCornerShape(28.dp)
 )
+
+// Emphasized Material 3 Expressive typography scale (uses system sans-serif).
+private val M3Typography: Typography = Typography().let { base ->
+    base.copy(
+        displayLarge = base.displayLarge.copy(fontWeight = FontWeight.SemiBold),
+        displayMedium = base.displayMedium.copy(fontWeight = FontWeight.SemiBold),
+        displaySmall = base.displaySmall.copy(fontWeight = FontWeight.SemiBold),
+        headlineLarge = base.headlineLarge.copy(fontWeight = FontWeight.SemiBold),
+        headlineMedium = base.headlineMedium.copy(fontWeight = FontWeight.SemiBold),
+        headlineSmall = base.headlineSmall.copy(fontWeight = FontWeight.SemiBold),
+        titleLarge = base.titleLarge.copy(fontWeight = FontWeight.SemiBold),
+        titleMedium = base.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+        titleSmall = base.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+        bodyLarge = base.bodyLarge.copy(fontWeight = FontWeight.Medium),
+        bodyMedium = base.bodyMedium.copy(fontWeight = FontWeight.Normal),
+        bodySmall = base.bodySmall.copy(fontWeight = FontWeight.Normal),
+        labelLarge = base.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+        labelMedium = base.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+        labelSmall = base.labelSmall.copy(fontWeight = FontWeight.Medium)
+    )
+}
 
 // One spacing scale for the Material screens. Screens use these values instead
 // of raw dp, so margins and gaps match on every screen.
@@ -603,7 +638,7 @@ fun NekoRecordTheme(
             typography = when {
                 cute -> CuteTypography
                 anime -> AnimeTypography
-                else -> Typography()
+                else -> M3Typography
             },
             shapes = when {
                 cute -> CuteShapes
