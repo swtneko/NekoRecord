@@ -152,10 +152,7 @@ class AdbPairingService : Service() {
 
             override fun onServiceFound(info: NsdServiceInfo) {
                 if (!info.serviceType.orEmpty().contains(PAIRING_SERVICE)) return
-                runCatching {
-                    @Suppress("DEPRECATION")
-                    manager.resolveService(info, resolveListener)
-                }
+                handler.post { queueResolve(manager, info) }
             }
 
             override fun onServiceLost(info: NsdServiceInfo) = Unit
@@ -165,10 +162,47 @@ class AdbPairingService : Service() {
             .onFailure { finishWith("Không bắt đầu được tìm cổng ghép đôi: ${it.message}", success = false) }
     }
 
+    // NsdManager resolves only one service at a time: a second call fails with
+    // "already active" and that used to drop the pairing service for good.
+    private val resolveQueue = ArrayDeque<NsdServiceInfo>()
+    private var resolving = false
+
+    private fun queueResolve(manager: NsdManager, info: NsdServiceInfo) {
+        if (pairingStarted) return
+        resolveQueue.addLast(info)
+        pumpResolve(manager)
+    }
+
+    private fun pumpResolve(manager: NsdManager) {
+        if (resolving) return
+        val next = resolveQueue.removeFirstOrNull() ?: return
+        resolving = true
+        val ok = runCatching {
+            @Suppress("DEPRECATION")
+            manager.resolveService(next, resolveListener)
+        }.isSuccess
+        if (!ok) {
+            resolving = false
+            handler.postDelayed({ pumpResolve(manager) }, 300)
+        }
+    }
+
+    private fun resolveDone(retry: NsdServiceInfo? = null) {
+        handler.post {
+            resolving = false
+            val m = nsd ?: return@post
+            if (retry != null) handler.postDelayed({ queueResolve(m, retry) }, 400) else pumpResolve(m)
+        }
+    }
+
     private val resolveListener = object : NsdManager.ResolveListener {
-        override fun onResolveFailed(info: NsdServiceInfo, errorCode: Int) = Unit
+        override fun onResolveFailed(info: NsdServiceInfo, errorCode: Int) {
+            MonitorBus.log("Tìm cổng ghép đôi: giải mã dịch vụ lỗi $errorCode, thử lại")
+            resolveDone(info)
+        }
 
         override fun onServiceResolved(info: NsdServiceInfo) {
+            resolveDone()
             val port = info.port
             if (port <= 0 || pairingStarted) return
             // Do not offer a port again right after it failed: Android opens a
@@ -182,13 +216,20 @@ class AdbPairingService : Service() {
     }
 
     /** True when [address] is one of this phone's own addresses. */
-    private fun isLocalHost(address: String?): Boolean {
+    private fun isLocalHost(raw: String?): Boolean {
+        val address = raw?.substringBefore('%')
         if (address.isNullOrBlank() || address == "0.0.0.0") return false
         if (address == LOOPBACK || address == "::1") return true
         return runCatching {
-            NetworkInterface.getNetworkInterfaces().toList().any { network ->
-                network.inetAddresses.toList().any { it.hostAddress == address }
-            }
+            val mine = NetworkInterface.getNetworkInterfaces().toList()
+                .flatMap { it.inetAddresses.toList() }
+                .mapNotNull { it.hostAddress?.substringBefore('%') }
+            if (address in mine) return@runCatching true
+            // Same IPv4 /24 as this phone: the pairing dialog on this very phone, even
+            // when Android reports another address of the same Wi-Fi interface.
+            val prefix = address.substringBeforeLast('.', "")
+            prefix.isNotEmpty() && address.count { it == '.' } == 3 &&
+                mine.any { it.count { c -> c == '.' } == 3 && it.substringBeforeLast('.') == prefix }
         }.getOrDefault(true)
     }
 
