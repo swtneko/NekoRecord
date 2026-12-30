@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-NekoAutolive — điều khiển từ xa qua web (điện thoại / trình duyệt).
+NekoRecord — điều khiển từ xa qua web (điện thoại / trình duyệt).
 
 Chạy ngay trong app (cùng tiến trình với giao diện desktop, dùng chung cấu hình + engine),
 chỉ dùng thư viện chuẩn của Python nên không tốn thêm RAM/DLL. Web có đủ chức năng như app desktop.
@@ -121,7 +121,7 @@ GROUP_SCHEMA = [
                "Chừa dung lượng ổ đĩa: 1 giờ video khoảng 3–4 GB. Bật/tắt khi đang live cần “Kill & áp dụng”."),
         F("record_dir", "Thư mục lưu", hint="Đường dẫn trên máy chạy app. Trống = recordings\\<tên nhóm> cạnh file exe."),
         F("record_format", "Định dạng", "select",
-          [["mkv", "Matroska .mkv (khuyên dùng — mất điện/crash vẫn xem được)"], ["ts", "MPEG-TS .ts"]]),
+          [["mkv", "Matroska .mkv (khuyên dùng — mất điện/crash vẫn xem được)"], ["mp4", "MP4 .mp4 (mở được mọi nơi, vẫn an toàn khi crash)"], ["ts", "MPEG-TS .ts"]]),
         F("record_segment", "Chia file mỗi (phút)", hint="0 = 1 file cho cả phiên live. Ví dụ 60 = cắt mỗi 60 phút."),
     ]],
     ["Quyền riêng tư", [
@@ -752,7 +752,7 @@ def core_upload_limit(kind):
 
 
 class Handler(BaseHTTPRequestHandler):
-    server_version = "NekoAutolive"
+    server_version = "NekoRecord"
     sys_version = ""
 
     def log_message(self, *a):

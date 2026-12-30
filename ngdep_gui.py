@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-NekoAutolive — giao diện siêu nhẹ (Tkinter, không cần Qt/DLL ngoài).
+NekoRecord — giao diện siêu nhẹ (Tkinter, không cần Qt/DLL ngoài).
 Chạy thử:  python ngdep_gui.py      |      Đóng gói exe:  build.bat
 Chạy được trên Windows 7 / 8.1 / Server 2012 R2 / 10 / 11 (Python 3.8 trở lên).
 """
@@ -16,6 +16,7 @@ import time
 import tkinter as tk
 import webbrowser
 from tkinter import filedialog, ttk
+from tkinter import font as tkfont
 
 import ngdep_core as core
 import ngdep_web
@@ -23,30 +24,46 @@ import ngdep_web
 # ============================================================
 # THEME (màu đặc, không dùng rgba để Tk vẽ nhanh & nhẹ)
 # ============================================================
-DARK = dict(bg="#0c0f16", side="#10131c", card="#151a26", input="#1b2131", border="#252c40",
-            hover="#222a40", text="#e9ecf5", muted="#8a93ad", accent="#7c6cff", accent_h="#6b5bf0",
-            soft="#2a2656", toggle_off="#3a4257", dark=True)
-LIGHT = dict(bg="#f2f4fa", side="#ffffff", card="#ffffff", input="#f0f2f9", border="#dfe3ee",
-             hover="#e4e8f6", text="#1a1e2d", muted="#6a7288", accent="#6c5ce7", accent_h="#5b4bd6",
-             soft="#e6e2fb", toggle_off="#c3c9da", dark=False)
+# Bảng màu lấy theo WebUI: "Kem Sữa" (sáng) và "Cacao Đêm" (tối), thêm các tông pastel cho nhãn/nút.
+DARK = dict(bg="#241C1A", side="#2B2220", card="#352A27", input="#2B2220", border="#4A3B35",
+            hover="#43352F", text="#F8EBDD", muted="#CDB9A8", accent="#B79CF2", accent_h="#A688E8",
+            accent_ink="#2B1B54", soft="#40335E", toggle_off="#4A3C36", on="#47B58A", jelly="#150F0E",
+            pk="#4A2A33", pk_ink="#FFB4C2", pk_line="#6A3A47", mt="#1F3A31", mt_ink="#8FE3BE", mt_line="#2F5A4A",
+            bt="#4A3A1D", bt_ink="#FFCB7A", bt_line="#6B5528", tr="#35294F", tr_ink="#CDB8FF", tr_line="#4D3C75",
+            er="#4B2A1D", er_ink="#FFB08A", er_line="#6F3F2C", dark=True)
+LIGHT = dict(bg="#FFFDF9", side="#FFFFFF", card="#FFFFFF", input="#FFFAF1", border="#F0EAE1",
+             hover="#F6EFE3", text="#4B3B31", muted="#8D7B6D", accent="#7A58C9", accent_h="#6B49B8",
+             accent_ink="#FFFFFF", soft="#F3EFFE", toggle_off="#EDE6DA", on="#7ED6AC", jelly="#EFE8DC",
+             pk="#FFEFF2", pk_ink="#D94E67", pk_line="#FAD0D9", mt="#E6F7F0", mt_ink="#1E825C", mt_line="#C6EAD9",
+             bt="#FFF6DF", bt_ink="#C86D1F", bt_line="#F7E2AF", tr="#F3EFFE", tr_ink="#6B48B8", tr_line="#DDD3F7",
+             er="#FFE6DC", er_ink="#C2410C", er_line="#F8C9B5", dark=False)
 T = dict(DARK)
 
-GREEN, RED, AMBER, BLUE, GRAY, ORANGE = "#22c55e", "#ef4444", "#f59e0b", "#3b82f6", "#475069", "#f97316"
+GREEN, RED, AMBER, BLUE, GRAY, ORANGE = "#22c55e", "#ef4444", "#f59e0b", "#3b82f6", "#B9A999", "#f97316"
 
+# trạng thái -> (nhãn, khoá màu pastel trong T)
 STATE_STYLE = {
-    core.STATE_STOPPED:  ("Đã dừng", GRAY),
-    core.STATE_STARTING: ("Đang khởi động", AMBER),
-    core.STATE_OFFLINE:  ("Đang theo dõi", BLUE),
-    core.STATE_LIVE:     ("● ĐANG LIVE", RED),
-    core.STATE_ERROR:    ("Lỗi", ORANGE),
+    core.STATE_STOPPED:  ("Đã dừng", "off"),
+    core.STATE_STARTING: ("Đang khởi động", "bt"),
+    core.STATE_OFFLINE:  ("Đang theo dõi", "tr"),
+    core.STATE_LIVE:     ("● ĐANG LIVE", "pk"),
+    core.STATE_ERROR:    ("Lỗi", "er"),
 }
+
+
+def pastel(key):
+    """(nền, chữ, viền) của 1 tông pastel."""
+    if key == "off":
+        return T["input"], T["muted"], T["border"]
+    return T[key], T[key + "_ink"], T[key + "_line"]
+
 
 FF = "Segoe UI"
 FONT = (FF, 10)
 FONT_B = (FF, 10, "bold")
 FONT_S = (FF, 9)
 FONT_H2 = (FF, 11, "bold")
-FONT_T = (FF, 18, "bold")
+FONT_T = (FF, 20, "bold")
 FONT_LOGO = (FF, 14, "bold")
 
 _DEF = ("Dùng mặc định", "default")
@@ -136,44 +153,90 @@ def set_dpi_aware():
 # WIDGET DÙNG CHUNG
 # ============================================================
 def kind_colors(kind):
+    """(nền, nền khi rê chuột, màu chữ, viền)"""
     if kind == "primary":
-        return T["accent"], T["accent_h"], "#ffffff", T["accent"]
+        return T["accent"], T["accent_h"], T["accent_ink"], T["accent"]
     if kind == "success":
-        return GREEN, "#16a34a", "#ffffff", GREEN
+        return T["mt"], T["mt_line"], T["mt_ink"], T["mt_line"]
     if kind == "danger":
-        return RED, "#dc2626", "#ffffff", RED
-    return T["input"], T["hover"], T["text"], T["border"]
+        return T["pk"], T["pk_line"], T["pk_ink"], T["pk_line"]
+    if kind == "warn":
+        return T["bt"], T["bt_line"], T["bt_ink"], T["bt_line"]
+    if kind == "tonal":
+        return T["tr"], T["tr_line"], T["tr_ink"], T["tr_line"]
+    return T["card"], T["hover"], T["text"], T["border"]
 
 
-class Btn(tk.Label):
-    """Nút phẳng làm từ Label: nhẹ hơn ttk.Button, đổi màu khi rê chuột."""
-    def __init__(self, parent, text, cmd, kind="ghost", width=None):
-        bg, _, fg, bd = kind_colors(kind)
-        super().__init__(parent, text=text, bg=bg, fg=fg, font=FONT_B, cursor="hand2",
-                         padx=14, pady=7, highlightthickness=1, highlightbackground=bd, bd=0,
-                         width=width or 0)
-        self.cmd, self.kind, self.enabled = cmd, kind, True
-        self.bind("<Enter>", lambda e: self._hover(True))
-        self.bind("<Leave>", lambda e: self._hover(False))
+def round_rect(cv, x1, y1, x2, y2, r, **kw):
+    r = max(1, min(r, (x2 - x1) // 2, (y2 - y1) // 2))
+    pts = [x1 + r, y1, x2 - r, y1, x2, y1, x2, y1 + r, x2, y2 - r, x2, y2, x2 - r, y2,
+           x1 + r, y2, x1, y2, x1, y2 - r, x1, y1 + r, x1, y1]
+    return cv.create_polygon(pts, smooth=True, **kw)
+
+
+class Btn(tk.Canvas):
+    """Nút bo tròn kiểu viên thuốc, đổi màu khi rê chuột. Dùng configure(text=...) để đổi chữ."""
+    def __init__(self, parent, text, cmd, kind="ghost", width=None, small=False):
+        self._font = tkfont.Font(family=FF, size=9 if small else 10, weight="bold")
+        self._minw = (width or 0) * self._font.measure("0")
+        self._padx, self._h = (10 if small else 16), (28 if small else 36)
+        super().__init__(parent, height=self._h, bg=parent_bg(parent), highlightthickness=0, bd=0, cursor="hand2")
+        self.cmd, self.kind, self.enabled, self._text, self._hov = cmd, kind, True, text, False
+        self.bind("<Enter>", lambda e: self._set_hover(True))
+        self.bind("<Leave>", lambda e: self._set_hover(False))
         self.bind("<ButtonRelease-1>", self._click)
+        self.bind("<Configure>", lambda e: self._draw(e.width) if e.width != self._shown else None)
+        self._shown = 0
+        self._draw()
 
-    def _hover(self, on):
-        if self.enabled:
-            self.configure(bg=kind_colors(self.kind)[1 if on else 0])
+    def _draw(self, real=0):
+        self.delete("all")
+        w = max(self._font.measure(self._text) + 2 * self._padx, self._minw)
+        super().configure(width=w, bg=parent_bg(self.master))
+        w = max(w, real)
+        self._shown = w
+        bg, hv, fg, bd = kind_colors(self.kind)
+        if not self.enabled:
+            bg, fg, bd = T["input"], T["muted"], T["border"]
+        elif self._hov:
+            bg = hv
+        round_rect(self, 1, 1, w - 1, self._h - 1, self._h // 2, fill=bg, outline=bd, width=1)
+        self.create_text(w // 2, self._h // 2, text=self._text, fill=fg, font=self._font)
+
+    def configure(self, cnf=None, **kw):
+        if "text" in kw:
+            self._text = kw.pop("text")
+            self._draw()
+        if cnf or kw:
+            return super().configure(cnf, **kw)
+
+    config = configure
+
+    def _set_hover(self, on):
+        if self.enabled and on != self._hov:
+            self._hov = on
+            self._draw()
 
     def _click(self, e):
         if self.enabled and 0 <= e.x < self.winfo_width() and 0 <= e.y < self.winfo_height():
             self.cmd()
 
     def set_kind(self, kind):
-        self.kind = kind
-        bg, _, fg, bd = kind_colors(kind)
-        self.configure(bg=bg, fg=fg, highlightbackground=bd)
+        if kind != self.kind:
+            self.kind = kind
+            self._draw()
 
     def set_enabled(self, on):
         self.enabled = on
-        bg, _, fg, _ = kind_colors(self.kind)
-        self.configure(bg=bg, fg=fg if on else T["muted"], cursor="hand2" if on else "arrow")
+        super().configure(cursor="hand2" if on else "arrow")
+        self._draw()
+
+
+def parent_bg(w):
+    try:
+        return w.cget("bg")
+    except Exception:
+        return T["bg"]
 
 
 class Toggle(tk.Canvas):
@@ -185,7 +248,7 @@ class Toggle(tk.Canvas):
 
     def _draw(self):
         self.delete("all")
-        c = T["accent"] if self.on else T["toggle_off"]
+        c = T["on"] if self.on else T["toggle_off"]
         self.create_oval(1, 1, 23, 23, fill=c, outline=c)
         self.create_oval(19, 1, 41, 23, fill=c, outline=c)
         self.create_rectangle(12, 1, 30, 23, fill=c, outline=c)
@@ -368,14 +431,15 @@ class PathEdit(tk.Frame):
         self.initdir = initdir          # thư mục con của app mở sẵn khi chưa có giá trị (tokens / cookies)
         self.var = tk.StringVar()
         self.line = mk_entry(self, self.var)
+        self.line.configure(width=8)
         self.line.pack(side="left", fill="x", expand=True, ipady=6)
         self.add_button("Chọn…", self.browse)
         if clearable:
             self.add_button("✕", lambda: self.var.set(""))
 
     def add_button(self, text, cb):
-        b = Btn(self, text, cb)
-        b.pack(side="left", padx=(8, 0))
+        b = Btn(self, text, cb, small=True)
+        b.pack(side="left", padx=(6, 0))
         return b
 
     def browse(self):
@@ -396,19 +460,25 @@ class PathEdit(tk.Frame):
 
 
 class Section(tk.Frame):
-    """Khối form có tiêu đề: mỗi hàng = nhãn + ô nhập (+ gợi ý nhỏ bên dưới)."""
-    LBL_W = 170
+    """Khối form có tiêu đề, bấm vào tiêu đề để thu gọn / mở ra. Mỗi hàng = nhãn + ô nhập (+ gợi ý nhỏ)."""
+    LBL_W = 180
 
-    def __init__(self, parent, title):
+    def __init__(self, parent, title, open_=True):
         super().__init__(parent, bg=T["card"], highlightthickness=1, highlightbackground=T["border"])
-        head = tk.Frame(self, bg=T["card"])
-        head.grid(row=0, column=0, columnspan=2, sticky="ew", padx=20, pady=(16, 4))
-        tk.Frame(head, bg=T["accent"], width=4, height=16).pack(side="left")
-        mk_label(head, title, T["card"], font=FONT_H2).pack(side="left", padx=(8, 0))
+        self.head = tk.Frame(self, bg=T["card"], cursor="hand2")
+        self.head.grid(row=0, column=0, columnspan=2, sticky="ew", padx=20, pady=(14, 6))
+        self.chev = mk_label(self.head, "▾", T["card"], T["accent"], FONT_H2, cursor="hand2")
+        self.chev.pack(side="left")
+        self.ttl = mk_label(self.head, title, T["card"], T["text"], FONT_H2, cursor="hand2")
+        self.ttl.pack(side="left", padx=(8, 0))
+        for w in (self.head, self.chev, self.ttl):
+            w.bind("<Button-1>", lambda e: self.toggle())
         self.columnconfigure(0, minsize=self.LBL_W)
         self.columnconfigure(1, weight=1)
         self.r, self.hints, self._wl = 1, [], 0
+        self.body, self.opened = [], True
         self.bind("<Configure>", self._cfg)
+        self._want_open = open_
 
     def _cfg(self, e):
         wl = max(160, e.width - self.LBL_W - 60)
@@ -417,20 +487,38 @@ class Section(tk.Frame):
             for h in self.hints:
                 h.configure(wraplength=wl)
 
+    def toggle(self, on=None):
+        on = (not self.opened) if on is None else on
+        if on == self.opened:
+            return
+        self.opened = on
+        self.chev.configure(text="▾" if on else "▸")
+        for w in self.body:
+            if on:
+                w.grid()
+            else:
+                w.grid_remove()
+
     def row(self, text, w, hint=None):
-        mk_label(self, text, T["card"], T["text"], anchor="nw", justify="left",
-                 wraplength=self.LBL_W - 12).grid(row=self.r, column=0, sticky="nw", padx=(20, 8), pady=(10, 0))
+        lb = mk_label(self, text, T["card"], T["text"], anchor="nw", justify="left", wraplength=self.LBL_W - 12)
+        lb.grid(row=self.r, column=0, sticky="nw", padx=(20, 8), pady=(10, 0))
         w.grid(row=self.r, column=1, sticky="w" if isinstance(w, Toggle) else "ew", padx=(0, 20), pady=(8, 0))
+        self.body += [lb, w]
         self.r += 1
         if hint:
             h = mk_label(self, hint, T["card"], T["muted"], FONT_S, anchor="nw", justify="left",
                          wraplength=max(self._wl, 300))
             h.grid(row=self.r, column=1, sticky="ew", padx=(0, 20), pady=(3, 0))
             self.hints.append(h)
+            self.body.append(h)
             self.r += 1
 
     def finish(self):
-        tk.Frame(self, bg=T["card"], height=14).grid(row=self.r, column=0, columnspan=2)
+        sp = tk.Frame(self, bg=T["card"], height=14)
+        sp.grid(row=self.r, column=0, columnspan=2)
+        self.body.append(sp)
+        if not self._want_open:
+            self.toggle(False)
 
 
 class Form:
@@ -438,8 +526,8 @@ class Form:
     def __init__(self, area):
         self.area, self.acc, self.w, self.secs = area, {}, {}, {}
 
-    def section(self, title, fields):
-        sec = Section(self.area.holder, title)
+    def section(self, title, fields, open_=True):
+        sec = Section(self.area.holder, title, open_)
         for f in fields:
             self.field(sec, *f)
         sec.finish()
@@ -518,78 +606,122 @@ def flash(label, msg, color=GREEN, ms=3500):
 # ============================================================
 # TRANG 1: BẢNG ĐIỀU KHIỂN
 # ============================================================
+def jelly_card(parent, live=False):
+    """Thẻ kiểu WebUI: viền mảnh + vệt 'thạch' đậm hơn ở đáy. Trả về (khung ngoài, khung trong)."""
+    outer = tk.Frame(parent, bg=T["pk_line"] if live else T["jelly"])
+    inner = tk.Frame(outer, bg=T["card"], highlightthickness=1,
+                     highlightbackground=T["pk_line"] if live else T["border"])
+    inner.pack(fill="both", expand=True, pady=(0, 3))
+    return outer, inner
+
+
+def pill(parent, text, key, bg=None):
+    bgc, fg, line = pastel(key)
+    return tk.Label(parent, text=text, bg=bgc, fg=fg, font=FONT_S, padx=10, pady=3,
+                    highlightthickness=1, highlightbackground=line)
+
+
 class GroupCard(tk.Frame):
+    """Thẻ nhóm ở Bảng điều khiển, bố cục giống WebUI: biểu tượng + tên + nhãn trạng thái, dòng tin nhắn, hàng nút."""
     def __init__(self, parent, app, g):
-        super().__init__(parent, bg=T["card"], highlightthickness=1, highlightbackground=T["border"])
-        self.app, self.gid = app, g["id"]
-        self._state, self._running = None, None
-
-        self.av = tk.Canvas(self, width=46, height=46, bg=T["card"], highlightthickness=0, bd=0)
-        self.av.pack(side="left", padx=(16, 14), pady=12)
-        self.av_c = self.av.create_oval(1, 1, 45, 45, fill=GRAY, outline=GRAY)
-        self.av.create_text(23, 23, text=(g["name"][:1] or "?").upper(), fill="#ffffff", font=(FF, 14, "bold"))
-
-        right = tk.Frame(self, bg=T["card"])
-        right.pack(side="right", padx=(8, 16), pady=12)
-        self.b_link = Btn(right, "↗", lambda: app.open_live(self.gid))
-        self.b_link.pack(side="right", padx=(8, 0))
-        Btn(right, "Log", lambda: app.open_proc_log(self.gid)).pack(side="right", padx=(8, 0))
-        self.b_restart = Btn(right, "↻  Kill & chạy lại", lambda: app.restart_group(self.gid))
-        self.b_restart.pack(side="right", padx=(8, 0))
-        self.b_restart.set_enabled(False)
-        self.b_toggle = Btn(right, "▶  Chạy", lambda: app.toggle_group(self.gid), "success", width=9)
-        self.b_toggle.pack(side="right")
-        self.badge = tk.Label(right, text="", font=FONT_B, fg="#ffffff", bg=GRAY, width=15, pady=6)
-        self.badge.pack(side="right", padx=(0, 12))
-        en = tk.Frame(right, bg=T["card"])
-        en.pack(side="right", padx=(0, 14))
-        mk_label(en, "Bật", T["card"], T["muted"], FONT_S).pack(side="left", padx=(0, 6))
-        self.tg_en = Toggle(en, T["card"], lambda: app.set_group_enabled(self.gid, self.tg_en.get()))
-        self.tg_en.set(g.get("enabled", True))
-        self.tg_en.pack(side="left")
-
-        col = tk.Frame(self, bg=T["card"])
-        col.pack(side="left", fill="x", expand=True, pady=12)
+        super().__init__(parent, bg=T["bg"])
+        self.app, self.gid, self.g = app, g["id"], g
         self.enabled = g.get("enabled", True)
+        self._state, self._running, self._live = None, None, None
+        self.build()
+
+    def build(self, live=False):
+        for w in self.winfo_children():
+            w.destroy()
+        app, g = self.app, self.g
+        outer, c = jelly_card(self, live)
+        outer.pack(fill="x")
+        self.c = c
+        head = tk.Frame(c, bg=T["card"])
+        head.pack(fill="x", padx=16, pady=(14, 4))
+        self.av = tk.Canvas(head, width=44, height=44, bg=T["card"], highlightthickness=0, bd=0)
+        self.av.pack(side="left", padx=(0, 12))
+        self.av_c = self.av.create_oval(2, 2, 42, 42, fill=T["input"], outline=T["border"], width=2)
+        self.av.create_text(22, 22, text=(g["name"][:1] or "?").upper(), fill=T["accent"], font=(FF, 14, "bold"))
+        col = tk.Frame(head, bg=T["card"])
+        col.pack(side="left", fill="x", expand=True)
         self.name_lb = mk_label(col, g["name"] or "(chưa đặt tên)", T["card"],
                                 T["text"] if self.enabled else T["muted"], FONT_H2, anchor="w")
         self.name_lb.pack(fill="x")
         tok = os.path.basename(g.get("token_file") or "—")
-        extra = "" if g.get("enabled", True) else "   •   đã tắt"
+        bits = [f"@{g['tiktok_username']}", tok]
         n_ex = len(g.get("extra_targets") or [])
         if n_ex:
-            extra = f"   •   {n_ex + 1} phiên live" + extra
+            bits.append(f"{n_ex + 1} phiên live")
         if g.get("schedule_on"):
-            extra += f"   •   ⏰ {core.schedule_label(g)}"
+            bits.append(f"⏰ {core.schedule_label(g)}")
         if g.get("rollover_on"):
-            extra += f"   •   🔁 chuyển phiên sau {g.get('rollover_after')}"
+            bits.append(f"🔁 chuyển phiên sau {g.get('rollover_after')}")
         if g.get("record_on"):
-            extra += "   •   💾 quay file"
-        mk_label(col, f"@{g['tiktok_username']}   •   {tok}{extra}", T["card"], T["muted"], FONT_S, anchor="w").pack(fill="x", pady=(2, 0))
-        self.detail = mk_label(col, "", T["card"], T["muted"], FONT_S, anchor="w", justify="left")
-        col.bind("<Configure>", lambda e: self.detail.configure(wraplength=max(200, e.width - 8)))
+            bits.append(f"💾 quay file .{core.record_muxer(g)[0]}")
+        if not self.enabled:
+            bits.append("đang ngủ")
+        self.sub_lb = mk_label(col, "  ·  ".join(bits), T["card"], T["muted"], FONT_S, anchor="w", justify="left")
+        self.sub_lb.pack(fill="x", pady=(2, 0))
+        col.bind("<Configure>", lambda e: self.sub_lb.configure(wraplength=max(160, e.width - 4)))
+        self.badge = tk.Label(head, text="", font=FONT_B, padx=12, pady=4, highlightthickness=1)
+        self.badge.pack(side="right", padx=(8, 0))
+        self.timer = mk_label(c, "", T["card"], T["pk_ink"], FONT_B, anchor="w")
+        self.detail = mk_label(c, "", T["card"], T["muted"], FONT_S, anchor="w", justify="left")
+        c.bind("<Configure>", lambda e: self.detail.configure(wraplength=max(200, e.width - 40)))
+        acts = tk.Frame(c, bg=T["card"])
+        acts.pack(fill="x", padx=16, pady=(8, 6))
+        self.b_toggle = Btn(acts, "▶  Chạy", lambda: app.toggle_group(self.gid), "success", width=9, small=True)
+        self.b_toggle.pack(side="left")
+        self.b_restart = Btn(acts, "↻  Kill & áp dụng", lambda: app.restart_group(self.gid), "warn", small=True)
+        self.b_restart.pack(side="left", padx=(6, 0))
+        Btn(acts, "Log", lambda: app.open_proc_log(self.gid), "tonal", small=True).pack(side="left", padx=(6, 0))
+        self.b_link = Btn(acts, "↗  Xem", lambda: app.open_live(self.gid), "tonal", small=True)
+        self.b_link.pack(side="left", padx=(6, 0))
+        self.b_restart.set_enabled(False)
         self.b_link.set_enabled(False)
+        foot = tk.Frame(c, bg=T["input"])
+        foot.pack(fill="x")
+        fr = tk.Frame(foot, bg=T["input"])
+        fr.pack(fill="x", padx=16, pady=8)
+        mk_label(fr, "Bật nhóm", T["input"], T["muted"], FONT_S).pack(side="left")
+        self.tg_en = Toggle(fr, T["input"], lambda: app.set_group_enabled(self.gid, self.tg_en.get()))
+        self.tg_en.set(self.enabled)
+        self.tg_en.pack(side="right")
+        self._state = self._running = None
 
     def update_view(self, s, running):
         state = s.get("state", core.STATE_STOPPED)
+        live = state == core.STATE_LIVE and running
+        if live != self._live:                      # viền hồng khi đang live
+            self._live = live
+            self.build(live)
         shown = (state, running if not self.enabled else None)
         if shown != self._state:
-            text, color = STATE_STYLE.get(state, STATE_STYLE[core.STATE_STOPPED])
+            text, key = STATE_STYLE.get(state, STATE_STYLE[core.STATE_STOPPED])
             if not self.enabled and state == core.STATE_STOPPED and not running:
-                text, color = "Đã tắt", T["toggle_off"]
-            self.badge.configure(text=text, bg=color)
-            self.av.itemconfigure(self.av_c, fill=color, outline=color)
+                text, key = "Đã tắt", "off"
+            bg, fg, line = pastel(key)
+            self.badge.configure(text=text, bg=bg, fg=fg, highlightbackground=line)
+            self.av.itemconfigure(self.av_c, fill=bg, outline=line)
             self._state = shown
+        timer = ""
         detail = s.get("msg", "")
-        if state == core.STATE_LIVE and s.get("since"):
+        if live and s.get("since"):
             el = int(time.time() - s["since"])
-            ids = ", ".join(s.get("bids") or [str(s.get("bid"))])
-            roll = f"   •   🔁 chuyển phiên lúc {time.strftime('%H:%M:%S', time.localtime(s['roll_at']))}" if s.get("roll_at") else ""
-            detail = f"Đã phát {el // 3600:d}:{el % 3600 // 60:02d}:{el % 60:02d}   •   ID {ids}{roll}\n{s.get('msg', '')}"
+            timer = f"Đã phát {el // 3600:d}:{el % 3600 // 60:02d}:{el % 60:02d}"
+            if s.get("roll_at"):
+                timer += f"   ·   🔁 chuyển phiên lúc {time.strftime('%H:%M:%S', time.localtime(s['roll_at']))}"
+        if self.timer.cget("text") != timer:
+            self.timer.configure(text=timer)
+            if timer:
+                self.timer.pack(fill="x", padx=16, after=self.c.winfo_children()[0])
+            else:
+                self.timer.pack_forget()
         if self.detail.cget("text") != detail:
             self.detail.configure(text=detail)
             if detail:
-                self.detail.pack(fill="x", pady=(2, 0))
+                self.detail.pack(fill="x", padx=16, pady=(2, 0), after=self.timer if timer else self.c.winfo_children()[0])
             else:
                 self.detail.pack_forget()
         if running != self._running:
@@ -601,27 +733,98 @@ class GroupCard(tk.Frame):
             self.b_restart.set_enabled(running)
 
 
+CHEERS = ["Meo~ cố lên nha! 🐾", "Bé đang canh live giúp bạn nè 👀", "Nhớ uống nước nhé 💧",
+          "Hôm nay live thật nhiều nha ✨", "Ăn nhẹ chút rồi làm tiếp nè 🍪", "Thả tim cho bạn nè 💖"]
+
+
+def load_logo(px):
+    """Ảnh logo vuông cỡ px (PhotoImage) hoặc None nếu thiếu file/thư viện."""
+    path = core.resource_path("logo.png")
+    try:
+        from PIL import Image, ImageTk
+        im = Image.open(path).convert("RGBA").resize((px, px), Image.LANCZOS)
+        return ImageTk.PhotoImage(im)
+    except Exception:
+        try:
+            img = tk.PhotoImage(file=path)
+            k = max(1, img.width() // px)
+            return img.subsample(k, k)
+        except Exception:
+            return None
+
+
 class DashboardPage(tk.Frame):
     def __init__(self, parent, app):
         super().__init__(parent, bg=T["bg"])
-        self.app, self.cards = app, {}
-        top = tk.Frame(self, bg=T["bg"])
-        top.pack(fill="x", pady=(0, 14))
-        col = tk.Frame(top, bg=T["bg"])
-        col.pack(side="left")
-        mk_label(col, "Bảng điều khiển", font=FONT_T).pack(anchor="w")
-        chips = tk.Frame(col, bg=T["bg"])
-        chips.pack(anchor="w", pady=(6, 0))
-        self.c_all, self.c_run, self.c_live, self.c_off = [
-            mk_label(chips, "", T["soft"], T["accent"], FONT_S, padx=10, pady=3) for _ in range(4)]
-        for c in (self.c_all, self.c_run, self.c_live, self.c_off):
-            c.pack(side="left", padx=(0, 8))
-        Btn(top, "■  Dừng tất cả", app.stop_all, "danger").pack(side="right")
-        Btn(top, "▶  Chạy tất cả", app.start_all, "success").pack(side="right", padx=(0, 8))
-        self.scroll = Scroll(self)
+        self.app, self.cards, self._cols, self._cheer = app, {}, 0, ""
+        mk_label(self, "Điều khiển", font=FONT_T).pack(anchor="w", pady=(0, 12))
+
+        # --- khối bento: linh vật + lời nhắn | 2 ô số liệu | nút chạy / dừng tất cả ---
+        bento = tk.Frame(self, bg=T["bg"])
+        bento.pack(fill="x", pady=(0, 14))
+        hero_o, hero = jelly_card(bento)
+        hero.configure(bg=T["bt"], highlightbackground=T["bt_line"])
+        hero_o.configure(bg=T["bt_line"])
+        hero_o.pack(side="left", fill="both", expand=True)
+        self.logo = load_logo(72)
+        mas = tk.Label(hero, image=self.logo, bg=T["bt"], cursor="hand2") if self.logo else \
+            tk.Label(hero, text="🐱", font=(FF, 32), bg=T["bt"], cursor="hand2")
+        mas.pack(side="left", padx=(16, 12), pady=10)
+        mas.bind("<Button-1>", lambda e: self.cheer())
+        say = tk.Frame(hero, bg=T["bt"])
+        say.pack(side="left", fill="x", expand=True)
+        self.say = mk_label(say, "Đang xem hệ thống…", T["bt"], T["bt_ink"], FONT_H2, anchor="w", justify="left")
+        self.say.pack(fill="x")
+        self.say2 = mk_label(say, "Chạm bé mèo để nhận lời chúc nè", T["bt"], T["muted"], FONT_S, anchor="w")
+        self.say2.pack(fill="x")
+
+        chips = tk.Frame(bento, bg=T["bg"])
+        chips.pack(side="left", padx=(12, 0), fill="y")
+        self.n_run = self._chip(chips, "Đang chạy", "mt")
+        self.n_live = self._chip(chips, "Đang LIVE", "pk")
+        acts = tk.Frame(bento, bg=T["bg"])
+        acts.pack(side="left", padx=(12, 0), fill="y")
+        Btn(acts, "▶  Chạy tất cả", app.start_all, "success").pack(fill="x", pady=(0, 8))
+        Btn(acts, "■  Dừng tất cả", app.stop_all, "danger").pack(fill="x")
+
+        self.scroll = Scroll(self, on_width=self._on_width)
         self.scroll.pack(fill="both", expand=True)
         self.lay = self.scroll.inner
         self.rebuild()
+
+    def _chip(self, parent, label, key):
+        bg, fg, line = pastel(key)
+        o, c = jelly_card(parent)
+        c.configure(bg=bg, highlightbackground=line)
+        o.configure(bg=line)
+        o.pack(fill="x", pady=(0, 8))
+        mk_label(c, label, bg, fg, FONT_S).pack(anchor="w", padx=16, pady=(8, 0))
+        v = mk_label(c, "–", bg, fg, (FF, 18, "bold"))
+        v.pack(anchor="w", padx=16, pady=(0, 6))
+        c.configure(width=130)
+        return v
+
+    def cheer(self):
+        import random
+        self.say2.configure(text=random.choice(CHEERS))
+
+    def _on_width(self, w):
+        cols = 2 if w >= 900 else 1
+        if cols != self._cols and self.cards:
+            self._cols = cols
+            self._grid()
+
+    def _grid(self):
+        cols = max(1, self._cols)
+        for c in self.cards.values():
+            c.grid_forget()
+        for i in range(2):
+            self.lay.columnconfigure(i, weight=1 if i < cols else 0, uniform="g" if i < cols else "")
+        order = [self.cards[g["id"]] for g in core.ordered_groups(self.app.cfg) if g["id"] in self.cards]
+        row = 0
+        for i, c in enumerate(order):
+            c.grid(row=row + i // cols, column=i % cols, sticky="new", padx=(0, 12), pady=(0, 10))
+        self._rows = len(order)
 
     def rebuild(self):
         for w in self.lay.winfo_children():
@@ -629,17 +832,12 @@ class DashboardPage(tk.Frame):
         self.cards = {}
         groups = core.ordered_groups(self.app.cfg)
         if not groups:
-            mk_label(self.lay, "Chưa có nhóm nào — sang tab “Nhóm” để thêm.", fg=T["muted"]).pack(anchor="w", pady=8)
-        n_on = sum(1 for g in groups if g.get("enabled", True))
-        for i, g in enumerate(groups):
-            if n_on < len(groups) and i in (0, n_on):          # tiêu đề phần khi có cả nhóm bật lẫn nhóm tắt
-                head = f"ĐANG BẬT  •  {n_on}" if i == 0 and n_on else f"ĐÃ TẮT  •  {len(groups) - n_on}"
-                if i == n_on and n_on == 0:
-                    head = f"ĐÃ TẮT  •  {len(groups)}"
-                mk_label(self.lay, head, fg=T["muted"], font=FONT_S).pack(anchor="w", pady=(2 if i == 0 else 8, 6))
-            c = GroupCard(self.lay, self.app, g)
-            c.pack(fill="x", pady=(0, 10), padx=(0, 12))
-            self.cards[g["id"]] = c
+            mk_label(self.lay, "Chưa có nhóm nào — sang tab “Nhóm” để thêm nhé 🌷", fg=T["muted"]).grid(
+                row=0, column=0, sticky="w", pady=8)
+        for g in groups:
+            self.cards[g["id"]] = GroupCard(self.lay, self.app, g)
+        self._cols = self._cols or 1
+        self._grid()
         self.update_view(self.app.engine.snapshot())
 
     def update_view(self, snap):
@@ -651,11 +849,18 @@ class DashboardPage(tk.Frame):
             n_run += running
             n_live += (s.get("state") == core.STATE_LIVE and running)
             c.update_view(s, running)
-        self.c_all.configure(text=f"{len(self.app.cfg['groups'])} nhóm")
-        self.c_run.configure(text=f"{n_run} đang theo dõi")
-        self.c_live.configure(text=f"{n_live} đang LIVE")
-        n_off = sum(1 for g in self.app.cfg["groups"] if not g.get("enabled", True))
-        self.c_off.configure(text=f"{n_off} đã tắt")
+        self.n_run.configure(text=str(n_run))
+        self.n_live.configure(text=str(n_live))
+        if any(snap.get(g, {}).get("state") == core.STATE_ERROR and eng.is_running(g) for g in self.cards):
+            msg = "Có bé gặp lỗi rồi, mình xem nhật ký nha 🥺"
+        elif n_live:
+            msg = f"Có {n_live} nhóm đang LIVE rực rỡ nè 🎉"
+        elif n_run:
+            msg = "Hệ thống đang chạy ngoan ngoãn nè ✨"
+        else:
+            msg = "Chưa nhóm nào chạy, bấm “Chạy tất cả” nhé 🌼"
+        if self.say.cget("text") != msg:
+            self.say.configure(text=msg)
         self.app.set_summary(n_run, n_live)
 
 
@@ -722,7 +927,11 @@ GROUP_FORM = [
         ("record_dir", "Thư mục lưu", "dir", {"clear": True},
          "Trống = thư mục recordings\\<tên nhóm> cạnh file exe."),
         ("record_format", "Định dạng", "combo",
-         [("Matroska .mkv (khuyên dùng — mất điện/crash vẫn xem được)", "mkv"), ("MPEG-TS .ts", "ts")], None),
+         [("Matroska .mkv (khuyên dùng — mất điện/crash vẫn xem được)", "mkv"),
+          ("MP4 .mp4 (mở được trên mọi máy/điện thoại, vẫn an toàn khi crash)", "mp4"),
+          ("MPEG-TS .ts", "ts")],
+         "MP4 ở đây là MP4 phân mảnh: dừng đột ngột hoặc mất điện vẫn xem được phần đã ghi (khác MP4 thường sẽ hỏng cả file). "
+         "Cần luồng nguồn là H.264 + AAC (mặc định của TikTok); nếu lệnh ffmpeg riêng của bạn dùng codec khác, hãy chọn mkv."),
         ("record_segment", "Chia file mỗi (phút)", "str", None,
          "0 = 1 file cho cả phiên live. Ví dụ 60 = cắt mỗi 60 phút để file nhỏ, dễ quản lý."),
     ]),
@@ -847,14 +1056,15 @@ class GroupsPage(tk.Frame):
         bottom = tk.Frame(left, bg=T["card"])
         bottom.pack(side="bottom", fill="x", padx=12, pady=12)
         Btn(bottom, "＋  Thêm nhóm", self.add_group, "primary").pack(fill="x")
+        Btn(bottom, "⇕  Mở / thu gọn các mục", self.toggle_all, "tonal", small=True).pack(fill="x", pady=(8, 0))
         r2 = tk.Frame(bottom, bg=T["card"])
         r2.pack(fill="x", pady=(8, 0))
-        Btn(r2, "Nhân bản", self.dup_group).pack(side="left", fill="x", expand=True, padx=(0, 4))
-        Btn(r2, "Xoá", self.del_group).pack(side="left", fill="x", expand=True, padx=(4, 0))
+        Btn(r2, "Nhân bản", self.dup_group, small=True).pack(side="left", fill="x", expand=True, padx=(0, 4))
+        Btn(r2, "Xoá", self.del_group, "danger", small=True).pack(side="left", fill="x", expand=True, padx=(4, 0))
         r3 = tk.Frame(bottom, bg=T["card"])
         r3.pack(fill="x", pady=(8, 0))
-        Btn(r3, "▲  Lên", lambda: self.move_cur(-1)).pack(side="left", fill="x", expand=True, padx=(0, 4))
-        Btn(r3, "▼  Xuống", lambda: self.move_cur(1)).pack(side="left", fill="x", expand=True, padx=(4, 0))
+        Btn(r3, "▲ Lên", lambda: self.move_cur(-1), small=True).pack(side="left", fill="x", expand=True, padx=(0, 4))
+        Btn(r3, "▼ Xuống", lambda: self.move_cur(1), small=True).pack(side="left", fill="x", expand=True, padx=(4, 0))
         self.list = Scroll(left, T["card"])
         self.list.pack(fill="both", expand=True, padx=(8, 0))
 
@@ -865,9 +1075,9 @@ class GroupsPage(tk.Frame):
         top.pack(fill="x", pady=(0, 14))
         self.title = mk_label(top, "Chỉnh sửa nhóm", font=FONT_T)
         self.title.pack(side="left")
-        Btn(top, "Lưu thay đổi", self.save, "primary").pack(side="right")
-        Btn(top, "Hoàn tác", self.revert).pack(side="right", padx=(0, 8))
-        Btn(top, "↻  Kill & áp dụng", self.restart_cur).pack(side="right", padx=(0, 8))
+        Btn(top, "Lưu", self.save, "primary", small=True).pack(side="right")
+        Btn(top, "Hoàn tác", self.revert, small=True).pack(side="right", padx=(0, 6))
+        Btn(top, "↻ Kill & áp dụng", self.restart_cur, "warn", small=True).pack(side="right", padx=(0, 6))
         self.toast = mk_label(top, "", font=FONT_B)
         self.toast.pack(side="right", padx=12)
 
@@ -877,8 +1087,8 @@ class GroupsPage(tk.Frame):
         self.area = CardArea(self.scroll.inner)
         self.form = Form(self.area)
         self.tg_rows = []
-        for title, fields in GROUP_FORM:
-            self.form.section(title, fields)
+        for n, (title, fields) in enumerate(GROUP_FORM):
+            self.form.section(title, fields, open_=n < 2)
             if title.startswith("Kênh YouTube"):
                 self._targets_section()
         self._extras()
@@ -887,7 +1097,7 @@ class GroupsPage(tk.Frame):
 
     # ---- phiên live thêm ----
     def _targets_section(self):
-        sec = Section(self.area.holder, "Phiên live thêm (nhiều kênh / nhiều stream key)")
+        sec = Section(self.area.holder, "Phiên live thêm (nhiều kênh / nhiều stream key)", False)
         self.tg_box = tk.Frame(sec, bg=T["card"])
         sec.row("Các phiên thêm", self.tg_box,
                 "Mỗi phiên thêm = 1 broadcast nữa, vẫn dùng CHUNG 1 luồng streamlink (1 streamlink + 1 ffmpeg đẩy ra nhiều nơi). "
@@ -1021,12 +1231,18 @@ class GroupsPage(tk.Frame):
         if not lb:
             return
         if gid == self.sel:
-            lb.configure(bg=T["accent"], fg="#ffffff")
+            lb.configure(bg=T["soft"], fg=T["accent"])
         else:
             lb.configure(bg=T["hover"] if hover else T["card"], fg=T["text"])
 
     def cur(self):
         return next((g for g in self.app.cfg["groups"] if g["id"] == self.sel), None)
+
+    def toggle_all(self):
+        secs = [w for w in self.area.holder.winfo_children() if isinstance(w, Section)]
+        want = not all(x.opened for x in secs)
+        for x in secs:
+            x.toggle(want)
 
     def dirty(self):
         g = self.cur()
@@ -1339,8 +1555,8 @@ class SettingsPage(tk.Frame):
         sc.pack(fill="both", expand=True)
         self.area = CardArea(sc.inner)
         self.form = Form(self.area)
-        for title, fields in SETTINGS_FORM:
-            self.form.section(title, fields)
+        for n, (title, fields) in enumerate(SETTINGS_FORM):
+            self.form.section(title, fields, open_=n < 3)
         self.form.set_all(app.cfg["settings"])
         sec = self.form.secs["ffmpeg_cmd"]
         holder = tk.Frame(sec, bg=T["card"])
@@ -1678,8 +1894,8 @@ class ProcLogPage(tk.Frame):
             self.seq[k] = r["last"]
             self.panes[k]._cnt.configure(text=f"{self.lines[k]}/{self.MAX} dòng")
         state = eng.state_of(gid)
-        text, color = STATE_STYLE.get(state, STATE_STYLE[core.STATE_STOPPED])
-        self.state_lb.configure(text=text if eng.is_running(gid) else "Đã dừng", fg=color)
+        text, key = STATE_STYLE.get(state, STATE_STYLE[core.STATE_STOPPED])
+        self.state_lb.configure(text=text if eng.is_running(gid) else "Đã dừng", fg=pastel(key)[1])
         if S.get("show_cmd"):
             info, col = ("Đang bật “Hiện cửa sổ CMD” (Cài đặt) nên log hiện trong cửa sổ CMD, không lấy vào đây được. "
                          "Tắt mục đó rồi “Kill & áp dụng” nhóm để xem log ở trang này."), AMBER
@@ -1722,12 +1938,15 @@ class AboutPage(tk.Frame):
     def __init__(self, parent, app):
         super().__init__(parent, bg=T["bg"])
         mk_label(self, "Giới thiệu", font=FONT_T).pack(anchor="w", pady=(0, 14))
-        card = tk.Frame(self, bg=T["card"], highlightthickness=1, highlightbackground=T["border"])
-        card.pack(fill="x")
+        outer, card = jelly_card(self)
+        outer.pack(fill="x")
         inner = tk.Frame(card, bg=T["card"])
         inner.pack(fill="x", padx=24, pady=22)
+        self.logo = load_logo(96)
+        if self.logo:
+            tk.Label(inner, image=self.logo, bg=T["card"]).pack(anchor="w", pady=(0, 8))
         ver = "" if core.APP_VERSION == "dev" else f"  {core.APP_VERSION}"
-        mk_label(inner, "NekoAutolive" + ver, T["card"], T["accent"], FONT_LOGO).pack(anchor="w")
+        mk_label(inner, "NekoRecord" + ver, T["card"], T["accent"], FONT_LOGO).pack(anchor="w")
         mk_label(inner, "Tự động phát lại TikTok live lên YouTube", T["card"], T["muted"], FONT_S).pack(anchor="w", pady=(2, 18))
         mk_label(inner, "Nhà phát triển", T["card"], T["muted"], FONT_S).pack(anchor="w")
         mk_label(inner, core.DEV_INFO["name"], T["card"], T["text"], FONT_H2).pack(anchor="w", pady=(0, 12))
@@ -1741,7 +1960,7 @@ class AboutPage(tk.Frame):
 # CỬA SỔ CHÍNH
 # ============================================================
 class App:
-    NAV = ("Bảng điều khiển", "Nhóm", "Cài đặt", "Nhật ký", "Log stream", "Giới thiệu")
+    NAV = ("🎛  Điều khiển", "💜  Nhóm", "📒  Nhật ký", "📺  Stream", "⚙  Cài đặt", "🐾  Giới thiệu")
 
     def __init__(self, root):
         self.root = root
@@ -1753,15 +1972,22 @@ class App:
         self._tick_n = 0
         self.page_idx = 0
         self.shell = None
-        root.title("NekoAutolive" + ("" if core.APP_VERSION == "dev" else f" {core.APP_VERSION}") + "  —  TikTok ➜ YouTube")
+        root.title("NekoRecord" + ("" if core.APP_VERSION == "dev" else f" {core.APP_VERSION}") + "  —  TikTok ➜ YouTube")
         sw, sh = root.winfo_screenwidth(), root.winfo_screenheight()
         w, h = min(1180, sw - 60), min(760, sh - 120)
         root.geometry(f"{w}x{h}+{max(0, (sw - w) // 2)}+{max(0, (sh - h) // 3)}")
         root.minsize(min(980, w), min(620, h))
-        ico = os.path.join(core.app_dir(), "icon.ico")
-        if os.path.isfile(ico):
+        for ico in (core.resource_path("icon.ico"), os.path.join(core.app_dir(), "icon.ico")):
+            if os.path.isfile(ico):
+                try:
+                    root.iconbitmap(ico)
+                    break
+                except Exception:
+                    pass
+        self._icon = load_logo(64)
+        if self._icon:
             try:
-                root.iconbitmap(ico)
+                root.iconphoto(True, self._icon)
             except Exception:
                 pass
         root.bind_all("<MouseWheel>", on_wheel)
@@ -1789,13 +2015,19 @@ class App:
         self.shell = tk.Frame(r, bg=T["bg"])
         self.shell.pack(fill="both", expand=True)
 
-        side = tk.Frame(self.shell, bg=T["side"], width=210)
+        side = tk.Frame(self.shell, bg=T["side"], width=232)
         side.pack(side="left", fill="y")
         side.pack_propagate(False)
         tk.Frame(self.shell, bg=T["border"], width=1).pack(side="left", fill="y")
-        mk_label(side, "NekoAutolive", T["side"], T["accent"], FONT_LOGO).pack(anchor="w", padx=20, pady=(26, 0))
-        mk_label(side, "TikTok ➜ YouTube", T["side"], T["muted"], FONT_S).pack(anchor="w", padx=20)
-        mk_label(side, f"by {core.DEV_INFO['name']}", T["side"], T["muted"], FONT_S).pack(anchor="w", padx=20, pady=(0, 24))
+        self.side_logo = load_logo(44)
+        brand = tk.Frame(side, bg=T["side"])
+        brand.pack(fill="x", padx=16, pady=(22, 20))
+        if self.side_logo:
+            tk.Label(brand, image=self.side_logo, bg=T["side"]).pack(side="left", padx=(0, 10))
+        bt = tk.Frame(brand, bg=T["side"])
+        bt.pack(side="left")
+        mk_label(bt, "NekoRecord", T["side"], T["accent"], FONT_LOGO).pack(anchor="w")
+        mk_label(bt, "TikTok ➜ YouTube", T["side"], T["muted"], FONT_S).pack(anchor="w")
         self.nav = []
         for i, text in enumerate(self.NAV):
             self.nav.append(self._nav_item(side, i, text))
@@ -1812,7 +2044,7 @@ class App:
         self.log_page = LogPage(content, self)
         self.proc_page = ProcLogPage(content, self)
         self.about_page = AboutPage(content, self)
-        self.pages = (self.dashboard, self.groups, self.settings_page, self.log_page, self.proc_page, self.about_page)
+        self.pages = (self.dashboard, self.groups, self.log_page, self.proc_page, self.settings_page, self.about_page)
         for p in self.pages:
             p.grid(row=0, column=0, sticky="nsew", padx=(26, 14), pady=(22, 16))
         self.show_page(self.page_idx)
@@ -1848,7 +2080,8 @@ class App:
         f.pack(fill="x", padx=12, pady=2)
         bar = tk.Frame(f, bg=T["side"], width=3)
         bar.pack(side="left", fill="y")
-        lb = tk.Label(f, text=text, font=FONT_B, anchor="w", padx=14, pady=10, bg=T["side"], fg=T["muted"], cursor="hand2")
+        lb = tk.Label(f, text=text, font=(FF, 11, "bold"), anchor="w", padx=14, pady=11, bg=T["side"],
+                      fg=T["muted"], cursor="hand2")
         lb.pack(side="left", fill="x", expand=True)
         for w in (f, bar, lb):
             w.bind("<Button-1>", lambda e, k=i: self.show_page(k))
@@ -1884,7 +2117,7 @@ class App:
         return True
 
     def set_summary(self, n_run, n_live):
-        self.summary.configure(text=f"Đang theo dõi: {n_run}\nĐang LIVE: {n_live}")
+        self.summary.configure(text=f"🌿 Đang chạy: {n_run}\n🔴 Đang LIVE: {n_live}")
 
     # ---- luồng ngầm -> UI ----
     def post(self, fn):

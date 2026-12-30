@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Giao diện web (1 trang, mobile-first) của NekoAutolive — phong cách "Cute Pastel Bento & Kawaii Jelly".
+"""Giao diện web (1 trang, mobile-first) của NekoRecord — phong cách "Cute Pastel Bento & Kawaii Jelly".
 Nhúng sẵn trong code để đóng gói exe không cần file rời."""
 
 PAGE = r'''<!DOCTYPE html>
@@ -11,11 +11,11 @@ PAGE = r'''<!DOCTYPE html>
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
-<meta name="apple-mobile-web-app-title" content="NekoAutolive">
+<meta name="apple-mobile-web-app-title" content="NekoRecord">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png">
 <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
-<title>NekoAutolive</title>
+<title>NekoRecord</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;700;800&family=JetBrains+Mono:wght@400;600&family=Nunito:wght@500;600;700;800;900&display=swap" rel="stylesheet">
@@ -544,7 +544,7 @@ window.addEventListener("beforeinstallprompt", e => {
 window.addEventListener("appinstalled", () => {
   deferredInstall = null;
   const b = $("#pwa_ban"); if (b) b.remove();
-  toast("Đã cài NekoAutolive vào màn hình chính! 🎉", 2800);
+  toast("Đã cài NekoRecord vào màn hình chính! 🎉", 2800);
 });
 
 async function triggerInstall() {
@@ -575,7 +575,7 @@ function pwaBannerHtml() {
   if (!deferredInstall && !isIOS()) return "";
   return `<div class="pwa-bar" id="pwa_ban">
     <span class="pi"><img src="/icon-192.png" alt="NW"></span>
-    <div class="pt"><b>Cài NekoAutolive ra màn hình chính</b><small>${deferredInstall ? "Chạm để cài như app thật, mở siêu nhanh ✨" : "Thêm vào màn hình chính để mở toàn màn hình 📱"}</small></div>
+    <div class="pt"><b>Cài NekoRecord ra màn hình chính</b><small>${deferredInstall ? "Chạm để cài như app thật, mở siêu nhanh ✨" : "Thêm vào màn hình chính để mở toàn màn hình 📱"}</small></div>
     <button type="button" class="btn s p" id="pwa_go">${ic("install")}Cài ngay</button>
     <button type="button" class="px" id="pwa_x" aria-label="Đóng">✕</button>
   </div>`;
@@ -743,7 +743,7 @@ async function doUpload(kind, forId, file, over) {
 /* ================= ĐĂNG NHẬP ================= */
 function showLogin() {
   clearInterval(timer); $("#dock").style.display = "none"; setBar({title: "", right: themeBtn()});
-  app.innerHTML = `<div class="login card"><div class="mascot" id="lmas">${MASCOT}</div><h2>NekoAutolive</h2><div class="mu">Nhập mật khẩu để vào phòng điều khiển nhé 🐾</div>
+  app.innerHTML = `<div class="login card"><div class="mascot" id="lmas">${MASCOT}</div><h2>NekoRecord</h2><div class="mu">Nhập mật khẩu để vào phòng điều khiển nhé 🐾</div>
     <div class="pw-wrap"><input type="password" id="pw" placeholder="Mật khẩu" autocomplete="current-password"><button type="button" class="pw-eye" id="pweye" aria-label="Hiện mật khẩu">👁️</button></div>
     <div class="err" id="le"></div><button class="btn p" id="lb">Đăng nhập</button></div>`;
   $("#pweye").onclick = () => { const i = $("#pw"), show = i.type === "password"; i.type = show ? "text" : "password"; $("#pweye").textContent = show ? "🙈" : "👁️"; };
@@ -1030,7 +1030,7 @@ async function pageSettings(kind, over) {
     ${secH("Giao diện web (lưu trên trình duyệt này)", 1)}<div class="grp" id="uic">${uiRows()}</div>
     <div id="ed">${html}</div>
     ${secH("Thao tác", 2)}<div class="grp"><button class="arow" id="ss">Lưu cài đặt 💾</button><button class="arow" id="rs">Khôi phục mặc định</button><button class="arow red" id="lo">Đăng xuất</button></div><div class="err" id="se"></div>
-    ${secH("Nhà phát triển", 3)}<div class="grp"><div class="frow stack"><b>${esc(sc.about.name)}</b><div class="fh">NekoAutolive ${esc(sc.about.version)}</div></div>${sc.about.links.map(([n, u]) => `<a class="arow" href="${esc(u)}" target="_blank" rel="noopener noreferrer" style="text-decoration:none;color:inherit">${esc(n)}</a>`).join("")}</div>
+    ${secH("Nhà phát triển", 3)}<div class="grp"><div class="frow stack"><b>${esc(sc.about.name)}</b><div class="fh">NekoRecord ${esc(sc.about.version)}</div></div>${sc.about.links.map(([n, u]) => `<a class="arow" href="${esc(u)}" target="_blank" rel="noopener noreferrer" style="text-decoration:none;color:inherit">${esc(n)}</a>`).join("")}</div>
     <div class="foot">Bật/tắt web chỉ làm được trên app desktop. Đổi cổng / mật khẩu web xong cần đăng nhập lại.</div>`;
   viewTransition(kind); staggerIn($$(".ph,.sec,.grp", app).slice(0, 9), 45); bindUI();
   const ps = $("#pwa_set"); if (ps) ps.onclick = triggerInstall;

@@ -2,7 +2,7 @@
 from PyInstaller.utils.hooks import collect_data_files
 from PyInstaller.utils.hooks import collect_all
 
-datas = []
+datas = [('logo.png', '.'), ('icon.ico', '.')]
 binaries = []
 hiddenimports = ['google_auth_oauthlib.flow']
 datas += collect_data_files('httplib2')
@@ -32,7 +32,8 @@ exe = EXE(
     a.binaries,
     a.datas,
     [],
-    name='NekoAutolive',
+    name='NekoRecord',
+    icon='icon.ico',
     debug=False,
     bootloader_ignore_signals=False,
     strip=False,

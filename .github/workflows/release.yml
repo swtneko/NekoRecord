@@ -28,11 +28,11 @@ jobs:
           - label: win10-11
             python: "3.12"
             pyinstaller: "pyinstaller"
-            exe: NekoAutolive.exe
+            exe: NekoRecord.exe
           - label: win7-8
             python: "3.8"
             pyinstaller: "pyinstaller==5.13.2"
-            exe: NekoAutolive-win7.exe
+            exe: NekoRecord-win7.exe
     steps:
       - uses: actions/checkout@v4
 
@@ -88,12 +88,13 @@ jobs:
       - name: Đóng gói thành 1 file exe
         shell: bash
         run: |
-          python -m PyInstaller --noconfirm --clean --onefile --windowed --name NekoAutolive \
+          python -m PyInstaller --noconfirm --clean --onefile --windowed --name NekoRecord \
+            --icon icon.ico --add-data "logo.png;." --add-data "icon.ico;." \
             --exclude-module PySide6 --exclude-module PySide2 --exclude-module PyQt5 --exclude-module PyQt6 --exclude-module numpy \
             --collect-all googleapiclient --collect-data httplib2 --collect-data certifi \
             --hidden-import google_auth_oauthlib.flow \
             ngdep_gui.py
-          mv dist/NekoAutolive.exe "dist/${{ matrix.exe }}"
+          mv dist/NekoRecord.exe "dist/${{ matrix.exe }}"
 
       - uses: actions/upload-artifact@v4
         with:
@@ -135,12 +136,12 @@ jobs:
           if (-not (Test-Path pkg\streamlink\bin\streamlink.exe)) { throw "Không thấy streamlink.exe trong gói portable" }
 
           Copy-Item README.md pkg\HUONG_DAN.md
-          Compress-Archive -Path pkg\* -DestinationPath NekoAutolive-full-win64.zip
+          Compress-Archive -Path pkg\* -DestinationPath NekoRecord-full-win64.zip
 
       - uses: actions/upload-artifact@v4
         with:
           name: full-package
-          path: NekoAutolive-full-win64.zip
+          path: NekoRecord-full-win64.zip
           if-no-files-found: error
 
   release:
@@ -171,14 +172,14 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.tag.outputs.tag }}
-          name: NekoAutolive ${{ steps.tag.outputs.tag }}
+          name: NekoRecord ${{ steps.tag.outputs.tag }}
           files: assets/*
           generate_release_notes: true
           body: |
             ### Tải file nào?
-            - **NekoAutolive-full-win64.zip** — dành cho người mới: giải nén là chạy, đã kèm sẵn ffmpeg + streamlink.
-            - **NekoAutolive.exe** — chỉ 1 file exe (Windows 10/11, Server 2016+). Cần tự cài streamlink + ffmpeg hoặc đặt cạnh exe (xem README).
-            - **NekoAutolive-win7.exe** — dành cho Windows 7 / 8.1 / Server 2012 R2 (nếu có trong danh sách).
+            - **NekoRecord-full-win64.zip** — dành cho người mới: giải nén là chạy, đã kèm sẵn ffmpeg + streamlink.
+            - **NekoRecord.exe** — chỉ 1 file exe (Windows 10/11, Server 2016+). Cần tự cài streamlink + ffmpeg hoặc đặt cạnh exe (xem README).
+            - **NekoRecord-win7.exe** — dành cho Windows 7 / 8.1 / Server 2012 R2 (nếu có trong danh sách).
 
             Windows có thể cảnh báo SmartScreen vì file chưa ký số: bấm *More info → Run anyway*.
 
