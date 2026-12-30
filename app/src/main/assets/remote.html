@@ -503,7 +503,23 @@ end(){return ph("end")+`<div class="st">${sec(2,"Phát hiện hết live")}</div
 logs(){return ph("logs")+`<div class="row st" style="margin-bottom:10px"><span class="mu" id="lcount"></span><span class="sp"></span><button class="btn s" onclick="copyLog(event)">Sao chép</button></div><div class="notebook st"><div id="log"></div></div>`},
 set(){return ph("set")+`<div class="st">${sec(0,"Màn hình máy quay")}</div><div class="st">${grp(sw("keepScreenOn","Giữ màn hình luôn sáng","Màn hình không tự tắt khi app đang chạy"),sw("dimWhenPreparingLive","Giảm sáng khi chuẩn bị live"),sw("dimWhileLive","Giảm sáng khi đang live"),tx("dimLevelPercent","Mức giảm sáng (%)","",{num:1,min:0,max:100}),sl("dimColor","Màu lớp giảm sáng",[["BLACK","Đen"],["DARK_BLUE","Xanh đậm"],["DARK_GRAY","Xám đậm"],["DARK_GREEN","Xanh lá đậm"],["DARK_PURPLE","Tím đậm"]]))}</div>
 <div class="st">${sec(1,"Giao diện trang này")}</div><div class="st"><div class="grp"><div class="frow stack"><div class="pal" id="pal"></div><div class="pats" id="pats"></div></div></div></div>
+<div class="st">${sec(2,"ADB (khởi động lại máy)")}</div><div class="st">${adbBox()}</div>
 <div class="st">${sec(3,"Kết nối")}</div><div class="st"><div class="grp"><div class="frow"><span class="fl">Máy quay đang kết nối</span><span class="badge mt" id="conn">Ổn</span></div><button class="arow red" onclick="logout()">Đăng xuất khỏi trang này</button></div><div class="mini">Đăng nhập YouTube, chọn thư mục lưu, quyền hệ thống và bóng nổi chỉ đổi được trên máy quay.</div></div>`}};
+function adbBox(){return `<div class="grp"><div class="frow"><span class="fl">Trạng thái ADB</span><span class="badge" id="adbst">-</span></div>
+<div class="frow stack"><span class="fl">IP máy quay (để trống nếu là chính máy đó)</span><div class="ctl"><input id="adbHost" type="text" placeholder="127.0.0.1" autocomplete="off"></div></div>
+<div class="frow stack"><span class="fl">Cổng ghép đôi</span><div class="ctl"><input id="adbPairPort" type="number" inputmode="numeric" placeholder="vd: 37123"></div></div>
+<div class="frow stack"><span class="fl">Mã ghép đôi 6 số</span><div class="ctl"><input id="adbCode" type="text" inputmode="numeric" placeholder="123456" autocomplete="off"></div></div>
+<button class="arow" onclick="adb('pair',event)">🔗 Ghép đôi</button>
+<div class="frow stack"><span class="fl">Cổng kết nối (Wireless debugging hoặc 5555)</span><div class="ctl"><input id="adbPort" type="number" inputmode="numeric" placeholder="5555"></div></div>
+<button class="arow" onclick="adb('connect',event)">▶ Kết nối tới IP và cổng trên</button>
+<button class="arow" onclick="adb('auto',event)">✨ Bắt đầu ADB (tự tìm)</button>
+<button class="arow" onclick="adb('test',event)">🧪 Thử lệnh ADB</button>
+<button class="arow red" onclick="adb('disconnect',event)">⏹ Ngắt ADB</button></div>
+<div class="mini">Cổng ghép đôi và mã hiện trên máy quay: Tùy chọn nhà phát triển, Gỡ lỗi qua mạng không dây, Ghép đôi bằng mã.</div>`}
+async function adb(op,ev){const v=id=>{const e=document.getElementById(id);return e?e.value.trim():""};
+ const b={op,host:v("adbHost"),code:v("adbCode")};const pp=parseInt(v(op=="pair"?"adbPairPort":"adbPort"));if(!isNaN(pp))b.port=pp;
+ if(ev){const r=ev.currentTarget.getBoundingClientRect();burst(r.left+r.width/2,r.top+r.height/2)}
+ toast("Đang xử lý…");try{const r=await api("/api/adb","POST",b);toast(r.message||"Xong");if(ST)ST.adb=r.adb;syncDyn()}catch(e){toast("Lỗi: "+e.message)}}
 /* ---------- vẽ ---------- */
 function hop(el){el.classList.remove("hop");void el.offsetWidth;el.classList.add("hop")}
 function setPage(p,anim){page=p;lsSet("nr_page",p);render(anim)}
@@ -524,6 +540,7 @@ function buildPalette(){const cur=lsGet("nr_theme","cream");$("#pal").innerHTML=
 function fmt(ms){const s=Math.floor(ms/1000),h=Math.floor(s/3600),m=Math.floor(s%3600/60);return (h?h+":":"")+String(m).padStart(2,"0")+":"+String(s%60).padStart(2,"0")}
 const PHN={IDLE:"Đang nghỉ",WAITING:"Đang chờ live",OPENING:"Đang mở TikTok",LIVE:"ĐANG LIVE",ENDING:"Đang kết thúc",REBOOT:"Đang khởi động lại máy"};
 function syncDyn(force){if(!ST)return;const s=ST;
+ const as=$("#adbst");if(as){as.textContent=s.adb?"Đã kết nối":"Chưa kết nối";as.className="badge "+(s.adb?"mt":"pk");const h=$("#adbHost"),p=$("#adbPort");if(h&&!h.dataset.f){h.dataset.f=1;h.value=s.adbHost||"";p.value=s.adbPort||""}}
  $$("[data-k]",app).forEach(el=>{const k=el.dataset.k;if(!(k in s.settings)||document.activeElement===el||k in pending)return;const v=s.settings[k];if(el.type=="checkbox")el.checked=!!v;else if(el.dataset.t!="n"||force||String(v)!=el.value)el.value=v});
  const ks=$("#keyset");if(ks)ks.textContent=s.settings.rtmpKeySet?"Đã có key.":"Chưa có key.";
  if(page=="dash"){const say=$("#say");const t=(s.running?PHN[s.phase]||s.phase:"Chưa chạy");const sub=s.capturing?"Đang quay "+fmt(s.recordedMs)+(s.bitrate?" · "+s.bitrate+" kbps":"")+(s.paused?" · tạm dừng":"")+(s.covered?" · đang che":""):(s.details||"");

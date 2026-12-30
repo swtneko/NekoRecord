@@ -74,6 +74,20 @@ class AdbPairingService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
+            ACTION_REFRESH -> {
+                // The pairing dialog is open now: look for its port again, even the same one.
+                pairingStarted = false
+                lastFailedPort = 0
+                lastFailedAt = 0L
+                showForeground(searchingNotification("Đang tìm lại cổng ghép đôi… giữ hộp mã ghép đôi đang mở."))
+                handler.removeCallbacks(timeout)
+                handler.postDelayed(timeout, TIMEOUT_MS)
+                handler.removeCallbacks(retry)
+                handler.postDelayed(retry, RETRY_MS)
+                beginDiscovery()
+                MonitorBus.log("Tìm lại cổng ghép đôi theo yêu cầu")
+                return START_NOT_STICKY
+            }
             ACTION_CANCEL -> {
                 finishWith("Đã huỷ ghép đôi ADB", success = false)
                 return START_NOT_STICKY
@@ -138,10 +152,7 @@ class AdbPairingService : Service() {
 
             override fun onServiceFound(info: NsdServiceInfo) {
                 if (!info.serviceType.orEmpty().contains(PAIRING_SERVICE)) return
-                runCatching {
-                    @Suppress("DEPRECATION")
-                    manager.resolveService(info, resolveListener)
-                }
+                handler.post { queueResolve(manager, info) }
             }
 
             override fun onServiceLost(info: NsdServiceInfo) = Unit
@@ -151,10 +162,47 @@ class AdbPairingService : Service() {
             .onFailure { finishWith("Không bắt đầu được tìm cổng ghép đôi: ${it.message}", success = false) }
     }
 
+    // NsdManager resolves only one service at a time: a second call fails with
+    // "already active" and that used to drop the pairing service for good.
+    private val resolveQueue = ArrayDeque<NsdServiceInfo>()
+    private var resolving = false
+
+    private fun queueResolve(manager: NsdManager, info: NsdServiceInfo) {
+        if (pairingStarted) return
+        resolveQueue.addLast(info)
+        pumpResolve(manager)
+    }
+
+    private fun pumpResolve(manager: NsdManager) {
+        if (resolving) return
+        val next = resolveQueue.removeFirstOrNull() ?: return
+        resolving = true
+        val ok = runCatching {
+            @Suppress("DEPRECATION")
+            manager.resolveService(next, resolveListener)
+        }.isSuccess
+        if (!ok) {
+            resolving = false
+            handler.postDelayed({ pumpResolve(manager) }, 300)
+        }
+    }
+
+    private fun resolveDone(retry: NsdServiceInfo? = null) {
+        handler.post {
+            resolving = false
+            val m = nsd ?: return@post
+            if (retry != null) handler.postDelayed({ queueResolve(m, retry) }, 400) else pumpResolve(m)
+        }
+    }
+
     private val resolveListener = object : NsdManager.ResolveListener {
-        override fun onResolveFailed(info: NsdServiceInfo, errorCode: Int) = Unit
+        override fun onResolveFailed(info: NsdServiceInfo, errorCode: Int) {
+            MonitorBus.log("Tìm cổng ghép đôi: giải mã dịch vụ lỗi $errorCode, thử lại")
+            resolveDone(info)
+        }
 
         override fun onServiceResolved(info: NsdServiceInfo) {
+            resolveDone()
             val port = info.port
             if (port <= 0 || pairingStarted) return
             // Do not offer a port again right after it failed: Android opens a
@@ -168,13 +216,20 @@ class AdbPairingService : Service() {
     }
 
     /** True when [address] is one of this phone's own addresses. */
-    private fun isLocalHost(address: String?): Boolean {
+    private fun isLocalHost(raw: String?): Boolean {
+        val address = raw?.substringBefore('%')
         if (address.isNullOrBlank() || address == "0.0.0.0") return false
         if (address == LOOPBACK || address == "::1") return true
         return runCatching {
-            NetworkInterface.getNetworkInterfaces().toList().any { network ->
-                network.inetAddresses.toList().any { it.hostAddress == address }
-            }
+            val mine = NetworkInterface.getNetworkInterfaces().toList()
+                .flatMap { it.inetAddresses.toList() }
+                .mapNotNull { it.hostAddress?.substringBefore('%') }
+            if (address in mine) return@runCatching true
+            // Same IPv4 /24 as this phone: the pairing dialog on this very phone, even
+            // when Android reports another address of the same Wi-Fi interface.
+            val prefix = address.substringBeforeLast('.', "")
+            prefix.isNotEmpty() && address.count { it == '.' } == 3 &&
+                mine.any { it.count { c -> c == '.' } == 3 && it.substringBeforeLast('.') == prefix }
         }.getOrDefault(true)
     }
 
@@ -347,6 +402,13 @@ class AdbPairingService : Service() {
         PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
     )
 
+    private fun refreshIntent(): PendingIntent = PendingIntent.getService(
+        this,
+        14,
+        Intent(this, AdbPairingService::class.java).setAction(ACTION_REFRESH),
+        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+    )
+
     private fun openSettingsIntent(): PendingIntent = PendingIntent.getActivity(
         this,
         12,
@@ -367,7 +429,8 @@ class AdbPairingService : Service() {
             .setOnlyAlertOnce(true)
             .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
             .setContentIntent(openSettingsIntent())
-            .addAction(0, "Huỷ", cancelIntent())
+            .addAction(0, "Tìm lại cổng", refreshIntent())
+            .addAction(0, "Dừng", cancelIntent())
             .build()
     }
 
@@ -405,7 +468,8 @@ class AdbPairingService : Service() {
             .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
             .setContentIntent(openSettingsIntent())
             .addAction(replyAction)
-            .addAction(0, "Huỷ", cancelIntent())
+            .addAction(0, "Tìm lại cổng", refreshIntent())
+            .addAction(0, "Dừng", cancelIntent())
             .build()
         showForeground(notification)
     }
@@ -434,6 +498,7 @@ class AdbPairingService : Service() {
         const val ACTION_START = "tcuongdz.neko.record.action.ADB_PAIR_START"
         const val ACTION_CODE = "tcuongdz.neko.record.action.ADB_PAIR_CODE"
         const val ACTION_CANCEL = "tcuongdz.neko.record.action.ADB_PAIR_CANCEL"
+        const val ACTION_REFRESH = "tcuongdz.neko.record.action.ADB_PAIR_REFRESH"
         const val EXTRA_PORT = "extra_pair_port"
         const val KEY_CODE = "extra_pair_code"
 

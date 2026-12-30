@@ -67,11 +67,12 @@ object NekoAdb {
     suspend fun pairWireless(
         context: Context,
         port: Int,
-        code: String
+        code: String,
+        host: String = "127.0.0.1"
     ): Result<Unit> =
         withContext(Dispatchers.IO) {
             runCatching {
-                val ok = manager(context).pair("127.0.0.1", port, code.trim())
+                val ok = manager(context).pair(host.trim().ifBlank { "127.0.0.1" }, port, code.trim())
                 check(ok) { "Mã ghép đôi sai hoặc đã hết hạn, lấy mã mới rồi thử lại" }
             }.also { result ->
                 result.exceptionOrNull()?.let { error ->
