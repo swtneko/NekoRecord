@@ -39,10 +39,10 @@ if %PYV% LEQ 308 (
 
 echo.
 echo === Dong goi exe ===
-%PY% -m PyInstaller --noconfirm --clean --onefile --windowed --name NekoAutolive --exclude-module PySide6 --exclude-module PySide2 --exclude-module PyQt5 --exclude-module PyQt6 --exclude-module numpy --collect-all googleapiclient --collect-data httplib2 --collect-data certifi --hidden-import google_auth_oauthlib.flow ngdep_gui.py || goto :fail
+%PY% -m PyInstaller --noconfirm --clean --onefile --windowed --name NekoRecord --icon icon.ico --add-data "logo.png;." --add-data "icon.ico;." --exclude-module PySide6 --exclude-module PySide2 --exclude-module PyQt5 --exclude-module PyQt6 --exclude-module numpy --collect-all googleapiclient --collect-data httplib2 --collect-data certifi --hidden-import google_auth_oauthlib.flow ngdep_gui.py || goto :fail
 
 echo.
-echo Xong! File exe: dist\NekoAutolive.exe
+echo Xong! File exe: dist\NekoRecord.exe
 echo (Chay lan dau: Nhom -^> File token -^> Them tai khoan, hoac copy file token .json vao thu muc tokens)
 pause
 exit /b 0

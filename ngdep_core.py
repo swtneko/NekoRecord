@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-ngdep_core.py  —  Lõi (engine) của NekoAutolive
+ngdep_core.py  —  Lõi (engine) của NekoRecord
 ------------------------------------------------
 Giữ nguyên logic của ngdep.py gốc:
   - Phát hiện TikTok live -> tạo broadcast YouTube -> bind stream key -> streamlink | ffmpeg
@@ -54,6 +54,12 @@ DEV_INFO = {               # thông tin nhà phát triển (hiện ở trang “
         ["Facebook", "https://www.facebook.com/share/1G1iaYXicB/"],
     ],
 }
+
+
+def resource_path(name):
+    """File đi kèm app (logo, icon): trong exe onefile nằm ở thư mục tạm _MEIPASS, khi chạy từ mã nguồn nằm cạnh file .py."""
+    base = getattr(sys, "_MEIPASS", None) or os.path.dirname(os.path.abspath(__file__))
+    return os.path.join(base, name)
 
 
 def app_dir():
@@ -219,7 +225,7 @@ GROUP_DEFAULTS = {
     # --- quay video về ổ cứng máy (ghi thêm 1 bản song song với việc đẩy YouTube) ---
     "record_on": False,
     "record_dir": "",            # trống = recordings/<tên nhóm> cạnh file exe
-    "record_format": "mkv",      # mkv (an toàn khi crash/mất điện) | ts
+    "record_format": "mkv",      # mkv (an toàn khi crash/mất điện) | mp4 (phân mảnh, cũng an toàn) | ts
     "record_segment": "0",       # chia file mỗi N phút; 0 = 1 file cho cả phiên
     "token_file": "",
     "title_template": "《{date}》 {name}",
@@ -578,8 +584,8 @@ def validate_group_times(d):
         seg = str(d.get("record_segment") or "0").strip()
         if not seg.isdigit() or int(seg) > 1440:
             errs.append("Quay file: số phút chia file phải là số nguyên từ 0 đến 1440 (0 = không chia).")
-        if (d.get("record_format") or "mkv") not in ("mkv", "ts"):
-            errs.append("Quay file: định dạng phải là mkv hoặc ts.")
+        if (d.get("record_format") or "mkv") not in RECORD_FORMATS:
+            errs.append("Quay file: định dạng phải là mkv, mp4 hoặc ts.")
     return errs
 
 
@@ -1151,21 +1157,43 @@ def record_dir(c):
     return resolve_path(own) if own else os.path.join(app_dir(), REC_DIR, _safe_filename(c.get("name")))
 
 
+RECORD_FORMATS = ("mkv", "mp4", "ts")
+# MP4 thường chỉ ghi "moov" ở cuối file -> mất điện/crash là hỏng hết. Dùng MP4 phân mảnh (fragmented):
+# moov ghi ngay đầu file, mỗi keyframe là 1 mảnh -> file vẫn xem được tới đúng lúc dừng. flush_packets=1 để dữ liệu
+# xuống đĩa ngay chứ không nằm trong bộ đệm. Trong tee, dấu : trong giá trị phải viết \\: (escape 2 lớp).
+_MP4_OPTS = "movflags=frag_keyframe+empty_moov+default_base_moof"
+
+
+def record_format(c):
+    f = str(c.get("record_format") or "mkv").lower()
+    return f if f in RECORD_FORMATS else "mkv"
+
+
+def record_muxer(c):
+    """(đuôi file, muxer, tuỳ chọn cho 1 file, tuỳ chọn cho segment) của định dạng quay file."""
+    f = record_format(c)
+    if f == "mp4":
+        return "mp4", "mp4", ":" + _MP4_OPTS + ":flush_packets=1", ":segment_format_options=" + _MP4_OPTS + "\\\\:flush_packets=1"
+    if f == "ts":
+        return "ts", "mpegts", "", ""
+    return "mkv", "matroska", "", ""
+
+
 def record_spec(c):
     """Đầu ra tee để ghi file về ổ cứng song song với việc đẩy YouTube (None = không quay).
     Dùng dấu / trong đường dẫn vì tee coi \\ là ký tự escape."""
     d = record_dir(c)
     if not d:
         return None
-    fmt, muxer = ("ts", "mpegts") if c.get("record_format") == "ts" else ("mkv", "matroska")
+    fmt, muxer, opts, seg_opts = record_muxer(c)
     try:
         seg = max(0, int(str(c.get("record_segment") or 0).strip() or 0))
     except ValueError:
         seg = 0
     base = d.replace("\\", "/").rstrip("/") + "/" + _safe_filename(c.get("name")) + "_" + time.strftime("%Y%m%d_%H%M%S")
     if seg:
-        return f"[f=segment:segment_time={seg * 60}:segment_format={muxer}:reset_timestamps=1:onfail=ignore]{base}_%03d.{fmt}"
-    return f"[f={muxer}:onfail=ignore]{base}.{fmt}"
+        return f"[f=segment:segment_time={seg * 60}:segment_format={muxer}{seg_opts}:reset_timestamps=1:onfail=ignore]{base}_%03d.{fmt}"
+    return f"[f={muxer}{opts}:onfail=ignore]{base}.{fmt}"
 
 
 YT_SCOPES = ["https://www.googleapis.com/auth/youtube"]
@@ -1178,7 +1206,7 @@ def authorize_youtube(client_secret_path, token_name):
     name = _safe_filename(token_name)
     flow = InstalledAppFlow.from_client_secrets_file(client_secret_path, YT_SCOPES)
     kw = dict(port=0, prompt="consent", access_type="offline", authorization_prompt_message="",
-              success_message="Đã xác thực xong! Bạn có thể đóng tab này và quay lại NekoAutolive.")
+              success_message="Đã xác thực xong! Bạn có thể đóng tab này và quay lại NekoRecord.")
     try:
         creds = flow.run_local_server(timeout_seconds=300, **kw)
     except TypeError:                               # bản thư viện cũ chưa có timeout_seconds
@@ -1785,7 +1813,7 @@ class Worker(threading.Thread):
         if c.get("record_on"):
             try:
                 os.makedirs(record_dir(c), exist_ok=True)
-                self.say(f"💾 Quay file về máy: {record_dir(c)} (.{'ts' if c.get('record_format') == 'ts' else 'mkv'})")
+                self.say(f"💾 Quay file về máy: {record_dir(c)} (.{record_muxer(c)[0]})")
             except Exception as e:
                 self.say(f"Không tạo được thư mục quay file: {e} -> live vẫn chạy nhưng không có file", "error")
         plogs = self.engine.plogs

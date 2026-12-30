@@ -1,4 +1,4 @@
-# NekoAutolive
+# NekoRecord
 
 Tự động theo dõi TikTok live và phát lại lên YouTube (streamlink ➜ ffmpeg ➜ RTMP). Chạy trên **Windows**, có giao diện desktop và giao diện web để điều khiển từ điện thoại.
 
@@ -19,9 +19,9 @@ Vào mục **Releases** của repo:
 
 | File | Dùng khi nào |
 |---|---|
-| `NekoAutolive-full-win64.zip` | **Khuyên dùng cho người mới.** Giải nén là chạy, đã kèm ffmpeg + streamlink. |
-| `NekoAutolive.exe` | Chỉ 1 file exe (Windows 10/11, Server 2016+). Tự cài streamlink + ffmpeg (xem bên dưới). |
-| `NekoAutolive-win7.exe` | Windows 7 / 8.1 / Server 2012 R2 (không phải bản nào cũng có). |
+| `NekoRecord-full-win64.zip` | **Khuyên dùng cho người mới.** Giải nén là chạy, đã kèm ffmpeg + streamlink. |
+| `NekoRecord.exe` | Chỉ 1 file exe (Windows 10/11, Server 2016+). Tự cài streamlink + ffmpeg (xem bên dưới). |
+| `NekoRecord-win7.exe` | Windows 7 / 8.1 / Server 2012 R2 (không phải bản nào cũng có). |
 
 Windows có thể hiện cảnh báo SmartScreen/antivirus vì file chưa ký số (đặc điểm chung của file build bằng PyInstaller): bấm **More info ➜ Run anyway**.
 
@@ -32,7 +32,7 @@ Dùng bản `full` thì không cần làm gì thêm.
 
 ## Chạy lần đầu
 
-1. Mở `NekoAutolive.exe`. Dữ liệu (`config.json`, `tokens\`, `cookies\`, `logs\`, `recordings\`, `thumbnails\`) được lưu **cạnh file exe** — hãy đặt exe trong một thư mục riêng.
+1. Mở `NekoRecord.exe`. Dữ liệu (`config.json`, `tokens\`, `cookies\`, `logs\`, `recordings\`, `thumbnails\`) được lưu **cạnh file exe** — hãy đặt exe trong một thư mục riêng.
 2. Tab **Nhóm** ➜ nhập username TikTok ➜ chọn file token YouTube ➜ bấm **Chạy**.
 
 ### Lấy token YouTube (1 lần cho mỗi kênh)
@@ -53,7 +53,7 @@ Kênh YouTube cần được bật tính năng phát trực tiếp (Studio ➜ C
 Nhóm ➜ **Quay video về máy** ➜ bật. Video được ghi thêm vào ổ cứng từ cùng một luồng đang đẩy lên YouTube (không tốn thêm băng thông mạng).
 
 - Mặc định lưu ở `recordings\<tên nhóm>\` cạnh exe; có thể chọn thư mục khác.
-- Định dạng `.mkv` (khuyên dùng — mất điện hoặc crash vẫn xem được phần đã ghi) hoặc `.ts`.
+- Định dạng `.mkv` (khuyên dùng — mất điện hoặc crash vẫn xem được phần đã ghi), `.mp4` hoặc `.ts`. `.mp4` ở đây là MP4 phân mảnh (fragmented): mở được trên mọi máy/điện thoại và dừng đột ngột vẫn xem được phần đã ghi; cần luồng H.264 + AAC (mặc định của TikTok).
 - **Chia file mỗi N phút** (0 = 1 file cho cả phiên). Mỗi lần stream khởi động lại sẽ tạo file mới.
 - Dung lượng: khoảng 3–4 GB cho mỗi giờ video, tuỳ bitrate nguồn — nhớ chừa ổ đĩa. Lỗi ghi đĩa (đầy ổ…) không làm sập live trên YouTube.
 - Nếu lệnh ffmpeg riêng của bạn không kết thúc bằng `-f flv {rtmp}/{key}` thì không ghép thêm được đầu ra quay file.
@@ -70,7 +70,7 @@ pip install -r requirements.txt
 python ngdep_gui.py
 ```
 
-Build 1 file exe tại máy: chạy `build.bat` (kết quả ở `dist\NekoAutolive.exe`).
+Build 1 file exe tại máy: chạy `build.bat` (kết quả ở `dist\NekoRecord.exe`).
 
 ## Phát hành bản mới (dành cho người duy trì repo)
 
