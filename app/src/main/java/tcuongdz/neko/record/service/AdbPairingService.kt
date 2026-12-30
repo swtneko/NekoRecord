@@ -74,6 +74,20 @@ class AdbPairingService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
+            ACTION_REFRESH -> {
+                // The pairing dialog is open now: look for its port again, even the same one.
+                pairingStarted = false
+                lastFailedPort = 0
+                lastFailedAt = 0L
+                showForeground(searchingNotification("Đang tìm lại cổng ghép đôi… giữ hộp mã ghép đôi đang mở."))
+                handler.removeCallbacks(timeout)
+                handler.postDelayed(timeout, TIMEOUT_MS)
+                handler.removeCallbacks(retry)
+                handler.postDelayed(retry, RETRY_MS)
+                beginDiscovery()
+                MonitorBus.log("Tìm lại cổng ghép đôi theo yêu cầu")
+                return START_NOT_STICKY
+            }
             ACTION_CANCEL -> {
                 finishWith("Đã huỷ ghép đôi ADB", success = false)
                 return START_NOT_STICKY
@@ -347,6 +361,13 @@ class AdbPairingService : Service() {
         PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
     )
 
+    private fun refreshIntent(): PendingIntent = PendingIntent.getService(
+        this,
+        14,
+        Intent(this, AdbPairingService::class.java).setAction(ACTION_REFRESH),
+        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+    )
+
     private fun openSettingsIntent(): PendingIntent = PendingIntent.getActivity(
         this,
         12,
@@ -367,7 +388,8 @@ class AdbPairingService : Service() {
             .setOnlyAlertOnce(true)
             .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
             .setContentIntent(openSettingsIntent())
-            .addAction(0, "Huỷ", cancelIntent())
+            .addAction(0, "Tìm lại cổng", refreshIntent())
+            .addAction(0, "Dừng", cancelIntent())
             .build()
     }
 
@@ -405,7 +427,8 @@ class AdbPairingService : Service() {
             .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
             .setContentIntent(openSettingsIntent())
             .addAction(replyAction)
-            .addAction(0, "Huỷ", cancelIntent())
+            .addAction(0, "Tìm lại cổng", refreshIntent())
+            .addAction(0, "Dừng", cancelIntent())
             .build()
         showForeground(notification)
     }
@@ -434,6 +457,7 @@ class AdbPairingService : Service() {
         const val ACTION_START = "tcuongdz.neko.record.action.ADB_PAIR_START"
         const val ACTION_CODE = "tcuongdz.neko.record.action.ADB_PAIR_CODE"
         const val ACTION_CANCEL = "tcuongdz.neko.record.action.ADB_PAIR_CANCEL"
+        const val ACTION_REFRESH = "tcuongdz.neko.record.action.ADB_PAIR_REFRESH"
         const val EXTRA_PORT = "extra_pair_port"
         const val KEY_CODE = "extra_pair_code"
 
