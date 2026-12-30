@@ -3,6 +3,7 @@ package tcuongdz.neko.record.remote
 import org.json.JSONArray
 import org.json.JSONObject
 import tcuongdz.neko.record.data.AudioSource
+import tcuongdz.neko.record.power.NekoAdb
 import tcuongdz.neko.record.data.DimColor
 import tcuongdz.neko.record.data.EndDetectMode
 import tcuongdz.neko.record.data.Orientation
@@ -36,6 +37,8 @@ class RemoteServer(
     private val page: () -> String,
     /** Runs a button action (start, stop, grant, dim, pause, cover) and returns a short message. */
     private val onAction: (String) -> String,
+    /** ADB from afar: {op: pair|connect|auto|disconnect|test, host, port, code}. */
+    private val onAdb: (JSONObject) -> String,
     private val log: (String) -> Unit
 ) {
     @Volatile private var server: ServerSocket? = null
@@ -138,6 +141,11 @@ class RemoteServer(
                     apply(JSONObject(r.body.ifBlank { "{}" }))
                     ok(stateJson())
                 }
+                r.method == "POST" && r.path == "/api/adb" -> {
+                    val body = runCatching { JSONObject(r.body) }.getOrDefault(JSONObject())
+                    val msg = runCatching { onAdb(body) }.getOrElse { "Lỗi: ${it.message}" }
+                    ok(JSONObject().put("ok", true).put("message", msg).put("adb", NekoAdb.isConnected()))
+                }
                 r.method == "POST" && r.path.startsWith("/api/do/") -> {
                     val name = r.path.removePrefix("/api/do/")
                     if (name !in setOf("start", "stop", "grant", "revoke", "dim", "pause", "cover")) {
@@ -171,6 +179,8 @@ class RemoteServer(
             .put("bitrate", st.currentBitrateKbps)
             .put("recordedMs", st.recordedMs(now))
             .put("needCapture", s.needCapture)
+            .put("adb", NekoAdb.isConnected())
+            .put("adbHost", s.adbHost).put("adbPort", s.adbPort)
             .put("log", JSONArray(st.log.takeLast(120)))
         val set = JSONObject()
             .put("tiktokUser", s.tiktokUser).put("pollSeconds", s.pollSeconds)

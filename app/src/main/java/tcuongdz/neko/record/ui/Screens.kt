@@ -2674,11 +2674,34 @@ private fun SettingsTabBody(
                         "ADB (dùng để restart máy)",
                         "NekoRecord kết nối tới adb của chính máy này. Sau khi ghép đôi, chỉ cần bấm Bắt đầu. ADB dùng cho restart máy sau live."
                     ) {
-                        val connected = NekoAdb.isConnected()
+                        var adbTick by remember { mutableStateOf(0) }
+                        val connected = remember(adbTick) { NekoAdb.isConnected() }
                         InfoText(
                             if (connected) "Đã kết nối ADB."
-                            else "Chưa kết nối ADB. Dùng một trong hai cách bên dưới."
+                            else "Chưa kết nối ADB. Ghép đôi xong thì bấm Bắt đầu kết nối ADB."
                         )
+                        Spacer(Modifier.height(8.dp))
+                        Button(
+                            onClick = {
+                                coroutineScope.launch {
+                                    val ok = NekoAdb.autoConnect(context, 8_000)
+                                    adbTick++
+                                    android.widget.Toast.makeText(
+                                        context,
+                                        if (ok) "Đã kết nối ADB" else "Chưa kết nối được. Bật Gỡ lỗi qua mạng không dây và ghép đôi trước",
+                                        android.widget.Toast.LENGTH_LONG
+                                    ).show()
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text("Bắt đầu kết nối ADB") }
+                        if (connected) {
+                            Spacer(Modifier.height(8.dp))
+                            OutlinedButton(
+                                onClick = { NekoAdb.disconnect(); adbTick++ },
+                                modifier = Modifier.fillMaxWidth()
+                            ) { Text("Ngắt kết nối ADB") }
+                        }
                         Spacer(Modifier.height(8.dp))
                         OutlinedButton(
                             onClick = {

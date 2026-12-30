@@ -1,6 +1,8 @@
 package tcuongdz.neko.record.service
 
 import android.app.Notification
+import tcuongdz.neko.record.power.NekoAdb
+import kotlinx.coroutines.Dispatchers
 import android.app.PendingIntent
 import android.app.Service
 import android.content.Context
@@ -62,6 +64,7 @@ class RemoteService : Service() {
                     token = s.remoteToken,
                     page = { assets.open("remote.html").bufferedReader().use { it.readText() } },
                     onAction = ::runAction,
+                    onAdb = ::runAdb,
                     log = { MonitorBus.log(it) }
                 )
                 if (srv.start()) server = srv
@@ -95,6 +98,30 @@ class RemoteService : Service() {
         }
         runCatching { startActivity(intent) }
         return "Đã gửi yêu cầu. Trên máy quay hãy bấm 'Bắt đầu ngay' ở hộp xin quyền (Android bắt buộc chạm tại máy)."
+    }
+
+    private fun runAdb(o: org.json.JSONObject): String = kotlinx.coroutines.runBlocking(Dispatchers.IO) {
+        val host = o.optString("host").trim()
+        val port = o.optInt("port", 0)
+        when (o.optString("op")) {
+            "pair" -> {
+                if (port <= 0 || o.optString("code").isBlank()) return@runBlocking "Nhập cổng ghép đôi và mã 6 số"
+                NekoAdb.pairWireless(this@RemoteService, port, o.getString("code"), host.ifBlank { "127.0.0.1" })
+                    .fold({ "Ghép đôi ADB thành công. Bấm Bắt đầu ADB." }, { "Ghép đôi thất bại: ${it.message}" })
+            }
+            "connect" -> {
+                val h = host.ifBlank { "127.0.0.1" }
+                val p = if (port > 0) port else 5555
+                NekoAdb.connect(this@RemoteService, h, p)
+                    .fold({ "Đã kết nối ADB tới $h:$p" }, { "Kết nối thất bại: ${it.message}" })
+            }
+            "auto" -> if (NekoAdb.autoConnect(this@RemoteService, 8_000)) "Đã kết nối ADB"
+            else "Chưa kết nối được. Bật Gỡ lỗi qua mạng không dây và ghép đôi trước"
+            "disconnect" -> { NekoAdb.disconnect(); "Đã ngắt ADB" }
+            "test" -> NekoAdb.shell(this@RemoteService, "echo ok")
+                .fold({ "ADB OK: ${it.trim()}" }, { "Lệnh thử thất bại: ${it.message}" })
+            else -> "?"
+        }
     }
 
     private fun runAction(name: String): String = when (name) {
