@@ -2,7 +2,6 @@ package tcuongdz.neko.record.service
 
 import android.app.Notification
 import tcuongdz.neko.record.power.NekoAdb
-import kotlinx.coroutines.Dispatchers
 import android.app.PendingIntent
 import android.app.Service
 import android.content.Context
