@@ -91,14 +91,42 @@ jobs:
           g = core.make_group(name="T", tiktok_username="u", quality="best")
           cmd = core.build_stream_command(g, cfg["settings"], ["A", "B"])
           assert "streamlink" in cmd and "ffmpeg" in cmd and "--plugin-dir" not in cmd, cmd
+          r = core.make_group(name="R", tiktok_username="u", mode="record", record_format="mp4")
+          rc = core.build_stream_command(r, cfg["settings"], [])
+          assert "rtmp" not in rc and "-f tee" in rc and not core.uses_youtube(r) and r["record_on"], rc
+          assert core.group_mode({"record_on": True}) == "both" and core.group_mode({}) == "youtube"
           print("OK", core.APP_VERSION)
+          PY
+
+      - name: Gắn client đăng nhập Google (lấy từ GitHub secret, không nằm trong mã nguồn)
+        shell: bash
+        env:
+          PC_GOOGLE_CLIENT_ID: ${{ secrets.PC_GOOGLE_CLIENT_ID }}
+          PC_GOOGLE_CLIENT_SECRET: ${{ secrets.PC_GOOGLE_CLIENT_SECRET }}
+        run: |
+          python - <<'PY'
+          import json, os
+          cid = os.environ.get("PC_GOOGLE_CLIENT_ID", "").strip()
+          if not cid:
+              print("Không có secret PC_GOOGLE_CLIENT_ID -> bản build này KHÔNG kèm sẵn đăng nhập Google")
+              raise SystemExit
+          cfg = {"client_id": cid,
+                 "auth_uri": "https://accounts.google.com/o/oauth2/auth",
+                 "token_uri": "https://oauth2.googleapis.com/token"}
+          sec = os.environ.get("PC_GOOGLE_CLIENT_SECRET", "").strip()
+          if sec:
+              cfg["client_secret"] = sec
+          json.dump({"installed": cfg}, open("oauth_client.json", "w"))
+          print("Đã tạo oauth_client.json (client_secret:", "có" if sec else "không", ")")
           PY
 
       - name: Đóng gói thành 1 file exe
         shell: bash
         run: |
+          extra=()
+          if [ -f oauth_client.json ]; then extra+=(--add-data "oauth_client.json;."); fi
           python -m PyInstaller --noconfirm --clean --onefile --windowed --name NekoRecord \
-            --icon icon.ico --add-data "logo.png;." --add-data "icon.ico;." \
+            --icon icon.ico --add-data "logo.png;." --add-data "icon.ico;." "${extra[@]}" \
             --exclude-module PySide6 --exclude-module PySide2 --exclude-module PyQt5 --exclude-module PyQt6 --exclude-module numpy \
             --collect-all googleapiclient --collect-data httplib2 --collect-data certifi \
             --hidden-import google_auth_oauthlib.flow \
@@ -205,12 +233,39 @@ jobs:
           g = core.make_group(name="T", tiktok_username="u", quality="best", record_on=True, record_format="mp4")
           cmd = core.build_stream_command(g, cfg["settings"], ["A", "B"])
           assert "streamlink" in cmd and "ffmpeg" in cmd and "mp4" in cmd, cmd
+          r = core.make_group(name="R", tiktok_username="u", mode="record", record_format="mp4")
+          rc = core.build_stream_command(r, cfg["settings"], [])
+          assert "rtmp" not in rc and "-f tee" in rc, rc
           print("OK", core.APP_VERSION)
+          PY
+
+      - name: Gắn client đăng nhập Google (lấy từ GitHub secret, không nằm trong mã nguồn)
+        shell: bash
+        env:
+          PC_GOOGLE_CLIENT_ID: ${{ secrets.PC_GOOGLE_CLIENT_ID }}
+          PC_GOOGLE_CLIENT_SECRET: ${{ secrets.PC_GOOGLE_CLIENT_SECRET }}
+        run: |
+          python - <<'PY'
+          import json, os
+          cid = os.environ.get("PC_GOOGLE_CLIENT_ID", "").strip()
+          if not cid:
+              print("Không có secret PC_GOOGLE_CLIENT_ID -> bản build này KHÔNG kèm sẵn đăng nhập Google")
+              raise SystemExit
+          cfg = {"client_id": cid,
+                 "auth_uri": "https://accounts.google.com/o/oauth2/auth",
+                 "token_uri": "https://oauth2.googleapis.com/token"}
+          sec = os.environ.get("PC_GOOGLE_CLIENT_SECRET", "").strip()
+          if sec:
+              cfg["client_secret"] = sec
+          json.dump({"installed": cfg}, open("oauth_client.json", "w"))
+          print("Đã tạo oauth_client.json (client_secret:", "có" if sec else "không", ")")
           PY
 
       - name: Đóng gói
         run: |
-          python -m PyInstaller --noconfirm --clean --onefile --name NekoRecord-server \
+          extra=()
+          if [ -f oauth_client.json ]; then extra+=(--add-data "oauth_client.json:."); fi
+          python -m PyInstaller --noconfirm --clean --onefile --name NekoRecord-server "${extra[@]}" \
             --exclude-module tkinter --exclude-module PIL --exclude-module numpy \
             --collect-all googleapiclient --collect-data httplib2 --collect-data certifi \
             --hidden-import google_auth_oauthlib.flow \

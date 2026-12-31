@@ -116,9 +116,9 @@ GROUP_SCHEMA = [
           hint="Mặc định 11:45:00. Cho phép 00:05:00 – 11:55:00 (YouTube giới hạn 12 giờ/phiên). Muốn thử nhanh có thể đặt 00:10:00."),
     ]],
     ["Quay video về máy (ổ cứng local)", [
-        F("record_on", "Bật quay file", "switch",
-          hint="Ghi thêm 1 bản video vào ổ cứng của máy chạy app, song song với việc đẩy lên YouTube (cùng 1 luồng, không tốn thêm băng thông). "
-               "Chừa dung lượng ổ đĩa: 1 giờ video khoảng 3–4 GB. Bật/tắt khi đang live cần “Kill & áp dụng”."),
+        F("mode", "Chế độ nhóm", "select", [[k, core.MODE_LABELS[k]] for k in core.GROUP_MODES],
+          hint="Chỉ quay file = lưu video vào ổ cứng máy chạy app, không cần tài khoản YouTube. Live YouTube = đẩy lên kênh. Cả hai = vừa live vừa lưu "
+               "(cùng 1 luồng, không tốn thêm băng thông). Chừa dung lượng ổ đĩa: 1 giờ video khoảng 3–4 GB. Đổi khi đang live cần “Kill & áp dụng”."),
         F("record_dir", "Thư mục lưu", hint="Đường dẫn trên máy chạy app. Trống = recordings\\<tên nhóm> cạnh file exe."),
         F("record_format", "Định dạng", "select",
           [["mkv", "Matroska .mkv (khuyên dùng — mất điện/crash vẫn xem được)"], ["mp4", "MP4 .mp4 (mở được mọi nơi, vẫn an toàn khi crash)"], ["ts", "MPEG-TS .ts"]]),
@@ -221,7 +221,7 @@ SETTINGS_KEYS = [f["k"] for _, fs in SETTINGS_SCHEMA for f in fs]
 WEB_KEYS = ("web_host", "web_port", "web_password")
 
 GROUP_KEYS = [f["k"] for _, fs in GROUP_SCHEMA for f in fs]
-BOOL_KEYS = {"enabled", "add_to_playlist", "schedule_on", "rollover_on", "record_on"}
+BOOL_KEYS = {"enabled", "add_to_playlist", "schedule_on", "rollover_on"}
 SENTINEL = {"category_id", "quality", "stream_resolution", "stream_framerate", "privacy_on_create", "privacy_on_end"}
 SELECT_VALUES = {}
 for _, _fs in GROUP_SCHEMA:
@@ -322,7 +322,7 @@ class Api:
                 "running": run, "sessions": 1 + len(g.get("extra_targets") or []),
                 "cookies": bool((g.get("cookies_file") or "").strip()),
                 "plugins": bool((g.get("live_plugin_dir") or "").strip()),
-                "rec": bool(g.get("record_on")),
+                "rec": core.uses_record(g),
                 "sched": core.schedule_label(g) if g.get("schedule_on") else "",
                 "roll": (g.get("rollover_after") or "") if g.get("rollover_on") else "",
                 "roll_at": s.get("roll_at") if (run and st == core.STATE_LIVE) else None,
@@ -527,8 +527,8 @@ class Api:
             errs.append("TikTok username không được trống.")
         elif not USER_RE.match(d["tiktok_username"]):
             errs.append("TikTok username chỉ gồm chữ, số, dấu chấm, gạch dưới, gạch ngang.")
-        if not d["token_file"]:
-            errs.append("Chưa chọn file token.")
+        if d["mode"] != "record" and not d["token_file"]:
+            errs.append("Chưa chọn file token (nhóm có live YouTube cần tài khoản YouTube).")
         if d["ffmpeg_cmd"] and "{key}" not in d["ffmpeg_cmd"]:
             errs.append("Lệnh ffmpeg phải có {key} (stream key).")
         if "|" in d["streamlink_cmd"] or "|" in d["ffmpeg_cmd"]:
@@ -581,7 +581,7 @@ class Api:
             return {"errors": errs}
         key_changed = (any(g.get(k) != d[k] for k in ("name", "tiktok_username", "cookies_file", "token_file",
                                                     "stream_name", "streamlink_cmd", "ffmpeg_cmd", "live_plugin_dir", "rollover_on",
-                                                    "record_on", "record_dir", "record_format", "record_segment"))
+                                                    "mode", "record_dir", "record_format", "record_segment"))
                        or core.clean_targets(g.get("extra_targets")) != targets)
         g.update(d)
         g["extra_targets"] = targets

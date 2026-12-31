@@ -57,7 +57,10 @@ Cách lấy ngay trên VPS:
 # cửa sổ 1 (máy của bạn): mở đường hầm để Google gọi lại được về VPS
 ssh -L 8085:localhost:8085 user@ip-vps
 # cửa sổ 2 (trên VPS):
-sudo -u nekorecord ./venv/bin/python nekorecord_server.py auth client_secret.json kenh_cua_toi
+# bản build chính thức (có đăng nhập sẵn):
+sudo -u nekorecord ./venv/bin/python nekorecord_server.py auth kenh_cua_toi
+# hoặc dùng OAuth client riêng của bạn:
+sudo -u nekorecord ./venv/bin/python nekorecord_server.py auth kenh_cua_toi --client-secret client_secret.json
 # mở link in ra bằng trình duyệt trên máy của bạn, đăng nhập đúng kênh
 ```
 

@@ -225,6 +225,9 @@ GROUP_DEFAULTS = {
     # --- chuyển phiên live YouTube sau N giờ (né giới hạn 12 giờ), không tắt streamlink/ffmpeg ---
     "rollover_on": False,
     "rollover_after": "11:45:00",
+    # --- chế độ nhóm: "record" = chỉ quay video lưu ổ cứng | "youtube" = chỉ live YouTube | "both" = cả hai.
+    #     Để trống = tự suy từ record_on (nhóm tạo ở bản cũ). record_on luôn được đồng bộ theo mode khi lưu. ---
+    "mode": "",
     # --- quay video về ổ cứng máy (ghi thêm 1 bản song song với việc đẩy YouTube) ---
     "record_on": False,
     "record_dir": "",            # trống = recordings/<tên nhóm> cạnh file exe
@@ -256,11 +259,37 @@ def new_id():
     return uuid.uuid4().hex[:8]
 
 
+GROUP_MODES = ("record", "youtube", "both")
+MODE_LABELS = {"record": "Quay video lưu vào ổ cứng", "youtube": "Live lên YouTube", "both": "Cả hai (live YouTube + quay file)"}
+
+
+def group_mode(c):
+    m = str(c.get("mode") or "").strip().lower()
+    if m in GROUP_MODES:
+        return m
+    return "both" if c.get("record_on") else "youtube"
+
+
+def uses_youtube(c):
+    return group_mode(c) != "record"
+
+
+def uses_record(c):
+    return group_mode(c) != "youtube"
+
+
+def sync_mode(g):
+    """Chốt mode và đồng bộ record_on theo mode (record_on là cờ cũ mà phần còn lại của code vẫn đọc)."""
+    g["mode"] = group_mode(g)
+    g["record_on"] = g["mode"] != "youtube"
+    return g
+
+
 def make_group(**kw):
     g = copy.deepcopy(GROUP_DEFAULTS)
     g.update(kw)
     g.setdefault("id", new_id())
-    return g
+    return sync_mode(g)
 
 
 TARGET_TEXT = ("token_file", "stream_name", "title_template", "description", "thumbnail", "playlist_id")
@@ -376,6 +405,7 @@ def load_config():
         if not ng.get("id"):
             ng["id"] = new_id()
         ng["extra_targets"] = clean_targets(ng.get("extra_targets"))
+        sync_mode(ng)
         groups.append(ng)
     out = {"version": 1, "settings": settings, "groups": groups}
     ensure_dirs()
@@ -388,6 +418,8 @@ _cfg_lock = threading.Lock()
 
 
 def save_config(cfg):
+    for g in cfg.get("groups") or []:
+        sync_mode(g)
     with _cfg_lock:                     # GUI và web có thể lưu cùng lúc
         tmp = CONFIG_PATH + ".tmp"
         with open(tmp, "w", encoding="utf-8") as f:
@@ -582,7 +614,7 @@ def validate_group_times(d):
         r = parse_hms(d.get("rollover_after"))
         if r is None or not (ROLL_MIN <= r <= ROLL_MAX):
             errs.append(f"Chuyển phiên: thời gian phải dạng HH:MM:SS trong khoảng {fmt_hms(ROLL_MIN)} – {fmt_hms(ROLL_MAX)}.")
-    if d.get("record_on"):
+    if uses_record(d):
         rd = str(d.get("record_dir") or "").strip()
         if rd and (has_cmd_unsafe(rd) or any(ch in rd for ch in "|[]'")):
             errs.append("Quay file: đường dẫn thư mục có ký tự không hợp lệ (& | < > ^ % \" [ ] ').")
@@ -1165,7 +1197,7 @@ def _safe_filename(s):
 
 def record_dir(c):
     """Thư mục lưu video của nhóm (None = nhóm không quay file). Trống -> recordings/<tên nhóm> cạnh file exe."""
-    if not c.get("record_on"):
+    if not uses_record(c):
         return None
     own = str(c.get("record_dir") or "").strip()
     return resolve_path(own) if own else os.path.join(app_dir(), REC_DIR, _safe_filename(c.get("name")))
@@ -1215,23 +1247,94 @@ def record_spec(c):
 YT_SCOPES = ["https://www.googleapis.com/auth/youtube"]
 
 
+OAUTH_CLIENT_FILE = "oauth_client.json"
+
+
+def builtin_client_config():
+    """Cấu hình OAuth client được gắn sẵn vào app khi build (file oauth_client.json do CI tạo từ secret của GitHub,
+    KHÔNG nằm trong mã nguồn). Trả None nếu bản này không kèm. Thứ tự tìm: trong exe/cạnh .py -> cạnh file exe."""
+    for p in (resource_path(OAUTH_CLIENT_FILE), os.path.join(app_dir(), OAUTH_CLIENT_FILE)):
+        try:
+            with open(p, encoding="utf-8") as f:
+                d = json.load(f)
+            cfg = d.get("installed") or d.get("web") or {}
+            if cfg.get("client_id"):
+                cfg.setdefault("auth_uri", "https://accounts.google.com/o/oauth2/auth")
+                cfg.setdefault("token_uri", "https://oauth2.googleapis.com/token")
+                return {"installed": cfg}
+        except Exception:
+            continue
+    return None
+
+
+def has_builtin_login():
+    return builtin_client_config() is not None
+
+
+def _write_token(info, token_name):
+    """Ghi token dạng authorized_user (đủ client_id / client_secret / refresh_token) vào tokens/<tên>.json, trả đường dẫn tương đối."""
+    name = _safe_filename(token_name)
+    folder = os.path.join(app_dir(), TOKEN_DIR)
+    os.makedirs(folder, exist_ok=True)
+    info.setdefault("client_secret", "")          # client dùng PKCE có thể không có secret, nhưng thư viện vẫn đòi có khoá này
+    info.setdefault("token_uri", "https://oauth2.googleapis.com/token")
+    path = os.path.join(folder, name + ".json")
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump(info, f, ensure_ascii=False, indent=2)
+    try:
+        os.chmod(path, 0o600)
+    except OSError:
+        pass
+    return f"{TOKEN_DIR}/{name}.json"
+
+
 def authorize_youtube(client_secret_path, token_name):
     """Mở trình duyệt cho người dùng đăng nhập Google, lưu token vào tokens/<token_name>.json.
-    client_secret_path: file OAuth client (loại Desktop app) tải từ Google Cloud Console. Trả về đường dẫn token (tương đối)."""
+    client_secret_path: file OAuth client (Desktop app) của chính người dùng; None = dùng client gắn sẵn trong app.
+    Trả về đường dẫn token (tương đối)."""
     from google_auth_oauthlib.flow import InstalledAppFlow
-    name = _safe_filename(token_name)
-    flow = InstalledAppFlow.from_client_secrets_file(client_secret_path, YT_SCOPES)
+    if client_secret_path:
+        flow = InstalledAppFlow.from_client_secrets_file(client_secret_path, YT_SCOPES)
+    else:
+        cfg = builtin_client_config()
+        if not cfg:
+            raise RuntimeError("Bản app này không kèm đăng nhập Google sẵn. Hãy chọn file client_secret.json của bạn "
+                               "hoặc nhập file token có sẵn.")
+        flow = InstalledAppFlow.from_client_config(cfg, YT_SCOPES)
     kw = dict(port=0, prompt="consent", access_type="offline", authorization_prompt_message="",
               success_message="Đã xác thực xong! Bạn có thể đóng tab này và quay lại NekoRecord.")
     try:
         creds = flow.run_local_server(timeout_seconds=300, **kw)
     except TypeError:                               # bản thư viện cũ chưa có timeout_seconds
         creds = flow.run_local_server(**kw)
-    folder = os.path.join(app_dir(), TOKEN_DIR)
-    os.makedirs(folder, exist_ok=True)
-    with open(os.path.join(folder, name + ".json"), "w", encoding="utf-8") as f:
-        f.write(creds.to_json())
-    return f"{TOKEN_DIR}/{name}.json"
+    return _write_token(json.loads(creds.to_json()), token_name)
+
+
+def import_token(src_path, token_name):
+    """Nhập file token có sẵn (token.json có refresh_token, giống app Android) vào tokens/. Thiếu client_id/secret thì
+    điền bằng client gắn sẵn. Trả đường dẫn tương đối; ném lỗi nếu file không dùng được."""
+    try:
+        with open(src_path, encoding="utf-8") as f:
+            d = json.load(f)
+    except Exception:
+        raise RuntimeError("File không đọc được — cần file token .json")
+    if not isinstance(d, dict):
+        raise RuntimeError("File không đúng định dạng token")
+    d = d.get("installed") and d or d
+    refresh = d.get("refresh_token")
+    if not refresh:
+        raise RuntimeError("File token này không có refresh_token (cần đăng nhập lại để lấy token mới)")
+    info = {"token": d.get("token") or d.get("access_token") or "", "refresh_token": refresh,
+            "client_id": d.get("client_id") or "", "client_secret": d.get("client_secret") or "",
+            "token_uri": d.get("token_uri") or "https://oauth2.googleapis.com/token",
+            "scopes": d.get("scopes") or YT_SCOPES}
+    if not info["client_id"]:
+        cfg = builtin_client_config()
+        if not cfg:
+            raise RuntimeError("File token thiếu client_id và bản app này không kèm client Google sẵn để điền thay")
+        info["client_id"] = cfg["installed"]["client_id"]
+        info["client_secret"] = cfg["installed"].get("client_secret", "")
+    return _write_token(info, token_name)
 
 
 def command_vars(c, S, stream_key):
@@ -1258,15 +1361,20 @@ def build_stream_command(c, S, stream_key, log_paths=None):
     stream_key: 1 key (str) hoặc list key. Nhiều key -> 1 ffmpeg đẩy ra nhiều nơi bằng muxer tee
     (video copy, audio chỉ encode 1 lần; 1 đầu ra lỗi không kéo sập các đầu ra khác)."""
     keys = [stream_key] if isinstance(stream_key, str) else [k for k in stream_key if k]
-    if not keys:
+    rec_only = group_mode(c) == "record"
+    if rec_only:
+        keys = []                                          # chế độ chỉ quay file: không đẩy RTMP nơi nào cả
+    elif not keys:
         keys = [""]
-    v = command_vars(c, S, keys[0])
+    v = command_vars(c, S, keys[0] if keys else "")
     sl = (c.get("streamlink_cmd") or "").strip() or (S.get("streamlink_cmd") or "").strip() or DEFAULT_SL
     ff = (c.get("ffmpeg_cmd") or "").strip() or (S.get("ffmpeg_cmd") or "").strip() or DEFAULT_FF
     if not str(plugin_dir_for(c, S, "live") or "").strip():
         sl = _PLUGIN_ARG.sub("", sl)                       # không chọn thư mục plugin -> bỏ hẳn --plugin-dir
     ff, own_map = apply_watermark(ff, S, c.get("name", "?"))
     rec = record_spec(c)
+    if rec_only and not rec:
+        raise RuntimeError("Chế độ chỉ quay file nhưng không xác định được thư mục lưu video")
     if len(keys) > 1 or rec:
         if _FF_OUT.search(ff):
             parts = [f"[f=flv:onfail=ignore]{v['rtmp']}/{k}" for k in keys]
@@ -1684,6 +1792,8 @@ class Worker(threading.Thread):
         return u if (u and n == 1) else None
 
     def _set_live(self, msg, since=None):
+        if not uses_youtube(self.c()):
+            msg = msg.replace("Đang phát", "Đang quay file")
         bids = [t.bid for t in self.targets if t.bid]
         kw = {"bid": bids[0] if bids else None, "bids": bids, "roll_at": self._next_roll_at()}
         if since is not None:
@@ -1695,6 +1805,8 @@ class Worker(threading.Thread):
         c, S = self.c(), self.S
         name = c["name"]
         self.targets = []
+        if not uses_youtube(c):
+            return                                   # chế độ chỉ quay file: không đụng tới YouTube
         errs, services = [], {}
         for spec in group_targets(c):
             t = Target(spec)
@@ -1731,6 +1843,8 @@ class Worker(threading.Thread):
 
     def ensure_broadcasts(self, c, S):
         """Tạo broadcast cho các phiên chưa có. True nếu có ít nhất 1 phiên sẵn sàng."""
+        if not uses_youtube(c):
+            return True
         for t in self.targets:
             if t.bid:
                 continue
@@ -1857,11 +1971,13 @@ class Worker(threading.Thread):
             if c.get("rollover_on") and t.alt_key:        # luôn đẩy sẵn sang key dự phòng để chuyển phiên không đứt tín hiệu
                 keys.append(t.alt_key)
         n_alt = len(keys) - len(ready)
-        if c.get("record_on"):
+        if uses_record(c):
             try:
                 os.makedirs(record_dir(c), exist_ok=True)
                 self.say(f"💾 Quay file về máy: {record_dir(c)} (.{record_muxer(c)[0]})")
             except Exception as e:
+                if not uses_youtube(c):
+                    raise RuntimeError(f"Không tạo được thư mục quay file: {e}")
                 self.say(f"Không tạo được thư mục quay file: {e} -> live vẫn chạy nhưng không có file", "error")
         plogs = self.engine.plogs
         capture = not (S.get("show_cmd") and IS_WIN) and plogs.can_capture(self.gid)
@@ -1913,7 +2029,8 @@ class Worker(threading.Thread):
             self.engine.plogs.end(self.gid)       # ngừng đọc log (đọc nốt phần còn lại)
 
     def _run(self):
-        self.status(STATE_STARTING, "Đang lấy stream key / playlist...", bid=None, since=None)
+        self.status(STATE_STARTING, "Đang lấy stream key / playlist..." if uses_youtube(self.c()) else "Đang chuẩn bị...",
+                    bid=None, since=None)
         try:
             self.prepare()
         except Exception as e:
@@ -1929,9 +2046,11 @@ class Worker(threading.Thread):
         ckf = (c.get("cookies_file") or "").strip()
         if ckf and not cookie_arg(ckf):
             self.say(f"Không thấy file cookies '{resolve_path(ckf)}' -> chạy KHÔNG cookies", "warn")
-        self.say(f"Bắt đầu theo dõi | {'có cookies' if cookie_arg(ckf) else 'không cookies'} | {len(self.targets)} phiên: "
+        self.say(f"Bắt đầu theo dõi | chế độ: {MODE_LABELS[group_mode(c)]} | "
+                 f"{'có cookies' if cookie_arg(ckf) else 'không cookies'} | {len(self.targets)} phiên: "
                  + ", ".join(t.label for t in self.targets)
-                 + f" | tạo={c['privacy_on_create']} | hết live={c['privacy_on_end'] or 'giữ nguyên'}"
+                 + (f" | tạo={c['privacy_on_create']} | hết live={c['privacy_on_end'] or 'giữ nguyên'}"
+                    if uses_youtube(c) else "")
                  + (f" | plugin LIVE riêng: {plugin_dir_for(c, S, 'live')}"
                     if str(c.get("live_plugin_dir") or "").strip() else ""))
         state = STATE_OFFLINE
@@ -1941,6 +2060,8 @@ class Worker(threading.Thread):
         saved = store.get(self.gid, legacy)
         if saved:
             recovered = 0
+            if not uses_youtube(c) and saved.get("pid") and AttachedProc(saved["pid"]).poll() is None:
+                recovered = 1                    # chế độ chỉ quay file: còn tiến trình ghi file đang chạy -> nối lại, khỏi ghi trùng
             for t in self.targets:
                 sb = (saved.get("bids") or {}).get(t.tid)
                 if not sb:
@@ -2001,8 +2122,12 @@ class Worker(threading.Thread):
                     self.sleep(poll + jitter())
                     continue
 
-                self.say(f"LIVE phát hiện -> tạo broadcast ({len(self.targets)} phiên)...")
-                self.status(STATE_STARTING, "Phát hiện live -> tạo broadcast...")
+                if uses_youtube(c):
+                    self.say(f"LIVE phát hiện -> tạo broadcast ({len(self.targets)} phiên)...")
+                    self.status(STATE_STARTING, "Phát hiện live -> tạo broadcast...")
+                else:
+                    self.say("LIVE phát hiện -> bắt đầu quay file")
+                    self.status(STATE_STARTING, "Phát hiện live -> bắt đầu quay file...")
                 if not self.ensure_broadcasts(c, S):
                     self.say("Lỗi tạo broadcast (không phiên nào tạo được) -> thử lại sau", "error")
                     self.status(STATE_OFFLINE, "Lỗi tạo broadcast")
@@ -2117,14 +2242,20 @@ class Engine:
             return "Thiếu tên nhóm"
         if not (g.get("tiktok_username") or "").strip():
             return "Thiếu TikTok username"
-        if not (g.get("token_file") or "").strip():
-            return "Thiếu file token"
-        if not os.path.isfile(resolve_path(g["token_file"])):
+        yt = uses_youtube(g)
+        if yt and not (g.get("token_file") or "").strip():
+            return "Thiếu file token (chưa đăng nhập YouTube cho nhóm này)"
+        if yt and not os.path.isfile(resolve_path(g["token_file"])):
             return f"Không thấy file token '{g['token_file']}'"
         terr = validate_group_times(g)
         if terr:
             return terr[0]
-        if g.get("rollover_on") or g.get("record_on"):
+        if not yt:
+            try:
+                os.makedirs(record_dir(g), exist_ok=True)
+            except Exception as e:
+                return f"Không tạo được thư mục lưu video '{record_dir(g)}': {e}"
+        if (yt and g.get("rollover_on")) or uses_record(g):
             S = self.cfg["settings"]
             ff = (g.get("ffmpeg_cmd") or "").strip() or (S.get("ffmpeg_cmd") or "").strip() or DEFAULT_FF
             if not _FF_OUT.search(ff):
@@ -2133,7 +2264,7 @@ class Engine:
         if own and (has_cmd_unsafe(own) or not os.path.isdir(resolve_path(own))):
             return f"Không thấy thư mục plugin LIVE riêng '{own}' (hoặc đường dẫn có ký tự & | < > ^ % \")"
         seen = {}
-        for i, t in enumerate(group_targets(g)):
+        for i, t in enumerate(group_targets(g) if yt else []):
             tok = resolve_path(t["token_file"])
             if not os.path.isfile(tok):
                 return f"Phiên {i + 1}: không thấy file token '{t['token_file']}'"

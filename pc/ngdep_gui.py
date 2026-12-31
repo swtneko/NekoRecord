@@ -333,16 +333,23 @@ class CardArea:
     def __init__(self, holder, breakpoint=10 ** 9):      # mặc định 1 cột cho dễ nhìn
         self.holder, self.bp, self.mode = holder, breakpoint, 0
         self.cols = [tk.Frame(holder, bg=T["bg"]), tk.Frame(holder, bg=T["bg"])]
-        self.cards = []
+        self.cards, self.hidden, self._w, self._sig = [], set(), 0, None
 
     def add(self, card):
         self.cards.append(card)
 
+    def set_hidden(self, cards):
+        """Ẩn các khối trong `cards` (khối khác hiện lại) rồi xếp lại."""
+        self.hidden = set(cards)
+        self.layout(self._w)
+
     def layout(self, width):
+        self._w = width
         mode = 2 if width >= self.bp else 1
-        if mode == self.mode:
+        sig = (mode, frozenset(id(c) for c in self.hidden))
+        if sig == self._sig:
             return
-        self.mode = mode
+        self._sig, self.mode = sig, mode
         for c in self.cols:
             c.pack_forget()
         for c in self.cards:
@@ -351,7 +358,7 @@ class CardArea:
         if mode == 2:
             self.cols[1].pack(side="left", fill="both", expand=True, anchor="n", padx=(14, 0))
         heights = [0, 0]
-        for c in self.cards:
+        for c in (x for x in self.cards if x not in self.hidden):
             i = 0 if (mode == 1 or heights[0] <= heights[1]) else 1
             c.pack(in_=self.cols[i], fill="x", pady=(0, 14))
             heights[i] += c.winfo_reqheight() + 14
@@ -521,10 +528,55 @@ class Section(tk.Frame):
             self.toggle(False)
 
 
+MODE_CHOICES = (
+    ("record", "💾  Quay video lưu vào ổ cứng", "Chỉ ghi video của buổi live vào máy (chọn thư mục lưu). Không cần tài khoản YouTube."),
+    ("youtube", "📺  Live lên YouTube", "Phát lại buổi live TikTok lên kênh YouTube của bạn (đăng nhập Google hoặc dùng file token có sẵn)."),
+    ("both", "✨  Cả hai", "Vừa live lên YouTube vừa lưu thêm 1 bản video vào ổ cứng."),
+)
+
+
+class ModePicker(tk.Frame):
+    """3 thẻ chọn chế độ nhóm (bấm để chọn). get()/set() giá trị: record | youtube | both."""
+    def __init__(self, parent, cb=None, bg=None):
+        self.bg = bg or T["card"]
+        super().__init__(parent, bg=self.bg)
+        self.cb, self.val, self.cards = cb, "youtube", {}
+        for key, title, desc in MODE_CHOICES:
+            c = tk.Frame(self, bg=self.bg, highlightthickness=2, highlightbackground=T["border"], cursor="hand2")
+            c.pack(fill="x", pady=(0, 6))
+            t = tk.Label(c, text=title, bg=self.bg, fg=T["text"], font=FONT_B, anchor="w", cursor="hand2")
+            t.pack(fill="x", padx=12, pady=(8, 0))
+            d = tk.Label(c, text=desc, bg=self.bg, fg=T["muted"], font=FONT_S, anchor="w", justify="left",
+                         wraplength=380, cursor="hand2")
+            d.pack(fill="x", padx=12, pady=(0, 8))
+            for w in (c, t, d):
+                w.bind("<Button-1>", lambda e, k=key: self.set(k, True))
+            c.bind("<Configure>", lambda e, d=d: d.configure(wraplength=max(200, e.width - 28)))
+            self.cards[key] = (c, t, d)
+        self._paint()
+
+    def _paint(self):
+        for k, (c, t, d) in self.cards.items():
+            on = k == self.val
+            bg = T["soft"] if on else self.bg
+            c.configure(bg=bg, highlightbackground=T["accent"] if on else T["border"])
+            t.configure(bg=bg, fg=T["accent"] if on else T["text"])
+            d.configure(bg=bg)
+
+    def set(self, v, fire=False):
+        self.val = v if v in core.GROUP_MODES else "youtube"
+        self._paint()
+        if fire and self.cb:
+            self.cb()
+
+    def get(self):
+        return self.val
+
+
 class Form:
     """Dựng form theo bảng mô tả; get_all()/set_all() để đọc/ghi dữ liệu."""
     def __init__(self, area):
-        self.area, self.acc, self.w, self.secs = area, {}, {}, {}
+        self.area, self.acc, self.w, self.secs, self.by_title = area, {}, {}, {}, {}
 
     def section(self, title, fields, open_=True):
         sec = Section(self.area.holder, title, open_)
@@ -532,6 +584,7 @@ class Form:
             self.field(sec, *f)
         sec.finish()
         self.area.add(sec)
+        self.by_title[title] = sec
         return sec
 
     def field(self, sec, key, text, kind, opts=None, hint=None):
@@ -551,6 +604,11 @@ class Form:
         elif kind == "switch":
             w = Toggle(sec, T["card"])
             get, st = (lambda w=w: w.get()), (lambda x, w=w: w.set(bool(x)))
+            sec.row(text, w, hint)
+            self.w[key] = w
+        elif kind == "mode":
+            w = ModePicker(sec)
+            get, st = w.get, (lambda x, w=w: w.set(x))
             sec.row(text, w, hint)
             self.w[key] = w
         elif kind == "text":
@@ -648,17 +706,22 @@ class GroupCard(tk.Frame):
         self.name_lb = mk_label(col, g["name"] or "(chưa đặt tên)", T["card"],
                                 T["text"] if self.enabled else T["muted"], FONT_H2, anchor="w")
         self.name_lb.pack(fill="x")
-        tok = os.path.basename(g.get("token_file") or "—")
-        bits = [f"@{g['tiktok_username']}", tok]
-        n_ex = len(g.get("extra_targets") or [])
+        bits = [f"@{g['tiktok_username']}"]
+        mode = core.group_mode(g)
+        if mode == "record":
+            bits.append("💾 chỉ quay file")
+        else:
+            bits.append(os.path.basename(g.get("token_file") or "—"))
+        n_ex = len(g.get("extra_targets") or []) if mode != "record" else 0
         if n_ex:
             bits.append(f"{n_ex + 1} phiên live")
         if g.get("schedule_on"):
             bits.append(f"⏰ {core.schedule_label(g)}")
-        if g.get("rollover_on"):
+        if g.get("rollover_on") and mode != "record":
             bits.append(f"🔁 chuyển phiên sau {g.get('rollover_after')}")
-        if g.get("record_on"):
-            bits.append(f"💾 quay file .{core.record_muxer(g)[0]}")
+        if mode != "youtube":
+            bits.append(f".{core.record_muxer(g)[0]} → {core.record_dir(g)}" if mode == "record"
+                        else f"💾 quay file .{core.record_muxer(g)[0]}")
         if not self.enabled:
             bits.append("đang ngủ")
         self.sub_lb = mk_label(col, "  ·  ".join(bits), T["card"], T["muted"], FONT_S, anchor="w", justify="left")
@@ -870,8 +933,10 @@ class DashboardPage(tk.Frame):
 GROUP_FORM = [
     ("Thông tin chung", [
         ("enabled", "Bật nhóm này", "switch", None, "Tắt = bỏ qua khi bấm “Chạy tất cả” (vẫn chạy riêng được)."),
-        ("name", "Tên nhóm", "str", None, "Đồng thời là tên stream key & playlist trên YouTube (khớp không phân biệt hoa/thường)."),
+        ("name", "Tên nhóm", "str", None, "Đồng thời là tên stream key & playlist trên YouTube (khớp không phân biệt hoa/thường) và tên file video khi quay."),
+        ("mode", "Chế độ nhóm", "mode", None, "Đổi chế độ xong bấm Lưu; nhóm đang chạy cần “Kill & áp dụng”."),
         ("tiktok_username", "TikTok username", "str", None, "Không cần @ — ví dụ: new.world.019 (dán cả link TikTok cũng được). Cho phép 2 nhóm trùng username."),
+        ("quality", "Chất lượng (streamlink)", "combo_edit", [_DEF] + QUAL, "uhd / origin / best / hd / sd … hoặc gõ tuỳ ý. Áp dụng cho cả live YouTube lẫn quay file."),
         ("cookies_file", "File cookies TikTok", "file", {"filter": COOKIE_FILTER, "rel": True, "clear": True, "initdir": core.COOKIE_DIR},
          "Tuỳ chọn — có hay không cũng được. File cookies.txt định dạng Netscape, dùng cho cả dò live lẫn lấy luồng. Để trống = không dùng cookies."),
     ]),
@@ -884,8 +949,7 @@ GROUP_FORM = [
         ("description", "Mô tả live", "text", None, "Để trống = dùng mô tả mặc định ở tab Cài đặt. Dùng được các biến như tiêu đề."),
         ("category_id", "Danh mục video", "combo", [_DEF] + CAT, None),
     ]),
-    ("Chất lượng & stream key", [
-        ("quality", "Chất lượng (streamlink)", "combo_edit", [_DEF] + QUAL, "uhd / origin / best / hd / sd … hoặc gõ tuỳ ý."),
+    ("Stream key YouTube", [
         ("stream_name", "Tên stream key", "str", None, "Của phiên chính. Để trống = dùng Tên nhóm."),
         ("stream_resolution", "Độ phân giải key mới", "combo", [_DEF] + RES, "Chỉ áp dụng khi TẠO MỚI stream key."),
         ("stream_framerate", "FPS key mới", "combo", [_DEF] + FPS, "Hai mục này phải cùng “Tự động” hoặc cùng thủ công, lệch thì app tự đưa về Tự động."),
@@ -920,12 +984,10 @@ GROUP_FORM = [
         ("rollover_after", "Chuyển phiên sau (HH:MM:SS)", "str", None,
          "Mặc định 11:45:00. Cho phép từ 00:05:00 đến 11:55:00 (YouTube giới hạn 12 giờ/phiên). Muốn thử nhanh có thể đặt 00:10:00."),
     ]),
-    ("Quay video về máy (ổ cứng local)", [
-        ("record_on", "Bật quay file", "switch", None,
-         "Ghi thêm 1 bản video vào ổ cứng song song với việc đẩy lên YouTube (cùng 1 luồng, không tốn thêm băng thông). "
-         "Chừa dung lượng ổ đĩa: 1 giờ video khoảng 3–4 GB tuỳ bitrate. Bật/tắt khi đang live cần “Kill & áp dụng”."),
-        ("record_dir", "Thư mục lưu", "dir", {"clear": True},
-         "Trống = thư mục recordings\\<tên nhóm> cạnh file exe."),
+    ("Quay video lưu vào ổ cứng", [
+        ("record_dir", "Thư mục lưu video", "dir", {"clear": True},
+         "Bấm “Chọn…” để chọn thư mục. Trống = thư mục recordings\\<tên nhóm> cạnh file exe. "
+         "Chừa dung lượng ổ đĩa: 1 giờ video khoảng 3–4 GB tuỳ bitrate. Khi kết hợp với live YouTube thì dùng chung 1 luồng, không tốn thêm băng thông."),
         ("record_format", "Định dạng", "combo",
          [("Matroska .mkv (khuyên dùng — mất điện/crash vẫn xem được)", "mkv"),
           ("MP4 .mp4 (mở được trên mọi máy/điện thoại, vẫn an toàn khi crash)", "mp4"),
@@ -947,7 +1009,9 @@ GROUP_FORM = [
     ]),
 ]
 GROUP_KEYS = [f[0] for sec in GROUP_FORM for f in sec[1]]
-BOOL_KEYS = {"enabled", "add_to_playlist", "schedule_on", "rollover_on", "record_on"}
+BOOL_KEYS = {"enabled", "add_to_playlist", "schedule_on", "rollover_on"}
+YT_ONLY_SECTIONS = ("Kênh YouTube (phiên chính)", "Tiêu đề & mô tả", "Stream key YouTube",
+                    "Chuyển phiên live YouTube (né giới hạn 12 giờ)", "Quyền riêng tư", "Thumbnail & playlist")
 BOOL_DEFAULT_TRUE = {"enabled", "add_to_playlist"}
 SENTINEL_KEYS = {"quality", "category_id", "stream_resolution", "stream_framerate",
                  "privacy_on_create", "privacy_on_end"}
@@ -1043,6 +1107,165 @@ class TargetRow(tk.Frame):
         return d
 
 
+def unique_token_name(name):
+    folder = os.path.join(core.app_dir(), core.TOKEN_DIR)
+    taken = {os.path.splitext(n)[0] for n in os.listdir(folder)} if os.path.isdir(folder) else set()
+    name = (name or "").strip() or "youtube"
+    base, k = name, 2
+    while core._safe_filename(name) in taken:
+        name, k = f"{base}_{k}", k + 1
+    return name
+
+
+def choose_account(app, name_hint, on_done, on_status=None):
+    """Hộp thoại chọn cách có token YouTube cho nhóm:
+    1) đăng nhập Google bằng client gắn sẵn trong app (chỉ có ở bản build kèm client)
+    2) đăng nhập bằng client_secret.json của chính bạn
+    3) nhập file token.json có sẵn (giống app Android).
+    on_done(đường_dẫn_token_tương_đối) được gọi trên luồng giao diện khi xong."""
+    builtin = core.has_builtin_login()
+    labels, acts = [], []
+    if builtin:
+        labels.append("Đăng nhập Google")
+        acts.append("builtin")
+    labels += ["Dùng client_secret.json…", "Nhập file token…", "Huỷ"]
+    acts += ["secret", "token", None]
+    text = ("Chọn cách kết nối kênh YouTube:\n\n"
+            + ("• Đăng nhập Google: mở trình duyệt, đăng nhập đúng kênh — nhanh nhất, không cần tạo gì thêm.\n" if builtin else
+               "• Bản app này không kèm sẵn đăng nhập Google, hãy dùng 1 trong 2 cách dưới.\n")
+            + "• client_secret.json: dùng OAuth client (Desktop app) do chính bạn tạo trên Google Cloud Console.\n"
+              "• Nhập file token: chọn file token.json có sẵn (có refresh_token), ví dụ file đã dùng ở app Android.")
+    kinds = ["primary" if i == 0 else "ghost" for i in range(len(labels))]
+    r = dialog(app, "Kết nối tài khoản YouTube", text, labels, kinds)
+    act = acts[r] if r is not None else None
+    if act is None:
+        return
+    src = None
+    if act in ("secret", "token"):
+        src = filedialog.askopenfilename(title="Chọn client_secret.json" if act == "secret" else "Chọn file token (.json)",
+                                         filetypes=JSON_FILTER)
+        if not src:
+            return
+    nm = unique_token_name(name_hint)
+    if on_status:
+        on_status("Đang mở trình duyệt… hãy đăng nhập và cho phép quyền (tối đa 5 phút)." if act != "token"
+                  else "Đang nhập token…", T["muted"])
+
+    def work():
+        try:
+            if act == "token":
+                rel = core.import_token(src, nm)
+            else:
+                rel = core.authorize_youtube(src if act == "secret" else None, nm)
+            app.post(lambda: on_done(rel))
+        except Exception as e:
+            msg = str(e)[:200]
+            if on_status:
+                app.post(lambda: on_status(f"✗ Không kết nối được: {msg}", RED))
+    threading.Thread(target=work, daemon=True).start()
+
+
+def new_group_dialog(app):
+    """Hộp thoại tạo nhóm: tên, TikTok, chế độ (quay file / YouTube / cả hai) + thư mục lưu + tài khoản YouTube.
+    Trả dict các trường hoặc None nếu huỷ."""
+    top = tk.Toplevel(app.root)
+    top.withdraw()
+    top.title("Thêm nhóm")
+    top.configure(bg=T["bg"])
+    top.transient(app.root)
+    top.resizable(False, False)
+    res = [None]
+    body = tk.Frame(top, bg=T["card"], highlightthickness=1, highlightbackground=T["border"])
+    body.pack(fill="both", expand=True, padx=12, pady=12)
+    mk_label(body, "Thêm nhóm mới", T["card"], font=FONT_H2).pack(anchor="w", padx=20, pady=(16, 2))
+    mk_label(body, "Mỗi nhóm = 1 tài khoản TikTok. Chọn xem nhóm sẽ làm gì với buổi live.", T["card"], T["muted"],
+             FONT_S).pack(anchor="w", padx=20, pady=(0, 10))
+    v_name, v_user = tk.StringVar(), tk.StringVar()
+    for label, var, ph in (("Tên nhóm", v_name, ""), ("TikTok username", v_user, "ví dụ new.world.019 (dán cả link cũng được)")):
+        mk_label(body, label, T["card"], font=FONT_B).pack(anchor="w", padx=20)
+        e = mk_entry(body, var)
+        e.pack(fill="x", padx=20, pady=(2, 2 if ph else 10), ipady=5)
+        if ph:
+            mk_label(body, ph, T["card"], T["muted"], FONT_S).pack(anchor="w", padx=20, pady=(0, 10))
+    mk_label(body, "Chế độ", T["card"], font=FONT_B).pack(anchor="w", padx=20, pady=(0, 4))
+    picker = ModePicker(body)
+    picker.pack(fill="x", padx=20)
+    rec_box = tk.Frame(body, bg=T["card"])
+    mk_label(rec_box, "Thư mục lưu video", T["card"], font=FONT_B).pack(anchor="w")
+    rec_dir = PathEdit(rec_box, "dir", None, False, True, None)
+    rec_dir.pack(fill="x", pady=(2, 2))
+    mk_label(rec_box, "Để trống = thư mục recordings\\<tên nhóm> cạnh file exe.", T["card"], T["muted"], FONT_S).pack(anchor="w")
+    yt_box = tk.Frame(body, bg=T["card"])
+    mk_label(yt_box, "Tài khoản YouTube", T["card"], font=FONT_B).pack(anchor="w")
+    tok = {"rel": ""}
+    row = tk.Frame(yt_box, bg=T["card"])
+    row.pack(fill="x", pady=(2, 0))
+    tok_lb = mk_label(row, "Chưa kết nối (có thể làm sau trong tab Nhóm).", T["card"], T["muted"], FONT_S, anchor="w",
+                      justify="left", wraplength=300)
+
+    def status(t, c):
+        if top.winfo_exists():
+            tok_lb.configure(text=t, fg=c)
+
+    def done(rel):
+        tok["rel"] = rel
+        status(f"✓ Đã kết nối: {rel}", GREEN)
+
+    Btn(row, "Kết nối…", lambda: choose_account(app, v_name.get().strip() or "youtube", done, status), "tonal",
+        small=True).pack(side="left")
+    tok_lb.pack(side="left", padx=10)
+
+    def on_mode():
+        m = picker.get()
+        rec_box.pack_forget()
+        yt_box.pack_forget()
+        if m in ("record", "both"):
+            rec_box.pack(fill="x", padx=20, pady=(10, 0), before=err)
+        if m in ("youtube", "both"):
+            yt_box.pack(fill="x", padx=20, pady=(10, 0), before=err)
+        top.update_idletasks()
+    picker.cb = on_mode
+    err = mk_label(body, "", T["card"], RED, FONT_S, anchor="w", justify="left", wraplength=420)
+    err.pack(anchor="w", padx=20, pady=(10, 0))
+    btns = tk.Frame(body, bg=T["card"])
+    btns.pack(anchor="e", padx=20, pady=(8, 16))
+
+    def ok():
+        name, user = v_name.get().strip(), core.parse_username(v_user.get())
+        if not name:
+            err.configure(text="Tên nhóm không được trống.")
+            return
+        if any(g["name"].lower() == name.lower() for g in app.cfg["groups"]):
+            err.configure(text=f"Đã có nhóm tên “{name}”.")
+            return
+        if not user:
+            err.configure(text="TikTok username không được trống.")
+            return
+        m = picker.get()
+        rd = rec_dir.var.get().strip() if m != "youtube" else ""
+        if rd and (core.has_cmd_unsafe(rd) or any(ch in rd for ch in "|[]'")):
+            err.configure(text="Đường dẫn thư mục có ký tự không hợp lệ (& | < > ^ % \" [ ] ').")
+            return
+        res[0] = {"name": name, "tiktok_username": user, "mode": m, "record_dir": rd,
+                  "token_file": tok["rel"] if m != "record" else ""}
+        top.destroy()
+
+    Btn(btns, "Huỷ", top.destroy).pack(side="left")
+    Btn(btns, "Tạo nhóm", ok, "primary").pack(side="left", padx=(8, 0))
+    on_mode()
+    top.bind("<Escape>", lambda e: top.destroy())
+    top.update_idletasks()
+    w, h = top.winfo_reqwidth(), top.winfo_reqheight()
+    r = app.root
+    top.geometry(f"+{r.winfo_rootx() + max(0, (r.winfo_width() - w) // 2)}+{r.winfo_rooty() + max(0, (r.winfo_height() - h) // 4)}")
+    top.deiconify()
+    set_titlebar(top, T["dark"])
+    top.grab_set()
+    top.focus_set()
+    top.wait_window()
+    return res[0]
+
+
 class GroupsPage(tk.Frame):
     def __init__(self, parent, app):
         super().__init__(parent, bg=T["bg"])
@@ -1093,7 +1316,18 @@ class GroupsPage(tk.Frame):
                 self._targets_section()
         self._extras()
         self._cmd_preview_setup()
+        self.form.w["mode"].cb = self.apply_mode
         self.refresh_list()
+
+    def apply_mode(self):
+        """Ẩn các mục không liên quan tới chế độ đang chọn (chỉ quay file thì ẩn hết phần YouTube, và ngược lại)."""
+        m = self.form.w["mode"].get()
+        hide = []
+        if m == "record":
+            hide += [self.form.by_title[t] for t in YT_ONLY_SECTIONS] + [self.sec_extra]
+        if m == "youtube":
+            hide.append(self.form.by_title["Quay video lưu vào ổ cứng"])
+        self.area.set_hidden(hide)
 
     # ---- phiên live thêm ----
     def _targets_section(self):
@@ -1109,6 +1343,7 @@ class GroupsPage(tk.Frame):
         sec.row("", holder)
         sec.finish()
         self.area.add(sec)
+        self.sec_extra = sec
 
     def _add_row(self, data):
         r = TargetRow(self.tg_box, self, data)
@@ -1266,6 +1501,7 @@ class GroupsPage(tk.Frame):
         if not g:
             return
         self.form.set_all(norm_group(g))
+        self.apply_mode()
         self.set_targets(norm_targets(g.get("extra_targets")))
         self.title.configure(text=(g["name"] or "Nhóm mới"))
         self.tok_lbl.configure(text="")
@@ -1309,8 +1545,9 @@ class GroupsPage(tk.Frame):
             errs.append("Tên nhóm không được trống.")
         if not d["tiktok_username"]:
             errs.append("TikTok username không được trống.")
-        if not d["token_file"]:
-            errs.append("Chưa chọn file token.")
+        yt = d["mode"] != "record"
+        if yt and not d["token_file"]:
+            errs.append("Chưa kết nối tài khoản YouTube (bấm “Thêm tài khoản…” hoặc chọn file token).")
         if d["ffmpeg_cmd"] and "{key}" not in d["ffmpeg_cmd"]:
             errs.append("Lệnh ffmpeg phải có {key} (stream key).")
         if "|" in d["streamlink_cmd"] or "|" in d["ffmpeg_cmd"]:
@@ -1324,7 +1561,7 @@ class GroupsPage(tk.Frame):
                 continue
             if d["name"] and o["name"].lower() == d["name"].lower():
                 errs.append(f"Tên nhóm trùng với “{o['name']}”.")
-        targets = self.get_targets()
+        targets = self.get_targets() if yt else []
         main_stream = d["stream_name"] or d["name"]
         seen = {(os.path.normcase(os.path.abspath(core.resolve_path(d["token_file"]))) if d["token_file"] else "",
                  main_stream.lower()): 1}
@@ -1345,7 +1582,7 @@ class GroupsPage(tk.Frame):
             return False
         key_changed = (any(g.get(k) != d[k] for k in ("name", "tiktok_username", "cookies_file", "token_file", "stream_name",
                                                     "streamlink_cmd", "ffmpeg_cmd", "live_plugin_dir", "rollover_on",
-                                                    "record_on", "record_dir", "record_format", "record_segment"))
+                                                    "mode", "record_dir", "record_format", "record_segment"))
                        or norm_targets(g.get("extra_targets")) != targets)
         g.update(d)
         g["extra_targets"] = targets
@@ -1361,16 +1598,16 @@ class GroupsPage(tk.Frame):
     def add_group(self):
         if self.dirty() and not self.save():
             return
-        groups = self.app.cfg["groups"]
-        base = groups[-1] if groups else {}
-        g = core.make_group(name=f"NEW GROUP {len(groups) + 1}", token_file=base.get("token_file", ""),
-                            title_template="《{date}》 {name}", quality="default")
-        groups.append(g)
+        info = new_group_dialog(self.app)
+        if not info:
+            return
+        g = core.make_group(title_template="《{date}》 {name}", quality="default", **info)
+        self.app.cfg["groups"].append(g)
         core.save_config(self.app.cfg)
         self.sel = g["id"]
         self.app.on_groups_changed()
         self.revert()
-        self.flash("Đã thêm nhóm mới — điền TikTok username rồi Lưu", AMBER)
+        self.flash("✓ Đã thêm nhóm — chỉnh thêm nếu cần rồi bấm Chạy ở Bảng điều khiển", GREEN)
 
     def move_cur(self, delta):
         """Dời nhóm đang chọn lên/xuống trong danh sách (chỉ trong phần đang bật hoặc phần đã tắt)."""
@@ -1411,31 +1648,13 @@ class GroupsPage(tk.Frame):
         self.app.on_groups_changed()
 
     def add_account(self):
-        """Đăng nhập Google ngay trong app để tạo file token (cần file client_secret.json của chính bạn)."""
-        if not ask2(self.app, "Thêm tài khoản YouTube",
-                    "Bạn cần file client_secret.json (OAuth client loại “Desktop app”) tạo trên Google Cloud Console "
-                    "— xem hướng dẫn trong README.\n\nBấm “Chọn file” rồi đăng nhập tài khoản YouTube trong trình duyệt vừa mở.",
-                    "Chọn file"):
-            return
-        p = filedialog.askopenfilename(title="Chọn client_secret.json", filetypes=JSON_FILTER)
-        if not p:
-            return
+        """Kết nối tài khoản YouTube: đăng nhập Google (client gắn sẵn) / client_secret.json riêng / nhập file token."""
         name = (self.form.get_all().get("name") or "").strip() or "youtube"
-        taken = {os.path.splitext(n)[0] for n in os.listdir(os.path.join(core.app_dir(), core.TOKEN_DIR))} \
-            if os.path.isdir(os.path.join(core.app_dir(), core.TOKEN_DIR)) else set()
-        base, k = name, 2
-        while core._safe_filename(name) in taken:
-            name, k = f"{base}_{k}", k + 1
-        self.tok_lbl.configure(text="Đang mở trình duyệt… hãy đăng nhập và cho phép quyền (tối đa 5 phút).", fg=T["muted"])
 
-        def work():
-            try:
-                rel = core.authorize_youtube(p, name)
-                self.app.post(lambda: (self.form.w["token_file"].var.set(rel), self.check_token()))
-            except Exception as e:
-                msg = str(e)[:180]
-                self.app.post(lambda: self.tok_lbl.configure(text=f"✗ Không thêm được tài khoản: {msg}", fg=RED))
-        threading.Thread(target=work, daemon=True).start()
+        def done(rel):
+            self.form.w["token_file"].var.set(rel)
+            self.check_token()
+        choose_account(self.app, name, done, lambda t, c: self.tok_lbl.configure(text=t, fg=c))
 
     def check_token(self):
         path = self.form.get_all()["token_file"]

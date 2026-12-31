@@ -4,7 +4,7 @@ Tự động theo dõi TikTok live và phát lại lên YouTube (streamlink ➜ 
 
 ## Tính năng chính
 
-- Mỗi **nhóm** = 1 tài khoản TikTok ➜ 1 kênh YouTube; tự tạo broadcast, stream key, playlist, thumbnail, tự kết thúc khi hết live. Một nhóm có thể phát nhiều phiên cùng lúc.
+- Mỗi **nhóm** = 1 tài khoản TikTok ➜ quay file về ổ cứng, live lên 1 kênh YouTube, hoặc cả hai; tự tạo broadcast, stream key, playlist, thumbnail, tự kết thúc khi hết live. Một nhóm có thể phát nhiều phiên cùng lúc.
 - **Xem log streamlink + ffmpeg** từng nhóm (giữ 100 dòng gần nhất mỗi loại).
 - **Hẹn giờ bật/tắt** theo dõi từng nhóm (theo ngày trong tuần, hỗ trợ khung giờ qua đêm).
 - **Chuyển phiên YouTube** khi live sắp chạm giới hạn 12 giờ: mở sẵn phiên mới, tự bấm Start, phiên mới live ổn mới tắt phiên cũ — không tắt streamlink/ffmpeg nên không mất đoạn nào.
@@ -34,6 +34,32 @@ Dùng bản `full` thì không cần làm gì thêm.
 
 1. Mở `NekoRecord.exe`. Dữ liệu (`config.json`, `tokens\`, `cookies\`, `logs\`, `recordings\`, `thumbnails\`) được lưu **cạnh file exe** — hãy đặt exe trong một thư mục riêng.
 2. Tab **Nhóm** ➜ nhập username TikTok ➜ chọn file token YouTube ➜ bấm **Chạy**.
+
+## Chế độ nhóm
+
+Khi **Thêm nhóm** (hoặc đổi trong phần chỉnh sửa nhóm) bạn chọn 1 trong 3 chế độ:
+
+| Chế độ | Làm gì | Cần |
+|---|---|---|
+| **Quay video lưu vào ổ cứng** | Chỉ ghi video buổi live vào máy, không đụng tới YouTube | Chọn thư mục lưu (trống = `recordings\\<tên nhóm>`) |
+| **Live lên YouTube** | Phát lại buổi live lên kênh YouTube | Tài khoản YouTube (token) |
+| **Cả hai** | Vừa live YouTube vừa lưu 1 bản video (cùng 1 luồng, không tốn thêm băng thông) | Cả hai thứ trên |
+
+Các mục không liên quan tới chế độ đang chọn sẽ tự ẩn khỏi form. Nhóm tạo từ bản cũ tự được xếp vào “Live lên YouTube”, hoặc “Cả hai” nếu trước đó đã bật quay file.
+
+### Kết nối tài khoản YouTube (chế độ có live YouTube)
+
+Ở nút **Thêm tài khoản… / Kết nối…** có 3 cách:
+
+1. **Đăng nhập Google** — dùng OAuth client gắn sẵn trong bản build chính thức: bấm, đăng nhập đúng kênh trong trình duyệt là xong. (Chỉ có ở bản build kèm client; bản tự build thiếu sẽ không hiện nút này.)
+2. **Dùng `client_secret.json` của bạn** — làm theo mục “Lấy token YouTube” bên dưới.
+3. **Nhập file token có sẵn** — chọn file `token.json` đã có `refresh_token` (ví dụ file dùng ở app Android); app chép vào `tokens\\`.
+
+#### Dành cho người tự build: gắn client Google mà không lộ ra mã nguồn
+
+Client ID/secret **không** được commit. Khi build bằng GitHub Actions, thêm 2 secret trong *Settings ➜ Secrets and variables ➜ Actions*:
+`PC_GOOGLE_CLIENT_ID` và `PC_GOOGLE_CLIENT_SECRET` (secret lấy ở Google Cloud ➜ Credentials ➜ OAuth client loại *Desktop app*). Workflow tự tạo `oauth_client.json` và gói vào exe. Build tay thì đặt file `oauth_client.json` (cùng dạng với `client_secret.json` tải từ Google) cạnh `ngdep_core.py`; file này đã nằm trong `.gitignore`.
+Lưu ý: exe phát hành cho người khác thì client trong đó về nguyên tắc có thể bị trích ra — với app dạng desktop Google cũng coi client secret là không bí mật tuyệt đối; cái được bảo vệ ở đây là không để nó nằm công khai trong mã nguồn.
 
 ### Lấy token YouTube (1 lần cho mỗi kênh)
 

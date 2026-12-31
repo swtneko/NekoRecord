@@ -8,3 +8,6 @@ build/
 dist/
 __pycache__/
 *.pyc
+
+# client đăng nhập Google gắn sẵn: do CI tạo từ GitHub secret, không commit
+oauth_client.json

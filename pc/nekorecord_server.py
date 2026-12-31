@@ -5,7 +5,7 @@ NekoRecord — bản chạy nền không giao diện (Linux / macOS / Windows), 
   python3 nekorecord_server.py                      chạy (mở WebUI theo cấu hình trong config.json)
   python3 nekorecord_server.py --set-password       đặt mật khẩu WebUI (hỏi, không lộ trên màn hình) rồi bật web
   python3 nekorecord_server.py --host 127.0.0.1 --port 8080 --set-password
-  python3 nekorecord_server.py auth client_secret.json ten_token     lấy token YouTube (xem docs/LINUX.md)
+  python3 nekorecord_server.py auth ten_token [--client-secret file.json]   lấy token YouTube (xem docs/LINUX.md)
 
 Mặc định: tự chạy tất cả nhóm đang bật; thoát (Ctrl+C / systemctl stop) thì GIỮ stream chạy ngầm
 để lần mở lại tự nối. Thêm --kill-on-exit nếu muốn tắt hẳn stream khi thoát.
@@ -13,6 +13,7 @@ Mặc định: tự chạy tất cả nhóm đang bật; thoát (Ctrl+C / system
 
 import argparse
 import getpass
+import json
 import os
 import queue
 import signal
@@ -29,27 +30,26 @@ def _save(cfg):
 
 
 def cmd_auth(a):
-    if not os.path.isfile(a.client_secret):
+    """Lấy token YouTube ngay trên máy chủ: dùng client gắn sẵn trong bản build, hoặc --client-secret của riêng bạn."""
+    if a.client_secret and not os.path.isfile(a.client_secret):
         sys.exit(f"Không thấy file {a.client_secret}")
     from google_auth_oauthlib.flow import InstalledAppFlow
-    name = core._safe_filename(a.token_name)
-    flow = InstalledAppFlow.from_client_secrets_file(a.client_secret, core.YT_SCOPES)
+    if a.client_secret:
+        flow = InstalledAppFlow.from_client_secrets_file(a.client_secret, core.YT_SCOPES)
+    else:
+        cfg = core.builtin_client_config()
+        if not cfg:
+            sys.exit("Bản này không kèm sẵn đăng nhập Google. Thêm --client-secret client_secret.json "
+                     "hoặc dùng token có sẵn (core.import_token / tải lên trong WebUI).")
+        flow = InstalledAppFlow.from_client_config(cfg, core.YT_SCOPES)
     print(f"\nMở link bên dưới trên trình duyệt (máy của bạn), đăng nhập đúng kênh YouTube.\n"
           f"Nếu máy chủ ở xa, mở thêm 1 cửa sổ chạy:  ssh -L {a.port}:localhost:{a.port} <user>@<ip-vps>\n"
           f"để trang xác thực quay về được máy chủ.\n")
     creds = flow.run_local_server(host="localhost", port=a.port, open_browser=False,
                                   prompt="consent", access_type="offline",
                                   success_message="Đã xác thực xong! Bạn có thể đóng tab này.")
-    folder = os.path.join(core.app_dir(), core.TOKEN_DIR)
-    os.makedirs(folder, exist_ok=True)
-    path = os.path.join(folder, name + ".json")
-    with open(path, "w", encoding="utf-8") as f:
-        f.write(creds.to_json())
-    try:
-        os.chmod(path, 0o600)
-    except OSError:
-        pass
-    print(f"Đã lưu token: {core.TOKEN_DIR}/{name}.json")
+    rel = core._write_token(json.loads(creds.to_json()), a.token_name)
+    print(f"Đã lưu token: {rel}")
 
 
 def main():
@@ -61,8 +61,8 @@ def main():
     ap.add_argument("--kill-on-exit", action="store_true", help="thoát thì tắt luôn stream và kết thúc live")
     sub = ap.add_subparsers(dest="cmd")
     au = sub.add_parser("auth", help="đăng nhập Google để lấy token YouTube")
-    au.add_argument("client_secret")
     au.add_argument("token_name")
+    au.add_argument("--client-secret", dest="client_secret", help="file client_secret.json riêng (bỏ trống = dùng client gắn sẵn)")
     au.add_argument("--port", type=int, default=8085)
     a = ap.parse_args()
     if a.cmd == "auth":
