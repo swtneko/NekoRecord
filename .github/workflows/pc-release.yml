@@ -1,0 +1,265 @@
+name: PC Build & Release (Windows, Linux)
+
+# Đẩy tag dạng pc-v1.2.3  ->  tự build exe + tạo bản phát hành (Releases).
+# Hoặc vào tab Actions -> "Build & Release" -> Run workflow (nhập tên bản phát hành, để trống = chỉ build thử).
+on:
+  push:
+    tags: ["pc-v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Tên bản phát hành, ví dụ pc-v1.0.0 (để trống = chỉ build, không tạo release)"
+        required: false
+        default: ""
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: Build exe (${{ matrix.label }})
+    defaults:
+      run:
+        working-directory: pc
+    runs-on: windows-2022
+    # bản cho Windows 7/8 chỉ là phần thêm: lỗi thì bỏ qua, không chặn bản chính
+    continue-on-error: ${{ matrix.label == 'win7-8' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - label: win10-11
+            python: "3.12"
+            pyinstaller: "pyinstaller"
+            exe: NekoRecord.exe
+          - label: win7-8
+            python: "3.8"
+            pyinstaller: "pyinstaller==5.13.2"
+            exe: NekoRecord-win7.exe
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+
+      - name: Xác định phiên bản
+        id: ver
+        shell: bash
+        env:
+          INPUT_TAG: ${{ github.event.inputs.tag }}
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
+          RUN_NUMBER: ${{ github.run_number }}
+        run: |
+          v="$INPUT_TAG"
+          if [ -z "$v" ] && [ "$REF_TYPE" = "tag" ]; then v="$REF_NAME"; fi
+          v="${v#pc-}"
+          if [ -z "$v" ]; then v="dev-$RUN_NUMBER"; fi
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+
+      - name: Ghi số phiên bản vào code
+        shell: bash
+        env:
+          VER: ${{ steps.ver.outputs.version }}
+        run: |
+          python - <<'PY'
+          import os, pathlib
+          p = pathlib.Path("ngdep_core.py")
+          s = p.read_text(encoding="utf-8")
+          assert 'APP_VERSION = "dev"' in s
+          p.write_text(s.replace('APP_VERSION = "dev"', 'APP_VERSION = "%s"' % os.environ["VER"]), encoding="utf-8")
+          PY
+
+      - name: Cài thư viện
+        shell: bash
+        run: |
+          python -m pip install --upgrade pip setuptools wheel
+          python -m pip install google-api-python-client google-auth google-auth-httplib2 google-auth-oauthlib pillow "${{ matrix.pyinstaller }}"
+
+      - name: Kiểm tra nhanh (import + dựng lệnh)
+        shell: bash
+        run: |
+          python - <<'PY'
+          import ngdep_core as core, ngdep_web, ngdep_webui, ngdep_pwa, ngdep_gui
+          cfg = core.default_config()
+          g = core.make_group(name="T", tiktok_username="u", quality="best")
+          cmd = core.build_stream_command(g, cfg["settings"], ["A", "B"])
+          assert "streamlink" in cmd and "ffmpeg" in cmd and "--plugin-dir" not in cmd, cmd
+          print("OK", core.APP_VERSION)
+          PY
+
+      - name: Đóng gói thành 1 file exe
+        shell: bash
+        run: |
+          python -m PyInstaller --noconfirm --clean --onefile --windowed --name NekoRecord \
+            --icon icon.ico --add-data "logo.png;." --add-data "icon.ico;." \
+            --exclude-module PySide6 --exclude-module PySide2 --exclude-module PyQt5 --exclude-module PyQt6 --exclude-module numpy \
+            --collect-all googleapiclient --collect-data httplib2 --collect-data certifi \
+            --hidden-import google_auth_oauthlib.flow \
+            ngdep_gui.py
+          mv dist/NekoRecord.exe "dist/${{ matrix.exe }}"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: exe-${{ matrix.label }}
+          path: pc/dist/${{ matrix.exe }}
+          if-no-files-found: error
+
+  bundle:
+    name: Gói đầy đủ (exe + ffmpeg + streamlink)
+    defaults:
+      run:
+        working-directory: pc
+    needs: build
+    runs-on: windows-2022
+    continue-on-error: true      # tải ffmpeg/streamlink lỗi thì vẫn phát hành exe lẻ
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: exe-win10-11
+          path: pc/pkg
+
+      - name: Tải ffmpeg và streamlink bản portable
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference = "Stop"
+          New-Item -ItemType Directory -Force pkg\bin | Out-Null
+
+          Invoke-WebRequest "https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-win64-gpl.zip" -OutFile ff.zip
+          Expand-Archive ff.zip -DestinationPath ff
+          $ffexe = Get-ChildItem ff -Recurse -Filter ffmpeg.exe | Select-Object -First 1
+          Copy-Item $ffexe.FullName pkg\bin\ffmpeg.exe
+
+          gh release download --repo streamlink/windows-builds --pattern "*x86_64.zip" --dir sl
+          $slzip = Get-ChildItem sl -Filter *.zip | Select-Object -First 1
+          Expand-Archive $slzip.FullName -DestinationPath slx
+          if (Test-Path slx\bin) { $root = "slx" } else { $root = (Get-ChildItem slx -Directory | Select-Object -First 1).FullName }
+          Move-Item $root pkg\streamlink
+          if (-not (Test-Path pkg\streamlink\bin\streamlink.exe)) { throw "Không thấy streamlink.exe trong gói portable" }
+
+          Copy-Item README.md pkg\HUONG_DAN.md
+          Compress-Archive -Path pkg\* -DestinationPath NekoRecord-full-win64.zip
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: full-package
+          path: pc/NekoRecord-full-win64.zip
+          if-no-files-found: error
+
+  build-linux:
+    name: Build Linux (bản chạy nền, không giao diện)
+    defaults:
+      run:
+        working-directory: pc
+    runs-on: ubuntu-22.04          # glibc cũ -> chạy được trên Ubuntu 22.04+ / Debian 12+
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Xác định phiên bản và ghi vào code
+        shell: bash
+        env:
+          INPUT_TAG: ${{ github.event.inputs.tag }}
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
+          RUN_NUMBER: ${{ github.run_number }}
+        run: |
+          v="$INPUT_TAG"
+          if [ -z "$v" ] && [ "$REF_TYPE" = "tag" ]; then v="$REF_NAME"; fi
+          v="${v#pc-}"
+          if [ -z "$v" ]; then v="dev-$RUN_NUMBER"; fi
+          sed -i "s/APP_VERSION = \"dev\"/APP_VERSION = \"$v\"/" ngdep_core.py
+          grep -n "^APP_VERSION" ngdep_core.py
+
+      - name: Cài thư viện
+        run: |
+          python -m pip install --upgrade pip setuptools wheel
+          python -m pip install google-api-python-client google-auth google-auth-httplib2 google-auth-oauthlib pyinstaller
+
+      - name: Kiểm tra nhanh (import không cần Tkinter)
+        run: |
+          python - <<'PY'
+          import sys
+          sys.modules["tkinter"] = None
+          import ngdep_core as core, ngdep_web, nekorecord_server
+          cfg = core.default_config()
+          g = core.make_group(name="T", tiktok_username="u", quality="best", record_on=True, record_format="mp4")
+          cmd = core.build_stream_command(g, cfg["settings"], ["A", "B"])
+          assert "streamlink" in cmd and "ffmpeg" in cmd and "mp4" in cmd, cmd
+          print("OK", core.APP_VERSION)
+          PY
+
+      - name: Đóng gói
+        run: |
+          python -m PyInstaller --noconfirm --clean --onefile --name NekoRecord-server \
+            --exclude-module tkinter --exclude-module PIL --exclude-module numpy \
+            --collect-all googleapiclient --collect-data httplib2 --collect-data certifi \
+            --hidden-import google_auth_oauthlib.flow \
+            nekorecord_server.py
+          mkdir -p pkg/NekoRecord
+          cp dist/NekoRecord-server pkg/NekoRecord/
+          cp deploy/nekorecord-binary.service pkg/NekoRecord/nekorecord.service
+          cp docs/LINUX.md pkg/NekoRecord/HUONG_DAN_LINUX.md
+          chmod +x pkg/NekoRecord/NekoRecord-server
+          tar -C pkg -czf NekoRecord-linux-x86_64.tar.gz NekoRecord
+          pkg/NekoRecord/NekoRecord-server --help | head -3
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux-package
+          path: pc/NekoRecord-linux-x86_64.tar.gz
+          if-no-files-found: error
+
+  release:
+    name: Tạo bản phát hành
+    needs: [build, bundle, build-linux]
+    if: ${{ !cancelled() && needs.build.result == 'success' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: assets
+          merge-multiple: true
+
+      - name: Xác định tên bản phát hành
+        id: tag
+        env:
+          INPUT_TAG: ${{ github.event.inputs.tag }}
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          t="$INPUT_TAG"
+          if [ -z "$t" ] && [ "$REF_TYPE" = "tag" ]; then t="$REF_NAME"; fi
+          case "$t" in pc-*|"") ;; *) t="pc-$t" ;; esac
+          echo "tag=$t" >> "$GITHUB_OUTPUT"
+          ls -la assets
+
+      - name: Phát hành
+        if: ${{ steps.tag.outputs.tag != '' }}
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.tag.outputs.tag }}
+          name: NekoRecord PC ${{ steps.tag.outputs.tag }}
+          make_latest: "false"
+          files: assets/*
+          generate_release_notes: true
+          body: |
+            ### Tải file nào?
+            - **NekoRecord-full-win64.zip** — dành cho người mới: giải nén là chạy, đã kèm sẵn ffmpeg + streamlink.
+            - **NekoRecord.exe** — chỉ 1 file exe (Windows 10/11, Server 2016+). Cần tự cài streamlink + ffmpeg hoặc đặt cạnh exe (xem README).
+            - **NekoRecord-linux-x86_64.tar.gz** — bản Linux chạy nền không giao diện (Ubuntu 22.04+/Debian 12+), điều khiển bằng WebUI. Cần cài ffmpeg + streamlink, xem `HUONG_DAN_LINUX.md` trong gói.
+            - **NekoRecord-win7.exe** — dành cho Windows 7 / 8.1 / Server 2012 R2 (nếu có trong danh sách).
+
+            Windows có thể cảnh báo SmartScreen vì file chưa ký số: bấm *More info → Run anyway*.
+
+            ---
+            Phát triển bởi **Neko Archive** — [YouTube](https://youtube.com/@meotong.015) · [TikTok](https://www.tiktok.com/@meotong.015) · [Threads](https://www.threads.com/@andanhbacham) · [Facebook](https://www.facebook.com/share/1G1iaYXicB/)

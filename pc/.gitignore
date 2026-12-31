@@ -1,0 +1,10 @@
+config.json
+tokens/
+cookies/
+logs/
+recordings/
+thumbnails/
+build/
+dist/
+__pycache__/
+*.pyc

@@ -25,8 +25,10 @@ data class UpdateInfo(
  * The build number (versionCode) comes from the CI run number.
  */
 object AppUpdater {
-    private const val REPO = "swtneko/NekoRecord-Release"
-    private const val API = "https://api.github.com/repos/$REPO/releases/latest"
+    private const val REPO = "swtneko/NekoRecord"
+    // The repo also holds the Windows/Linux releases (tags "pc-v*"), so list releases
+    // and take the newest one that carries the APK instead of using "latest".
+    private const val API = "https://api.github.com/repos/$REPO/releases?per_page=30"
 
     fun currentVersionName(): String = BuildConfig.VERSION_NAME
 
@@ -107,7 +109,21 @@ object AppUpdater {
                         throw IllegalStateException("GitHub tra ve ${conn.responseCode}${msg?.let { ": $it" } ?: ""}")
                     }
                     val body = conn.inputStream.bufferedReader().use { it.readText() }
-                    JSONObject(body).optString("tag_name")
+                    val arr = org.json.JSONArray(body)
+                    var found = ""
+                    for (i in 0 until arr.length()) {
+                        val r = arr.getJSONObject(i)
+                        if (r.optBoolean("draft") || r.optBoolean("prerelease")) continue
+                        val t = r.optString("tag_name")
+                        if (t.startsWith("pc-", ignoreCase = true)) continue
+                        val assets = r.optJSONArray("assets")
+                        var hasApk = false
+                        if (assets != null) for (j in 0 until assets.length()) {
+                            if (assets.getJSONObject(j).optString("name").endsWith(".apk")) hasApk = true
+                        }
+                        if (hasApk) { found = t; break }
+                    }
+                    found
                 } finally {
                     conn.disconnect()
                 }

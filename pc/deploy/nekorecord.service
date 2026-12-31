@@ -1,0 +1,22 @@
+# Cài: sudo cp deploy/nekorecord.service /etc/systemd/system/ && sudo systemctl daemon-reload
+#      sudo systemctl enable --now nekorecord
+# Sửa User và đường dẫn /opt/nekorecord cho đúng máy của bạn.
+[Unit]
+Description=NekoRecord (TikTok live -> YouTube)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=nekorecord
+WorkingDirectory=/opt/nekorecord
+ExecStart=/opt/nekorecord/venv/bin/python /opt/nekorecord/nekorecord_server.py
+Restart=always
+RestartSec=5
+# Dừng/khởi động lại dịch vụ chỉ tắt chương trình điều khiển, KHÔNG tắt streamlink/ffmpeg đang live
+# (bản mới mở lên tự nối lại). Muốn tắt hẳn khi stop: đổi thành KillMode=control-group
+KillMode=process
+LimitNOFILE=65536
+
+[Install]
+WantedBy=multi-user.target
