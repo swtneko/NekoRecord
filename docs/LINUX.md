@@ -3,6 +3,10 @@
 Phù hợp VPS nhỏ (2 core / 2 GB RAM): Ubuntu 22.04/24.04 hoặc Debian 12 server chỉ tốn khoảng 200–300 MB RAM.
 Không cần Tkinter hay màn hình; bạn điều khiển bằng WebUI từ điện thoại/máy tính.
 
+> **Cách nhanh (không cần Python):** tải `NekoRecord-linux-x86_64.tar.gz` ở mục Releases, giải nén vào `/opt/nekorecord`,
+> chạy `./NekoRecord-server --set-password --host 127.0.0.1`, dùng file `nekorecord.service` đi kèm (xem chú thích đầu file).
+> Vẫn cần cài ffmpeg và streamlink (bước 1). Các bước 2–3 bên dưới dành cho cách chạy từ mã nguồn.
+
 ## 1. Cài gói cần thiết
 
 ```bash

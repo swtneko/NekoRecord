@@ -1,0 +1,23 @@
+# Dùng cho bản đóng gói sẵn NekoRecord-server (không cần Python).
+# sudo useradd -r -m -s /usr/sbin/nologin nekorecord
+# sudo mkdir -p /opt/nekorecord && sudo tar -xzf NekoRecord-linux-x86_64.tar.gz -C /opt && sudo mv /opt/NekoRecord/* /opt/nekorecord/
+# sudo chown -R nekorecord:nekorecord /opt/nekorecord
+# Đặt mật khẩu: sudo -u nekorecord /opt/nekorecord/NekoRecord-server --set-password --host 127.0.0.1
+# sudo cp nekorecord.service /etc/systemd/system/ && sudo systemctl daemon-reload && sudo systemctl enable --now nekorecord
+[Unit]
+Description=NekoRecord (TikTok live -> YouTube)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=nekorecord
+WorkingDirectory=/opt/nekorecord
+ExecStart=/opt/nekorecord/NekoRecord-server
+Restart=always
+RestartSec=5
+KillMode=process
+LimitNOFILE=65536
+
+[Install]
+WantedBy=multi-user.target

@@ -144,9 +144,73 @@ jobs:
           path: NekoRecord-full-win64.zip
           if-no-files-found: error
 
+  build-linux:
+    name: Build Linux (bản chạy nền, không giao diện)
+    runs-on: ubuntu-22.04          # glibc cũ -> chạy được trên Ubuntu 22.04+ / Debian 12+
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Xác định phiên bản và ghi vào code
+        shell: bash
+        env:
+          INPUT_TAG: ${{ github.event.inputs.tag }}
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
+          RUN_NUMBER: ${{ github.run_number }}
+        run: |
+          v="$INPUT_TAG"
+          if [ -z "$v" ] && [ "$REF_TYPE" = "tag" ]; then v="$REF_NAME"; fi
+          if [ -z "$v" ]; then v="dev-$RUN_NUMBER"; fi
+          sed -i "s/APP_VERSION = \"dev\"/APP_VERSION = \"$v\"/" ngdep_core.py
+          grep -n "^APP_VERSION" ngdep_core.py
+
+      - name: Cài thư viện
+        run: |
+          python -m pip install --upgrade pip setuptools wheel
+          python -m pip install google-api-python-client google-auth google-auth-httplib2 google-auth-oauthlib pyinstaller
+
+      - name: Kiểm tra nhanh (import không cần Tkinter)
+        run: |
+          python - <<'PY'
+          import sys
+          sys.modules["tkinter"] = None
+          import ngdep_core as core, ngdep_web, nekorecord_server
+          cfg = core.default_config()
+          g = core.make_group(name="T", tiktok_username="u", quality="best", record_on=True, record_format="mp4")
+          cmd = core.build_stream_command(g, cfg["settings"], ["A", "B"])
+          assert "streamlink" in cmd and "ffmpeg" in cmd and "mp4" in cmd, cmd
+          print("OK", core.APP_VERSION)
+          PY
+
+      - name: Đóng gói
+        run: |
+          python -m PyInstaller --noconfirm --clean --onefile --name NekoRecord-server \
+            --exclude-module tkinter --exclude-module PIL --exclude-module numpy \
+            --collect-all googleapiclient --collect-data httplib2 --collect-data certifi \
+            --hidden-import google_auth_oauthlib.flow \
+            nekorecord_server.py
+          mkdir -p pkg/NekoRecord
+          cp dist/NekoRecord-server pkg/NekoRecord/
+          cp deploy/nekorecord-binary.service pkg/NekoRecord/nekorecord.service
+          cp docs/LINUX.md pkg/NekoRecord/HUONG_DAN_LINUX.md
+          chmod +x pkg/NekoRecord/NekoRecord-server
+          tar -C pkg -czf NekoRecord-linux-x86_64.tar.gz NekoRecord
+          pkg/NekoRecord/NekoRecord-server --help | head -3
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux-package
+          path: NekoRecord-linux-x86_64.tar.gz
+          if-no-files-found: error
+
   release:
     name: Tạo bản phát hành
-    needs: [build, bundle]
+    needs: [build, bundle, build-linux]
     if: ${{ !cancelled() && needs.build.result == 'success' }}
     runs-on: ubuntu-latest
     steps:
@@ -179,6 +243,7 @@ jobs:
             ### Tải file nào?
             - **NekoRecord-full-win64.zip** — dành cho người mới: giải nén là chạy, đã kèm sẵn ffmpeg + streamlink.
             - **NekoRecord.exe** — chỉ 1 file exe (Windows 10/11, Server 2016+). Cần tự cài streamlink + ffmpeg hoặc đặt cạnh exe (xem README).
+            - **NekoRecord-linux-x86_64.tar.gz** — bản Linux chạy nền không giao diện (Ubuntu 22.04+/Debian 12+), điều khiển bằng WebUI. Cần cài ffmpeg + streamlink, xem `HUONG_DAN_LINUX.md` trong gói.
             - **NekoRecord-win7.exe** — dành cho Windows 7 / 8.1 / Server 2012 R2 (nếu có trong danh sách).
 
             Windows có thể cảnh báo SmartScreen vì file chưa ký số: bấm *More info → Run anyway*.
