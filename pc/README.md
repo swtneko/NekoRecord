@@ -104,8 +104,8 @@ Build 1 file exe tại máy: chạy `build.bat` (kết quả ở `dist\NekoRecor
 
 ## Phát hành bản mới (dành cho người duy trì repo)
 
-Không cần tag riêng. Mỗi lần push lên `main`, workflow "Build APK" tạo release `v020209.N` kèm APK, sau đó `.github/workflows/pc-release.yml` tự build Windows/Linux và đính kèm vào **chính release đó**.
-Build lại bản PC cho một release có sẵn: Actions → "PC Build & Release" → Run workflow, nhập tag (vd `v020209.12`).
+Không cần tag riêng. Mỗi lần push lên `main`, workflow "Build APK + PC" (`.github/workflows/build.yml`) build Android, Windows và Linux, rồi tạo **một** release `v020209.N` chứa đủ APK + file PC.
+Phần PC lỗi thì release vẫn có APK.
 
 ## Nhà phát triển
 
