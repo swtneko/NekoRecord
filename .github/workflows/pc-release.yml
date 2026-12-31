@@ -1,14 +1,17 @@
 name: PC Build & Release (Windows, Linux)
 
-# Đẩy tag dạng pc-v1.2.3  ->  tự build exe + tạo bản phát hành (Releases).
-# Hoặc vào tab Actions -> "Build & Release" -> Run workflow (nhập tên bản phát hành, để trống = chỉ build thử).
+# Chạy tự động sau khi "Build APK" thành công trên main, rồi đính kèm file Windows/Linux
+# vào CHÍNH release của bản Android (tag v020209.N) - không cần tag riêng.
+# Chạy tay: Actions -> Run workflow, nhập tag release có sẵn (vd v020209.12) để đính kèm vào đó,
+# để trống = chỉ build thử.
 on:
-  push:
-    tags: ["pc-v*"]
+  workflow_run:
+    workflows: ["Build APK"]
+    types: [completed]
   workflow_dispatch:
     inputs:
       tag:
-        description: "Tên bản phát hành, ví dụ pc-v1.0.0 (để trống = chỉ build, không tạo release)"
+        description: "Tag release có sẵn để đính kèm file PC, ví dụ v020209.12 (để trống = chỉ build thử)"
         required: false
         default: ""
 
@@ -22,6 +25,7 @@ jobs:
       run:
         working-directory: pc
     runs-on: windows-2022
+    if: ${{ github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push' && github.event.workflow_run.head_branch == 'main') }}
     # bản cho Windows 7/8 chỉ là phần thêm: lỗi thì bỏ qua, không chặn bản chính
     continue-on-error: ${{ matrix.label == 'win7-8' }}
     strategy:
@@ -38,6 +42,8 @@ jobs:
             exe: NekoRecord-win7.exe
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
 
       - uses: actions/setup-python@v5
         with:
@@ -48,13 +54,12 @@ jobs:
         shell: bash
         env:
           INPUT_TAG: ${{ github.event.inputs.tag }}
-          REF_TYPE: ${{ github.ref_type }}
-          REF_NAME: ${{ github.ref_name }}
+          WR_NUMBER: ${{ github.event.workflow_run.run_number }}
           RUN_NUMBER: ${{ github.run_number }}
         run: |
           v="$INPUT_TAG"
-          if [ -z "$v" ] && [ "$REF_TYPE" = "tag" ]; then v="$REF_NAME"; fi
-          v="${v#pc-}"
+          if [ -z "$v" ] && [ -n "$WR_NUMBER" ]; then v="v020209.$WR_NUMBER"; fi
+          v="${v#v}"
           if [ -z "$v" ]; then v="dev-$RUN_NUMBER"; fi
           echo "version=$v" >> "$GITHUB_OUTPUT"
 
@@ -113,9 +118,12 @@ jobs:
         working-directory: pc
     needs: build
     runs-on: windows-2022
+    if: ${{ !cancelled() && needs.build.result == 'success' }}
     continue-on-error: true      # tải ffmpeg/streamlink lỗi thì vẫn phát hành exe lẻ
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
 
       - uses: actions/download-artifact@v4
         with:
@@ -156,10 +164,13 @@ jobs:
     defaults:
       run:
         working-directory: pc
+    if: ${{ github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push' && github.event.workflow_run.head_branch == 'main') }}
     runs-on: ubuntu-22.04          # glibc cũ -> chạy được trên Ubuntu 22.04+ / Debian 12+
     continue-on-error: true
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
 
       - uses: actions/setup-python@v5
         with:
@@ -169,13 +180,12 @@ jobs:
         shell: bash
         env:
           INPUT_TAG: ${{ github.event.inputs.tag }}
-          REF_TYPE: ${{ github.ref_type }}
-          REF_NAME: ${{ github.ref_name }}
+          WR_NUMBER: ${{ github.event.workflow_run.run_number }}
           RUN_NUMBER: ${{ github.run_number }}
         run: |
           v="$INPUT_TAG"
-          if [ -z "$v" ] && [ "$REF_TYPE" = "tag" ]; then v="$REF_NAME"; fi
-          v="${v#pc-}"
+          if [ -z "$v" ] && [ -n "$WR_NUMBER" ]; then v="v020209.$WR_NUMBER"; fi
+          v="${v#v}"
           if [ -z "$v" ]; then v="dev-$RUN_NUMBER"; fi
           sed -i "s/APP_VERSION = \"dev\"/APP_VERSION = \"$v\"/" ngdep_core.py
           grep -n "^APP_VERSION" ngdep_core.py
@@ -220,7 +230,7 @@ jobs:
           if-no-files-found: error
 
   release:
-    name: Tạo bản phát hành
+    name: Đính kèm vào release Android
     needs: [build, bundle, build-linux]
     if: ${{ !cancelled() && needs.build.result == 'success' }}
     runs-on: ubuntu-latest
@@ -230,36 +240,21 @@ jobs:
           path: assets
           merge-multiple: true
 
-      - name: Xác định tên bản phát hành
+      - name: Xác định tag release
         id: tag
         env:
           INPUT_TAG: ${{ github.event.inputs.tag }}
-          REF_TYPE: ${{ github.ref_type }}
-          REF_NAME: ${{ github.ref_name }}
+          WR_NUMBER: ${{ github.event.workflow_run.run_number }}
         run: |
           t="$INPUT_TAG"
-          if [ -z "$t" ] && [ "$REF_TYPE" = "tag" ]; then t="$REF_NAME"; fi
-          case "$t" in pc-*|"") ;; *) t="pc-$t" ;; esac
+          if [ -z "$t" ] && [ -n "$WR_NUMBER" ]; then t="v020209.$WR_NUMBER"; fi
           echo "tag=$t" >> "$GITHUB_OUTPUT"
           ls -la assets
 
-      - name: Phát hành
+      - name: Đính kèm file Windows/Linux
         if: ${{ steps.tag.outputs.tag != '' }}
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.tag.outputs.tag }}
-          name: NekoRecord PC ${{ steps.tag.outputs.tag }}
-          make_latest: "false"
           files: assets/*
-          generate_release_notes: true
-          body: |
-            ### Tải file nào?
-            - **NekoRecord-full-win64.zip** — dành cho người mới: giải nén là chạy, đã kèm sẵn ffmpeg + streamlink.
-            - **NekoRecord.exe** — chỉ 1 file exe (Windows 10/11, Server 2016+). Cần tự cài streamlink + ffmpeg hoặc đặt cạnh exe (xem README).
-            - **NekoRecord-linux-x86_64.tar.gz** — bản Linux chạy nền không giao diện (Ubuntu 22.04+/Debian 12+), điều khiển bằng WebUI. Cần cài ffmpeg + streamlink, xem `HUONG_DAN_LINUX.md` trong gói.
-            - **NekoRecord-win7.exe** — dành cho Windows 7 / 8.1 / Server 2012 R2 (nếu có trong danh sách).
-
-            Windows có thể cảnh báo SmartScreen vì file chưa ký số: bấm *More info → Run anyway*.
-
-            ---
-            Phát triển bởi **Neko Archive** — [YouTube](https://youtube.com/@meotong.015) · [TikTok](https://www.tiktok.com/@meotong.015) · [Threads](https://www.threads.com/@andanhbacham) · [Facebook](https://www.facebook.com/share/1G1iaYXicB/)
+          fail_on_unmatched_files: false
