@@ -2398,6 +2398,7 @@ private fun SettingsTabBody(
                     trailing = { Icon(Icons.Rounded.ChevronRight, contentDescription = null) }
                 )
             }
+            DeveloperInfo()
         } else {
             when (activeSection) {
                 "appearance" -> {

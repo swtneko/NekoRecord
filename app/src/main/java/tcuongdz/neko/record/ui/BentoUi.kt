@@ -750,6 +750,7 @@ internal fun BentoSettingsMenu(onSectionChange: (String?) -> Unit, onStartTutori
                 }
             }
         }
+        DeveloperInfo()
     }
 }
 

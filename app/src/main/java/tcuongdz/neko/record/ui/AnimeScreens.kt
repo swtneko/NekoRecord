@@ -788,6 +788,7 @@ internal fun AnimeSettingsMenu(
                 }
             }
         }
+        DeveloperInfo()
         Spacer(Modifier.height(14.dp))
     }
 }
