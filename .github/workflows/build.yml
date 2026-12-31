@@ -336,7 +336,10 @@ jobs:
           path: assets
           merge-multiple: true
 
-      - run: ls -la assets
+      - name: Doi ten APK
+        run: |
+          mv assets/app-release.apk assets/NekoRecord.apk
+          ls -la assets
 
       - name: Create GitHub release
         uses: softprops/action-gh-release@v2
@@ -355,29 +358,14 @@ jobs:
             - Quyen truy cap tat ca file de luu video thang vao Movies/NekoRecord.
             - Thanh tien trinh tai xuong khi cap nhat trong app.
 
-            File di kem: app-release.apk (Android), NekoRecord-full-win64.zip / NekoRecord.exe / NekoRecord-win7.exe (Windows), NekoRecord-linux-x86_64.tar.gz (Linux).
+            File di kem: NekoRecord.apk (Android), NekoRecord-full-win64.zip / NekoRecord.exe / NekoRecord-win7.exe (Windows), NekoRecord-linux-x86_64.tar.gz (Linux).
 
             Cach cai: mo app -> tab Theo doi -> Kiem tra cap nhat. Neu da tai xong, bam Cai dat.
           files: |
-            assets/app-release.apk
+            assets/NekoRecord.apk
             assets/NekoRecord-full-win64.zip
             assets/NekoRecord.exe
             assets/NekoRecord-win7.exe
             assets/NekoRecord-linux-x86_64.tar.gz
           fail_on_unmatched_files: false
-          make_latest: "true"
-
-      - name: Publish APK to public release repo
-        continue-on-error: true
-        uses: softprops/action-gh-release@v2
-        with:
-          repository: swtneko/NekoRecord-Release
-          token: ${{ secrets.RELEASE_REPO_TOKEN }}
-          tag_name: v020209.${{ github.run_number }}
-          name: NekoRecord v020209.${{ github.run_number }}
-          body: |
-            NekoRecord v020209.${{ github.run_number }}
-
-            Tu dong build tu commit `${{ github.sha }}`.
-          files: assets/app-release.apk
           make_latest: "true"

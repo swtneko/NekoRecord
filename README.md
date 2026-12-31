@@ -4,7 +4,7 @@ Một repo cho cả ba nền tảng:
 
 | Thư mục | Nền tảng | Phát hành |
 |---|---|---|
-| `app/` (gốc repo) | Android | Tag `v020209.N`, file `app-release.apk` |
+| `app/` (gốc repo) | Android | Tag `v020209.N`, file `NekoRecord.apk` |
 | `pc/` | Windows và Linux (VPS) | Đính kèm cùng release `v020209.N` với APK: `NekoRecord-full-win64.zip`, `NekoRecord.exe`, `NekoRecord-win7.exe`, `NekoRecord-linux-x86_64.tar.gz` |
 
 Hướng dẫn bản PC: [pc/README.md](pc/README.md), bản Linux: [pc/docs/LINUX.md](pc/docs/LINUX.md).

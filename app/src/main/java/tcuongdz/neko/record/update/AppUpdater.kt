@@ -96,6 +96,7 @@ object AppUpdater {
     suspend fun check(): Result<UpdateInfo?> = withContext(Dispatchers.IO) {
         runCatching {
             // Thu GitHub API truoc. Neu bi chan (403, rate limit...) thi dung trang release.
+            var apkName = "NekoRecord.apk"
             val tag = try {
                 val conn = (URL(API).openConnection() as HttpURLConnection).apply {
                     connectTimeout = 15000
@@ -117,11 +118,12 @@ object AppUpdater {
                         val t = r.optString("tag_name")
                         if (t.startsWith("pc-", ignoreCase = true)) continue
                         val assets = r.optJSONArray("assets")
-                        var hasApk = false
+                        var apk = ""
                         if (assets != null) for (j in 0 until assets.length()) {
-                            if (assets.getJSONObject(j).optString("name").endsWith(".apk")) hasApk = true
+                            val n = assets.getJSONObject(j).optString("name")
+                            if (n.endsWith(".apk") && (apk.isEmpty() || n == "NekoRecord.apk")) apk = n
                         }
-                        if (hasApk) { found = t; break }
+                        if (apk.isNotEmpty()) { found = t; apkName = apk; break }
                     }
                     found
                 } finally {
@@ -135,7 +137,7 @@ object AppUpdater {
             if (code <= BuildConfig.VERSION_CODE) return@runCatching null
 
             // URL tai APK theo tag; GitHub se chuyen huong den CDN.
-            val url = "https://github.com/$REPO/releases/download/$tag/app-release.apk"
+            val url = "https://github.com/$REPO/releases/download/$tag/$apkName"
             UpdateInfo(code, tag.trimStart('v', 'V'), url)
         }
     }
