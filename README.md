@@ -63,6 +63,10 @@ Nhóm ➜ **Quay video về máy** ➜ bật. Video được ghi thêm vào ổ 
 - **Hẹn giờ**: chỉ tác động đúng lúc tới mốc giờ bật/tắt, giữa 2 mốc bạn vẫn bật/tắt tay bình thường. Khi hết giờ mà đang live: chọn *chờ live xong rồi tắt* hoặc *tắt ngay*.
 - **Chuyển phiên**: ffmpeg đẩy sẵn tín hiệu sang một stream key dự phòng (`<tên stream> [B]`), nên **băng thông upload gấp đôi**. Bật/tắt mục này khi đang live thì cần *Kill & áp dụng* một lần. Mặc định chuyển sau `11:45:00` (cho phép 00:05:00 – 11:55:00).
 
+## Chạy trên Linux (VPS, không giao diện)
+
+Có bản chạy nền `nekorecord_server.py` điều khiển bằng WebUI, kèm file systemd. Xem hướng dẫn: [docs/LINUX.md](docs/LINUX.md).
+
 ## Chạy từ mã nguồn / tự build
 
 ```bat

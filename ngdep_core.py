@@ -18,6 +18,8 @@ import os
 import queue
 import re
 import random
+import shlex
+import signal
 import subprocess
 import sys
 import threading
@@ -26,6 +28,7 @@ import uuid
 from datetime import datetime, timezone
 
 IS_WIN = os.name == "nt"
+EXE = ".exe" if IS_WIN else ""
 NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 NEW_GROUP = getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
 NEW_CONSOLE = getattr(subprocess, "CREATE_NEW_CONSOLE", 0)
@@ -494,6 +497,8 @@ def parse_username(s):
 def q(path):
     """Bọc dấu ngoặc kép nếu đường dẫn có khoảng trắng."""
     path = (path or "").strip()
+    if not IS_WIN:
+        return path if path[:1] in "'\"" else shlex.quote(path)
     if " " in path and not path.startswith('"'):
         return f'"{path}"'
     return path
@@ -596,6 +601,15 @@ class AttachedProc:
         self.returncode = None
 
     def poll(self):
+        if not IS_WIN:
+            try:
+                os.kill(self.pid, 0)          # tín hiệu 0 = chỉ kiểm tra tiến trình còn sống không
+                return None
+            except PermissionError:
+                return None
+            except OSError:
+                self.returncode = 0
+                return 0
         try:
             chk = subprocess.run(
                 ["tasklist", "/FI", f"PID eq {self.pid}", "/NH"],
@@ -1135,8 +1149,8 @@ def tool_path(S, key, exe):
     if any(ch in v for ch in "\\/:"):
         return v
     base = app_dir()
-    for cand in (os.path.join(base, "bin", exe + ".exe"), os.path.join(base, exe + ".exe"),
-                 os.path.join(base, "streamlink", "bin", exe + ".exe"), os.path.join(base, exe, "bin", exe + ".exe")):
+    for cand in (os.path.join(base, "bin", exe + EXE), os.path.join(base, exe + EXE),
+                 os.path.join(base, "streamlink", "bin", exe + EXE), os.path.join(base, exe, "bin", exe + EXE)):
         if os.path.isfile(cand):
             return cand
     return v
@@ -1162,6 +1176,8 @@ RECORD_FORMATS = ("mkv", "mp4", "ts")
 # moov ghi ngay đầu file, mỗi keyframe là 1 mảnh -> file vẫn xem được tới đúng lúc dừng. flush_packets=1 để dữ liệu
 # xuống đĩa ngay chứ không nằm trong bộ đệm. Trong tee, dấu : trong giá trị phải viết \\: (escape 2 lớp).
 _MP4_OPTS = "movflags=frag_keyframe+empty_moov+default_base_moof"
+# Windows (cmd): chuỗi tee nằm trong "..." nên chỉ cần 2 dấu \\ cho ffmpeg. Linux (sh): trong "..." mỗi \\\\ còn 1 -> cần 4.
+_ESC = "\\\\" if IS_WIN else "\\\\\\\\"
 
 
 def record_format(c):
@@ -1173,7 +1189,7 @@ def record_muxer(c):
     """(đuôi file, muxer, tuỳ chọn cho 1 file, tuỳ chọn cho segment) của định dạng quay file."""
     f = record_format(c)
     if f == "mp4":
-        return "mp4", "mp4", ":" + _MP4_OPTS + ":flush_packets=1", ":segment_format_options=" + _MP4_OPTS + "\\\\:flush_packets=1"
+        return "mp4", "mp4", ":" + _MP4_OPTS + ":flush_packets=1", ":segment_format_options=" + _MP4_OPTS + _ESC + ":flush_packets=1"
     if f == "ts":
         return "ts", "mpegts", "", ""
     return "mkv", "matroska", "", ""
@@ -1268,10 +1284,40 @@ def build_stream_command(c, S, stream_key, log_paths=None):
     return f"{a} | {b}"
 
 
+def _stop_posix(proc):
+    """Dừng cả nhóm tiến trình (sh + streamlink + ffmpeg). SIGTERM trước để ffmpeg kịp đóng file quay; 8 giây sau vẫn sống thì SIGKILL."""
+    def alive():
+        return proc.poll() is None
+    for sig, wait in ((signal.SIGTERM, 8), (signal.SIGKILL, 3)):
+        if not alive():
+            break
+        try:
+            os.killpg(proc.pid, sig)
+        except ProcessLookupError:
+            break
+        except OSError:
+            try:
+                os.kill(proc.pid, sig)
+            except OSError:
+                break
+        t0 = time.time()
+        while alive() and time.time() - t0 < wait:
+            if hasattr(proc, "wait"):
+                try:
+                    proc.wait(timeout=0.3)
+                except subprocess.TimeoutExpired:
+                    pass
+            else:
+                time.sleep(0.3)
+
+
 def stop_stream_script(proc, tag):
     if proc is None or proc.poll() is not None:
         return
     log(tag, f"Kill PID={proc.pid}")
+    if not IS_WIN:
+        _stop_posix(proc)
+        return
     try:
         subprocess.run(["taskkill", "/PID", str(proc.pid), "/T", "/F"],
                        capture_output=True, timeout=15,
@@ -1295,7 +1341,8 @@ PROC_LOG_MAX = 100
 PROC_KINDS = ("streamlink", "ffmpeg")
 _PL_ERR = re.compile(r"\b(error|fatal|traceback|exception|failed|unable|invalid|broken pipe)\b", re.I)
 _PL_WARN = re.compile(r"\b(warn|warning|timeout|timed out|retry|retrying|discontinuity|dropped?)\b", re.I)
-_CMD_UNSAFE = set('&|<>^%"')
+# Windows: ký tự làm hỏng dòng lệnh cmd. Linux/macOS: ký tự shell hiểu đặc biệt trong dấu ngoặc kép.
+_CMD_UNSAFE = set('&|<>^%"') if IS_WIN else set('&|<>;"$`%\\\n')
 
 
 def has_cmd_unsafe(path):
@@ -1817,7 +1864,7 @@ class Worker(threading.Thread):
             except Exception as e:
                 self.say(f"Không tạo được thư mục quay file: {e} -> live vẫn chạy nhưng không có file", "error")
         plogs = self.engine.plogs
-        capture = not S.get("show_cmd") and plogs.can_capture(self.gid)
+        capture = not (S.get("show_cmd") and IS_WIN) and plogs.can_capture(self.gid)
         if capture:
             paths = plogs.paths(self.gid)
             plogs.reset_files(self.gid)
@@ -1826,7 +1873,11 @@ class Worker(threading.Thread):
             cmd = build_stream_command(c, S, keys)
         safe_title = "".join(ch if ch not in '&|<>^"%' else " " for ch in c["name"])
         full_cmd = f'cmd /c "title {safe_title} & {cmd}"'
-        if S.get("show_cmd"):
+        if not IS_WIN:
+            # Linux/macOS: chạy qua sh trong 1 phiên riêng (pid = id nhóm tiến trình) để dừng được cả streamlink lẫn ffmpeg
+            proc = subprocess.Popen(cmd, shell=True, executable="/bin/sh", start_new_session=True,
+                                    stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        elif S.get("show_cmd"):
             proc = subprocess.Popen(full_cmd, creationflags=NEW_CONSOLE | NEW_GROUP)
         else:
             proc = subprocess.Popen(
@@ -1835,12 +1886,12 @@ class Worker(threading.Thread):
         if capture:
             plogs.begin(self.gid, True, f"── Chạy stream PID={proc.pid} ({len(ready)} phiên"
                                         f"{f' + {n_alt} key dự phòng' if n_alt else ''}) ──")
-        elif S.get("show_cmd"):
+        elif S.get("show_cmd") and IS_WIN:
             plogs.note(self.gid, "Đang bật “Hiện cửa sổ CMD”: log hiện trong cửa sổ CMD, app không lấy được. "
                                  "Tắt mục đó trong Cài đặt rồi “Kill & áp dụng” để xem log ở đây.", "warn")
         else:
             plogs.note(self.gid, "Đường dẫn thư mục app có ký tự đặc biệt (& | < > ^ %) nên không ghi được log stream.", "warn")
-        self.say(f"{'Mở cửa sổ' if S.get('show_cmd') else 'Chạy ngầm'} stream PID={proc.pid} "
+        self.say(f"{'Mở cửa sổ' if S.get('show_cmd') and IS_WIN else 'Chạy ngầm'} stream PID={proc.pid} "
                  f"({len(ready)} phiên{f' + {n_alt} key dự phòng' if n_alt else ''}, 1 streamlink)")
         return proc
 

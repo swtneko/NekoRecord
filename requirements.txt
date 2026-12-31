@@ -1,5 +1,6 @@
-# Giao diện dùng Tkinter (có sẵn trong Python) -> không cần Qt/PySide.
+# Giao diện desktop dùng Tkinter (có sẵn trong Python) -> không cần Qt/PySide.
 # build.bat tự cài đúng bản PyInstaller theo phiên bản Python đang dùng.
+# Bản chạy nền trên Linux (nekorecord_server.py) không cần Tkinter, pillow và pyinstaller.
 google-api-python-client
 google-auth
 google-auth-httplib2
