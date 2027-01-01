@@ -1497,14 +1497,16 @@ class AboutPage(DotPage):
 # ============================================================
 class App(FluentWindow):
     def __init__(self):
+        cfg = core.load_config()
+        self._set_theme_from(cfg)          # đặt theme TRƯỚC khi dựng cửa sổ để thanh tiêu đề lấy đúng màu
         super().__init__()
-        self.cfg = core.load_config()
+        self.cfg = cfg
         self.engine = core.Engine(self.cfg)
         self._ui_q = queue.Queue()
         self.log_entries = []
         self.proc_gid = None
         self._tick_n = 0
-        self.apply_theme(rebuild=False)
+        self.fix_titlebar()
         self.setCustomBackgroundColor(QColor(CREAM['bg']), QColor(COCOA['bg']))
         self.setWindowTitle("NekoRecord" + ("" if core.APP_VERSION == "dev" else f" {core.APP_VERSION}"))
         for ico in (core.resource_path("icon.ico"), os.path.join(core.app_dir(), "icon.ico"), core.resource_path("logo.png")):
@@ -1536,6 +1538,7 @@ class App(FluentWindow):
         self.addSubInterface(self.about_page, FIF.INFO, "Giới thiệu", NavigationItemPosition.BOTTOM)
         self.stackedWidget.currentChanged.connect(self._page_changed)
 
+        QTimer.singleShot(400, self.fix_titlebar)
         self.timer = QTimer(self)
         self.timer.timeout.connect(self._poll)
         self.timer.start(120)
@@ -1546,12 +1549,46 @@ class App(FluentWindow):
         if self.cfg["settings"].get("auto_start"):
             QTimer.singleShot(1500, self.start_all)
 
-    def apply_theme(self, rebuild=True):
-        mode = self.cfg["settings"].get("appearance", "light")
+    @staticmethod
+    def _set_theme_from(cfg):
+        mode = cfg["settings"].get("appearance", "light")
         setTheme(Theme.AUTO if mode == "system" else (Theme.LIGHT if mode == "light" else Theme.DARK))
         setThemeColor(ACCENT)
 
+    def apply_theme(self, rebuild=True):
+        self._set_theme_from(self.cfg)
+        self.fix_titlebar()
+
+    def fix_titlebar(self):
+        """3 nút thu nhỏ / phóng to / đóng: đặt màu tường minh theo sáng/tối (tránh bị chìm trong chế độ tối)."""
+        try:
+            dark = isDarkTheme()
+            fg = QColor("#F5E9E1" if dark else "#4B3B31")
+            hov = QColor(255, 255, 255, 30) if dark else QColor(0, 0, 0, 22)
+            prs = QColor(255, 255, 255, 18) if dark else QColor(0, 0, 0, 12)
+            clear = QColor(0, 0, 0, 0)
+            tb = self.titleBar
+            for b in (tb.minBtn, tb.maxBtn):
+                b.setNormalColor(fg)
+                b.setHoverColor(fg)
+                b.setPressedColor(fg)
+                b.setNormalBackgroundColor(clear)
+                b.setHoverBackgroundColor(hov)
+                b.setPressedBackgroundColor(prs)
+            c = tb.closeBtn
+            c.setNormalColor(fg)
+            c.setHoverColor(QColor("#FFFFFF"))
+            c.setPressedColor(QColor("#FFFFFF"))
+            c.setNormalBackgroundColor(clear)
+            c.setHoverBackgroundColor(QColor(232, 17, 35))
+            c.setPressedBackgroundColor(QColor(241, 112, 122))
+            for b in (tb.minBtn, tb.maxBtn, c):
+                b.update()
+        except Exception:
+            pass
+
     def _theme_changed(self):
+        self.fix_titlebar()
         try:
             self.dashboard.rebuild()
         except Exception:
