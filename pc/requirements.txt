@@ -8,3 +8,6 @@ google-auth-oauthlib
 pillow
 setuptools
 pyinstaller
+# Giao diện Windows 10/11 (ngdep_qt.py); bản Windows 7/8 dùng Tkinter (ngdep_gui.py)
+PyQt5
+PyQt-Fluent-Widgets

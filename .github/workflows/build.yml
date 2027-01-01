@@ -88,13 +88,19 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          # Windows 10/11: giao diện PyQt5 + Fluent Widgets (đẹp, có animation)
           - label: win10-11
+            gui: qt
             python: "3.12"
             pyinstaller: "pyinstaller"
+            pkgs: "PyQt5 PyQt-Fluent-Widgets"
             exe: NekoRecord.exe
+          # Windows 7/8: giữ giao diện Tkinter nhẹ (Qt/Fluent không chạy được trên máy cũ)
           - label: win7-8
+            gui: tk
             python: "3.8"
             pyinstaller: "pyinstaller==5.13.2"
+            pkgs: ""
             exe: NekoRecord-win7.exe
     steps:
       - uses: actions/checkout@v4
@@ -129,13 +135,22 @@ jobs:
         shell: bash
         run: |
           python -m pip install --upgrade pip setuptools wheel
-          python -m pip install google-api-python-client google-auth google-auth-httplib2 google-auth-oauthlib pillow "${{ matrix.pyinstaller }}"
+          python -m pip install google-api-python-client google-auth google-auth-httplib2 google-auth-oauthlib pillow ${{ matrix.pkgs }} "${{ matrix.pyinstaller }}"
 
       - name: Kiểm tra nhanh (import + dựng lệnh)
         shell: bash
         run: |
           python - <<'PY'
-          import ngdep_core as core, ngdep_web, ngdep_webui, ngdep_pwa, ngdep_gui
+          import ngdep_core as core, ngdep_web, ngdep_webui, ngdep_pwa
+          if "${{ matrix.gui }}" == "qt":
+              import os
+              os.environ["QT_QPA_PLATFORM"] = "offscreen"
+              from PyQt5.QtWidgets import QApplication
+              qapp = QApplication([])
+              import ngdep_qt
+              ngdep_qt.App().close()
+          else:
+              import ngdep_gui
           cfg = core.default_config()
           g = core.make_group(name="T", tiktok_username="u", quality="best")
           cmd = core.build_stream_command(g, cfg["settings"], ["A", "B"])
@@ -174,12 +189,22 @@ jobs:
         run: |
           extra=()
           if [ -f oauth_client.json ]; then extra+=(--add-data "oauth_client.json;."); fi
+          if [ "${{ matrix.gui }}" = "qt" ]; then
+            entry=ngdep_qt.py
+            gui_args=(--exclude-module tkinter --exclude-module pkg_resources --exclude-module PySide6 --exclude-module PyQt6 --exclude-module numpy \
+              --exclude-module PyQt5.QtWebEngineCore --exclude-module PyQt5.QtWebEngineWidgets --exclude-module PyQt5.QtQml \
+              --exclude-module PyQt5.QtQuick --exclude-module PyQt5.QtMultimedia --exclude-module PyQt5.QtSql --exclude-module PyQt5.QtTest \
+              --collect-submodules qfluentwidgets --collect-submodules qframelesswindow)
+          else
+            entry=ngdep_gui.py
+            gui_args=(--exclude-module PySide6 --exclude-module PySide2 --exclude-module PyQt5 --exclude-module PyQt6 --exclude-module numpy)
+          fi
           python -m PyInstaller --noconfirm --clean --onefile --windowed --name NekoRecord \
             --icon icon.ico --add-data "logo.png;." --add-data "icon.ico;." "${extra[@]}" \
-            --exclude-module PySide6 --exclude-module PySide2 --exclude-module PyQt5 --exclude-module PyQt6 --exclude-module numpy \
+            "${gui_args[@]}" \
             --collect-all googleapiclient --collect-data httplib2 --collect-data certifi \
             --hidden-import google_auth_oauthlib.flow \
-            ngdep_gui.py
+            "$entry"
           if [ "${{ matrix.exe }}" != "NekoRecord.exe" ]; then mv dist/NekoRecord.exe "dist/${{ matrix.exe }}"; fi
 
       - uses: actions/upload-artifact@v4

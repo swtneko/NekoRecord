@@ -199,7 +199,7 @@ h1.lt{font:800 34px/1.05 var(--fh);margin:0;letter-spacing:.2px}
 .stk::after{content:"";position:absolute;top:4px;left:6px;width:12px;height:5px;border-radius:99px;background:rgba(255,255,255,.65);transform:rotate(-18deg)}
 .stk svg{width:28px;height:28px}
 .psub{margin:-8px 2px 14px;color:var(--tx2);font-weight:700;font-size:14px}
-.sec{display:flex;align-items:center;gap:8px;font:800 14px var(--fh);letter-spacing:.4px;text-transform:uppercase;color:var(--tx2);margin:24px 6px 9px;grid-column:1/-1}
+.msc{display:contents}.msc.hid{display:none}.sec{display:flex;align-items:center;gap:8px;font:800 14px var(--fh);letter-spacing:.4px;text-transform:uppercase;color:var(--tx2);margin:24px 6px 9px;grid-column:1/-1}
 .sd{width:12px;height:12px;border-radius:50%;flex:none;border:2px solid #fff;box-shadow:0 0 0 2px currentColor}
 .sd.c0{color:var(--pk-jelly);background:var(--pk-ink)}.sd.c1{color:var(--mt-jelly);background:var(--mt-ink)}.sd.c2{color:var(--bt-jelly);background:var(--bt-ink)}.sd.c3{color:var(--tr-jelly);background:var(--tr-ink)}
 .foot,.fh{font-size:13px;color:var(--tx2);line-height:1.45}.foot{margin:8px 8px 0}.fh{margin-top:4px}
@@ -902,12 +902,15 @@ async function pageEdit(id, kind) {
   const extra = t => t.startsWith("Thông tin chung") ? `<button class="arow" id="cl">${ic("live" in I ? "live" : "play")}Kiểm tra TikTok có đang live không</button><div class="fh" id="clr"></div>`
     : t.startsWith("Kênh YouTube") ? `<button class="arow" id="ct">${ic("check")}Kiểm tra token</button><div class="fh" id="ctr"></div>`
     : t.startsWith("Lệnh stream") ? `<button class="arow" id="fg">Lấy lệnh chung làm mẫu</button><button class="arow" id="cc">Xoá (dùng lệnh chung)</button><div class="frow stack"><label class="fl">Lệnh sẽ chạy</label><div class="pre" id="cmdprev">…</div></div>` : "";
-  const sections = sc.group.map(([title, fs], i) => `${secH(title, i)}<div class="grp">${fs.map(f => frow(f, g.data[f.k], "g_", sc.files) + (f.k === "title_template" ? `<div class="fh" id="tprev" style="padding:0 16px 12px"></div>` : "")).join("")}${extra(title)}</div>
-    ${title.startsWith("Kênh YouTube") ? `${secH("Phiên live thêm (nhiều kênh / nhiều stream key)", 3)}<div id="tgs"></div><div class="grp"><button class="arow" id="at">${ic("plus")}Thêm phiên live</button></div><div class="foot">Mỗi phiên thêm = 1 broadcast nữa, dùng CHUNG 1 luồng streamlink. Ô trống / “Theo nhóm” = dùng của nhóm.</div>` : ""}`).join("");
+  const scopeOf = t => /^(Kênh YouTube|Tiêu đề|Stream key|Chuyển phiên|Quyền riêng tư|Thumbnail)/.test(t) ? "yt" : t.startsWith("Quay video") ? "rec" : "all";
+  const sections = sc.group.map(([title, fs], i) => `<div class="msc" data-sc="${scopeOf(title)}">${secH(title, i)}<div class="grp">${fs.map(f => frow(f, g.data[f.k], "g_", sc.files) + (f.k === "title_template" ? `<div class="fh" id="tprev" style="padding:0 16px 12px"></div>` : "")).join("")}${extra(title)}</div>
+    ${title.startsWith("Kênh YouTube") ? `${secH("Phiên live thêm (nhiều kênh / nhiều stream key)", 3)}<div id="tgs"></div><div class="grp"><button class="arow" id="at">${ic("plus")}Thêm phiên live</button></div><div class="foot">Mỗi phiên thêm = 1 broadcast nữa, dùng CHUNG 1 luồng streamlink. Ô trống / “Theo nhóm” = dùng của nhóm.</div>` : ""}</div>`).join("");
   app.innerHTML = `<div class="ph"><h1 class="lt" style="font-size:28px">${esc(g.data.name)}</h1><span class="stk tr">${S.folder}</span></div><div id="ed">${sections}</div>
     ${secH("Thao tác", 2)}<div class="grp">${g.running ? `<button class="arow" id="sk">${ic("restart")}Lưu &amp; Kill áp dụng</button>` : ""}<button class="arow" id="du">Nhân bản nhóm</button><button class="arow red" id="de">${ic("trash")}Xoá nhóm</button></div><div class="err" id="ee"></div>`;
   setBar({title: g.data.name, left: `<button class="gbtn cap" data-bar="back">${ic("back")}Nhóm</button>`, right: `<button class="gbtn cap p" data-bar="save">Lưu</button>`});
   viewTransition(kind || "push"); staggerIn($$(".ph,.sec,.grp", app).slice(0, 8), 45); renderTargets();
+  const applyMode = () => { const m = ($("#g_mode") || {}).value || "youtube"; $$(".msc", app).forEach(el => { const sc = el.dataset.sc; el.classList.toggle("hid", (sc === "yt" && m === "record") || (sc === "rec" && m === "youtube")); }); };
+  applyMode(); const gm = $("#g_mode"); if (gm) gm.addEventListener("change", applyMode);
   const readGroup = () => { const data = {}; sc.group.forEach(([, fs]) => fs.forEach(f => { const v = readCtl(f, "g_"); if (v !== undefined) data[f.k] = v; })); return data; };
   const updPrev = async () => { let j; try { j = await api("/api/preview", {data: readGroup()}); } catch (e) { return; } const c = $("#cmdprev"), t = $("#tprev");
     if (c) c.textContent = j.cmd || ""; if (t) t.innerHTML = `${esc(j.title || "")}  <span class="cnt ${j.len > 100 ? "bad" : ""}">(${j.len}/100 ký tự)</span>`; };

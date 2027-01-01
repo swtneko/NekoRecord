@@ -175,6 +175,7 @@ DEFAULT_SETTINGS = {
     "default_privacy_on_create": "public",
     "default_privacy_on_end":    "public",     # public/unlisted/private/keep
     "default_quality":    "uhd",
+    "default_record_format": "mkv",   # định dạng quay file mặc định cho nhóm (mkv / mp4 / ts)
     "default_resolution": "1440p",
     "default_framerate":  "60fps",
     "default_category":   "24",
@@ -231,7 +232,7 @@ GROUP_DEFAULTS = {
     # --- quay video về ổ cứng máy (ghi thêm 1 bản song song với việc đẩy YouTube) ---
     "record_on": False,
     "record_dir": "",            # trống = recordings/<tên nhóm> cạnh file exe
-    "record_format": "mkv",      # mkv (an toàn khi crash/mất điện) | mp4 (phân mảnh, cũng an toàn) | ts
+    "record_format": "default",  # default = theo Cài đặt chung | mkv (an toàn khi crash/mất điện) | mp4 (phân mảnh) | ts
     "record_segment": "0",       # chia file mỗi N phút; 0 = 1 file cho cả phiên
     "token_file": "",
     "title_template": "《{date}》 {name}",
@@ -621,8 +622,8 @@ def validate_group_times(d):
         seg = str(d.get("record_segment") or "0").strip()
         if not seg.isdigit() or int(seg) > 1440:
             errs.append("Quay file: số phút chia file phải là số nguyên từ 0 đến 1440 (0 = không chia).")
-        if (d.get("record_format") or "mkv") not in RECORD_FORMATS:
-            errs.append("Quay file: định dạng phải là mkv, mp4 hoặc ts.")
+        if (d.get("record_format") or "default") not in RECORD_FORMATS + ("default",):
+            errs.append("Quay file: định dạng phải là mặc định, mkv, mp4 hoặc ts.")
     return errs
 
 
@@ -2231,6 +2232,10 @@ class Engine:
         pe = S["default_privacy_on_end"] if _dflt(g.get("privacy_on_end")) else g["privacy_on_end"]
         e["privacy_on_end"] = None if pe == "keep" else (pe if pe in VALID_PRIVACY else "public")
         e["quality"] = S["default_quality"] if _dflt(g.get("quality")) else g["quality"]
+        rf = str(g.get("record_format") or "default").lower()
+        if rf not in RECORD_FORMATS:
+            rf = str(S.get("default_record_format") or "mkv").lower()
+        e["record_format"] = rf if rf in RECORD_FORMATS else "mkv"
         e["category_id"] = S["default_category"] if _dflt(g.get("category_id")) else g["category_id"]
         e["stream_resolution"] = S["default_resolution"] if _dflt(g.get("stream_resolution")) else g["stream_resolution"]
         e["stream_framerate"] = S["default_framerate"] if _dflt(g.get("stream_framerate")) else g["stream_framerate"]

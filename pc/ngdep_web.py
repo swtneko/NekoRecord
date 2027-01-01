@@ -41,6 +41,10 @@ CAT = [["24", "Giải trí"], ["10", "Âm nhạc"], ["20", "Trò chơi"], ["22",
 QUAL = [[x, x] for x in ("uhd", "origin", "best", "hd", "sd", "ld", "audio_only", "worst")]
 
 
+REC_FMT = [["mkv", "Matroska .mkv (khuyên dùng — mất điện/crash vẫn xem được)"],
+           ["mp4", "MP4 .mp4 (mở được mọi nơi, vẫn an toàn khi crash)"], ["ts", "MPEG-TS .ts"]]
+
+
 def _inh(label, base):
     return [["default", label]] + base
 
@@ -66,7 +70,12 @@ GROUP_SCHEMA = [
     ["Thông tin chung", [
         F("enabled", "Bật nhóm này", "switch", hint="Tắt = bỏ qua khi bấm “Chạy tất cả” (vẫn chạy riêng được)."),
         F("name", "Tên nhóm", hint="Đồng thời là tên stream key & playlist trên YouTube (khớp không phân biệt hoa/thường)."),
+        F("mode", "Chế độ nhóm", "select", [[k, core.MODE_LABELS[k]] for k in core.GROUP_MODES],
+          hint="Chỉ quay file = lưu video vào ổ cứng máy chạy app, không cần tài khoản YouTube. Live YouTube = đẩy lên kênh. Cả hai = vừa live vừa lưu "
+               "(cùng 1 luồng, không tốn thêm băng thông). Mục nào không liên quan tới chế độ đã chọn sẽ tự ẩn. Đổi khi đang live cần “Kill & áp dụng”."),
         F("tiktok_username", "TikTok username", hint="Không cần @ — ví dụ: new.world.019 (dán cả link TikTok cũng được). Cho phép 2 nhóm trùng username."),
+        F("quality", "Chất lượng (streamlink)", "combo", _inh("Dùng mặc định", QUAL),
+          hint="uhd / origin / best / hd / sd … hoặc gõ tuỳ ý. Áp dụng cho cả live YouTube lẫn quay file."),
         F("cookies_file", "File cookies TikTok", "file", files="cookies",
           hint="Tuỳ chọn — có hay không cũng được. Chọn file trong thư mục cookies/, hoặc bấm “Tải lên”."),
     ]],
@@ -80,8 +89,7 @@ GROUP_SCHEMA = [
           hint="Để trống = dùng mô tả mặc định ở tab Cài đặt. Dùng được các biến như tiêu đề."),
         F("category_id", "Danh mục video", "select", _inh("Dùng mặc định", CAT)),
     ]],
-    ["Chất lượng & stream key", [
-        F("quality", "Chất lượng (streamlink)", "combo", _inh("Dùng mặc định", QUAL), hint="uhd / origin / best / hd / sd … hoặc gõ tuỳ ý."),
+    ["Stream key YouTube", [
         F("stream_name", "Tên stream key", hint="Của phiên chính. Để trống = dùng Tên nhóm."),
         F("stream_resolution", "Độ phân giải key mới", "select", _inh("Dùng mặc định", RES), hint="Chỉ áp dụng khi TẠO MỚI stream key."),
         F("stream_framerate", "FPS key mới", "select", _inh("Dùng mặc định", FPS),
@@ -116,12 +124,8 @@ GROUP_SCHEMA = [
           hint="Mặc định 11:45:00. Cho phép 00:05:00 – 11:55:00 (YouTube giới hạn 12 giờ/phiên). Muốn thử nhanh có thể đặt 00:10:00."),
     ]],
     ["Quay video về máy (ổ cứng local)", [
-        F("mode", "Chế độ nhóm", "select", [[k, core.MODE_LABELS[k]] for k in core.GROUP_MODES],
-          hint="Chỉ quay file = lưu video vào ổ cứng máy chạy app, không cần tài khoản YouTube. Live YouTube = đẩy lên kênh. Cả hai = vừa live vừa lưu "
-               "(cùng 1 luồng, không tốn thêm băng thông). Chừa dung lượng ổ đĩa: 1 giờ video khoảng 3–4 GB. Đổi khi đang live cần “Kill & áp dụng”."),
         F("record_dir", "Thư mục lưu", hint="Đường dẫn trên máy chạy app. Trống = recordings\\<tên nhóm> cạnh file exe."),
-        F("record_format", "Định dạng", "select",
-          [["mkv", "Matroska .mkv (khuyên dùng — mất điện/crash vẫn xem được)"], ["mp4", "MP4 .mp4 (mở được mọi nơi, vẫn an toàn khi crash)"], ["ts", "MPEG-TS .ts"]]),
+        F("record_format", "Định dạng", "select", [["default", "Theo Cài đặt chung"]] + REC_FMT),
         F("record_segment", "Chia file mỗi (phút)", hint="0 = 1 file cho cả phiên live. Ví dụ 60 = cắt mỗi 60 phút."),
     ]],
     ["Quyền riêng tư", [
@@ -168,6 +172,8 @@ SETTINGS_SCHEMA = [
         F("default_privacy_on_create", "Riêng tư khi tạo live", "select", PRIV_C),
         F("default_privacy_on_end", "Riêng tư khi hết live", "select", PRIV_E),
         F("default_quality", "Chất lượng (streamlink)", "combo", QUAL),
+        F("default_record_format", "Định dạng quay file mặc định", "select", REC_FMT,
+          hint="Nhóm để “Theo Cài đặt chung” sẽ quay theo định dạng này."),
         F("default_resolution", "Độ phân giải key mới", "select", RES),
         F("default_framerate", "FPS key mới", "select", FPS),
         F("default_category", "Danh mục video", "select", CAT),
