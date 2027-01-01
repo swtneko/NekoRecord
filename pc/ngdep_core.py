@@ -704,11 +704,11 @@ class StateStore:
         with open(self._path(), "w", encoding="utf-8") as f:
             json.dump(data, f, ensure_ascii=False, indent=2)
 
-    def save(self, gid, name, bids, pid=None):
+    def save(self, gid, name, bids, pid=None, since_ts=None):
         with self.lock:
             data = self._load()
             data[gid] = {"name": name, "bids": dict(bids), "pid": pid, "status": "LIVE",
-                         "since": datetime.now().strftime("%H:%M:%S")}
+                         "since": datetime.now().strftime("%H:%M:%S"), "since_ts": since_ts}
             self._write(data)
 
     def clear(self, *keys):
@@ -1736,6 +1736,7 @@ class Target:
         # --- chuyển phiên: stream key dự phòng (luôn được ffmpeg đẩy sẵn tín hiệu) ---
         self.alt_id = None
         self.alt_key = None
+        self.live_ts = None           # epoch lúc nhóm bắt đầu live (giữ qua cập nhật/khởi động lại để đồng hồ không về 0)
         self.live_since = None        # epoch lúc broadcast hiện tại bắt đầu live
         self.since_ok = False         # đã lấy giờ bắt đầu chính xác từ YouTube chưa
         self.since_tries = 0
@@ -1805,7 +1806,8 @@ class Worker(threading.Thread):
     def _save_state(self):
         c = self.c()
         self.engine.store.save(self.gid, c["name"], self._bids(),
-                               pid=self.proc.pid if self.proc is not None else None)
+                               pid=self.proc.pid if self.proc is not None else None,
+                               since_ts=self.live_ts or None)
         legacy = self._legacy_user()
         if legacy:
             self.engine.store.clear(legacy)     # dọn khoá cũ theo username
@@ -2097,7 +2099,7 @@ class Worker(threading.Thread):
                     t.bid = sb
                     if t.alt_id and info.get("stream") == t.alt_id:     # broadcast đang ở key dự phòng -> đổi vai
                         self._swap(t)
-                    t.live_since, t.since_ok = info.get("start") or time.time(), True
+                    t.live_since, t.since_ok = info.get("start") or saved.get("since_ts") or time.time(), True
                     recovered += 1
                     self.say(f"Recover broadcast cũ [{t.label}]: {sb} (status={st})")
                 else:
@@ -2118,8 +2120,11 @@ class Worker(threading.Thread):
                     self.ensure_broadcasts(c, S)      # phiên nào chưa có broadcast thì tạo luôn
                     self.proc = self.start_stream()
                 self._mark_live_start()
+                # giữ mốc bắt đầu cũ: ưu tiên giờ bắt đầu thật trên YouTube, rồi giờ đã lưu, cuối cùng mới tính từ bây giờ
+                ys = [t.live_since for t in self.targets if t.bid and t.live_since and t.since_ok]
+                self.live_ts = min(ys) if ys else (saved.get("since_ts") or time.time())
                 self._save_state()
-                self._set_live("Đang phát (recover)", since=time.time())
+                self._set_live("Đang phát (recover)", since=self.live_ts)
             else:
                 store.clear(self.gid, legacy)
 
@@ -2165,9 +2170,10 @@ class Worker(threading.Thread):
                 if self.stop_evt.is_set():
                     break
                 self._mark_live_start()
+                self.live_ts = time.time()
                 self._save_state()
                 state = STATE_LIVE
-                self._set_live("Đang phát", since=time.time())
+                self._set_live("Đang phát", since=self.live_ts)
 
             # ── LIVE ─────────────────────────────────
             elif state == STATE_LIVE:
