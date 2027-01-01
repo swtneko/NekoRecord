@@ -19,6 +19,7 @@ from tkinter import filedialog, ttk
 from tkinter import font as tkfont
 
 import ngdep_core as core
+import ngdep_sys
 import ngdep_web
 
 # ============================================================
@@ -851,6 +852,13 @@ class DashboardPage(tk.Frame):
         Btn(acts, "▶  Chạy tất cả", app.start_all, "success").pack(fill="x", pady=(0, 8))
         Btn(acts, "■  Dừng tất cả", app.stop_all, "danger").pack(fill="x")
 
+        self.sys_cfg = mk_label(self, "", T["bg"], T["muted"], FONT_S, anchor="w", justify="left")
+        self.sys_cfg.pack(fill="x", pady=(0, 2))
+        self.sys_use = mk_label(self, "", T["bg"], T["text"], FONT_S, anchor="w", justify="left")
+        self.sys_use.pack(fill="x", pady=(0, 8))
+        if True:
+            self.bind("<Configure>", lambda e: [x.configure(wraplength=max(300, e.width - 8)) for x in (self.sys_cfg, self.sys_use)], add="+")
+
         self.scroll = Scroll(self, on_width=self._on_width)
         self.scroll.pack(fill="both", expand=True)
         self.lay = self.scroll.inner
@@ -925,6 +933,14 @@ class DashboardPage(tk.Frame):
             msg = "Chưa nhóm nào chạy, bấm “Chạy tất cả” nhé 🌼"
         if self.say.cget("text") != msg:
             self.say.configure(text=msg)
+        try:
+            st = ngdep_sys.stats(os.path.join(core.app_dir(), core.REC_DIR))
+            cfg, use = ngdep_sys.line_config(st), ngdep_sys.line_usage(st)
+            if self.sys_cfg.cget("text") != cfg:
+                self.sys_cfg.configure(text=cfg)
+            self.sys_use.configure(text=use)
+        except Exception:
+            pass
         self.app.set_summary(n_run, n_live)
 
 

@@ -135,7 +135,7 @@ jobs:
         shell: bash
         run: |
           python -m pip install --upgrade pip setuptools wheel
-          python -m pip install google-api-python-client google-auth google-auth-httplib2 google-auth-oauthlib pillow ${{ matrix.pkgs }} "${{ matrix.pyinstaller }}"
+          python -m pip install google-api-python-client google-auth google-auth-httplib2 google-auth-oauthlib pillow "psutil<6" ${{ matrix.pkgs }} "${{ matrix.pyinstaller }}"
 
       - name: Kiểm tra nhanh (import + dựng lệnh)
         shell: bash
@@ -286,7 +286,7 @@ jobs:
       - name: Cài thư viện
         run: |
           python -m pip install --upgrade pip setuptools wheel
-          python -m pip install google-api-python-client google-auth google-auth-httplib2 google-auth-oauthlib pyinstaller
+          python -m pip install google-api-python-client google-auth google-auth-httplib2 google-auth-oauthlib "psutil<6" pyinstaller
 
       - name: Kiểm tra nhanh (import không cần Tkinter)
         run: |

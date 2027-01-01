@@ -24,6 +24,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
 import ngdep_core as core
+import ngdep_sys
 from ngdep_webui import PAGE
 import ngdep_pwa
 
@@ -333,7 +334,17 @@ class Api:
                 "roll": (g.get("rollover_after") or "") if g.get("rollover_on") else "",
                 "roll_at": s.get("roll_at") if (run and st == core.STATE_LIVE) else None,
             })
-        return {"groups": groups, "run": n_run, "live": n_live, "now": time.time()}
+        sysinfo = None
+        try:
+            st = ngdep_sys.stats(os.path.join(core.app_dir(), core.REC_DIR))
+            sysinfo = {"ok": st.get("ok", False), "config": ngdep_sys.line_config(st), "usage": ngdep_sys.line_usage(st),
+                       "cpu": st.get("cpu"), "ram_pct": st.get("ram_pct"), "app_cpu": st.get("app_cpu"),
+                       "app_ram": st.get("app_ram"), "tools_cpu": st.get("tools_cpu"), "tools_ram": st.get("tools_ram"),
+                       "tools_n": st.get("tools_n"), "ram_used": st.get("ram_used"), "ram_total": st.get("ram_total"),
+                       "disk_free": st.get("disk_free"), "info": st.get("info")}
+        except Exception:
+            pass
+        return {"groups": groups, "run": n_run, "live": n_live, "now": time.time(), "sys": sysinfo}
 
     def plugin_dir_options(self):
         """Gợi ý cho ô thư mục plugin riêng: thư mục chung đang cài đặt + các thư mục con trong <app>/plugins."""

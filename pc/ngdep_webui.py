@@ -793,7 +793,7 @@ async function pageDash(kind) {
     <div class="chip card mt"><span class="ci" style="border-color:var(--mt-line)">${S.bolt}</span><span class="cl">Đang chạy</span><b id="nrun">–</b></div>
     <div class="chip card pk"><span class="ci" style="border-color:var(--pk-line)">${S.live}</span><span class="cl">Đang LIVE</span><b id="nlive">–</b></div>
     <div class="row2"><button class="btn go" id="ba">${ic("play")}Chạy tất cả</button><button class="btn d" id="bs">${ic("stop")}Dừng tất cả</button></div>
-  </div><div id="cards"></div>`;
+  </div><div class="card grp" id="sysbox" style="display:none"><div class="frow"><b>🖥️ Máy &amp; tài nguyên</b></div><div class="frow mu" id="syscfg"></div><div class="frow" id="sysuse" style="line-height:1.7"></div></div><div id="cards"></div>`;
   viewTransition(kind);
   staggerIn($$(".ph,.pwa-bar,.hero,.chip,.row2"), 48);
   const pb = $("#pwa_go"), px = $("#pwa_x");
@@ -837,6 +837,10 @@ async function refreshDash(first) {
   const nr = $("#nrun"); if (!nr) return;
   setStat(nr, j.run); setStat($("#nlive"), j.live);
   $("#say").textContent = sayFor(j);
+  const sb = $("#sysbox"); if (sb && j.sys) { sb.style.display = ""; $("#syscfg").textContent = j.sys.config;
+    const u = j.sys, pct = v => (v == null ? "–" : v.toFixed(0) + "%"), mb = b => b >= 1073741824 ? (b / 1073741824).toFixed(1) + " GB" : Math.round(b / 1048576) + " MB";
+    $("#sysuse").innerHTML = u.ok ? `<span>Máy: CPU <b>${pct(u.cpu)}</b> · RAM <b>${mb(u.ram_used)}/${mb(u.ram_total)}</b> (${pct(u.ram_pct)})</span> · <span>App: CPU <b>${u.app_cpu.toFixed(1)}%</b> · RAM <b>${mb(u.app_ram)}</b></span> · <span>ffmpeg/streamlink (${u.tools_n}): CPU <b>${u.tools_cpu.toFixed(1)}%</b> · RAM <b>${mb(u.tools_ram)}</b></span>${u.disk_free != null ? ` · Ổ quay còn <b>${mb(u.disk_free)}</b>` : ""}` : "Chưa đọc được CPU/RAM (thiếu thư viện psutil).";
+  }
   const wrap = $("#cards");
   if (!j.groups.length) { wrap.innerHTML = `<div class="grp" style="grid-column:1/-1"><div class="frow mu">Chưa có nhóm nào — sang tab “Nhóm” để thêm nhé 🌷</div></div>`; return; }
   reconcile(wrap, headItems(j.groups, cardHtml), first === true); tickEl();

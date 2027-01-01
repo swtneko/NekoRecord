@@ -26,6 +26,7 @@ from qfluentwidgets import (FluentWindow, NavigationItemPosition, FluentIcon as 
                             MessageBoxBase, ListWidget, ProgressBar, HyperlinkButton, isDarkTheme, qconfig, setFont)
 
 import ngdep_core as core
+import ngdep_sys
 import ngdep_update
 import ngdep_web
 from qt_forms import *  # noqa: F401,F403  (schema, FormBuilder, hộp thoại, màu)
@@ -416,6 +417,13 @@ class DashboardPage(DotPage):
         self.say = CaptionLabel("", self)
         self.say.setTextColor("#7C7488", "#B9B0C4")
         v.addWidget(self.say)
+        self.sys_cfg = CaptionLabel("", self)
+        self.sys_cfg.setTextColor("#7C7488", "#B9B0C4")
+        self.sys_use = CaptionLabel("", self)
+        self.sys_use.setWordWrap(True)
+        self.sys_cfg.setWordWrap(True)
+        v.addWidget(self.sys_cfg)
+        v.addWidget(self.sys_use)
         self.holder = QWidget()
         self.lay = QVBoxLayout(self.holder)
         self.lay.setContentsMargins(0, 4, 10, 16)
@@ -461,6 +469,14 @@ class DashboardPage(DotPage):
             msg = "Chưa nhóm nào chạy, bấm “Chạy tất cả” nhé 🌼"
         if self.say.text() != msg:
             self.say.setText(msg)
+        try:
+            st = ngdep_sys.stats(os.path.join(core.app_dir(), core.REC_DIR))
+            cfg, use = ngdep_sys.line_config(st), ngdep_sys.line_usage(st)
+            if self.sys_cfg.text() != cfg:
+                self.sys_cfg.setText(cfg)
+            self.sys_use.setText(use)
+        except Exception:
+            pass
 
 
 # ============================================================
