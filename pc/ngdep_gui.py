@@ -776,10 +776,11 @@ class GroupCard(tk.Frame):
             if s.get("roll_at"):
                 timer += f"   ·   🔁 chuyển phiên lúc {time.strftime('%H:%M:%S', time.localtime(s['roll_at']))}"
         if self.timer.cget("text") != timer:
+            had = bool(self.timer.cget("text"))
             self.timer.configure(text=timer)
-            if timer:
+            if timer and not had:
                 self.timer.pack(fill="x", padx=16, after=self.c.winfo_children()[0])
-            else:
+            elif not timer:
                 self.timer.pack_forget()
         if self.detail.cget("text") != detail:
             self.detail.configure(text=detail)
@@ -2359,7 +2360,12 @@ class App:
         if items:
             self.log_page.append_many(items)
         self._tick_n += 1
-        if self._tick_n % 8 == 0:
+        minimized = False
+        try:
+            minimized = self.root.state() == "iconic"
+        except Exception:
+            pass
+        if self._tick_n % (40 if minimized else 8) == 0:
             try:
                 self.dashboard.update_view(self.engine.snapshot())
             except Exception:
@@ -2372,8 +2378,12 @@ class App:
         self.root.after(120, self._poll)
 
     def _trim_loop(self):
-        trim_memory()
-        self.root.after(30000, self._trim_loop)
+        try:
+            if self.root.state() == "iconic":      # chỉ dọn RAM khi thu nhỏ: dọn liên tục làm Win7 (RAM ít) giật, đơ
+                trim_memory()
+        except Exception:
+            pass
+        self.root.after(120000, self._trim_loop)
 
     # ---- đồng bộ khi nhóm đổi ----
     def on_groups_changed(self):
@@ -2500,9 +2510,41 @@ class App:
         self.root.destroy()
 
 
+def install_crash_log():
+    """Ghi lỗi/đơ vào logs/crash.log để biết nguyên nhân khi app crash hoặc treo."""
+    import traceback
+    try:
+        d = os.path.join(core.app_dir(), core.LOGS_DIR)
+        os.makedirs(d, exist_ok=True)
+        path = os.path.join(d, "crash.log")
+        if os.path.isfile(path) and os.path.getsize(path) > 512 * 1024:
+            os.remove(path)
+        fh = open(path, "a", buffering=1, encoding="utf-8")
+        fh.write("\n=== %s khởi động ===\n" % time.strftime("%Y-%m-%d %H:%M:%S"))
+        import faulthandler
+        faulthandler.enable(fh)
+    except Exception:
+        return None
+
+    def hook(et, ev, tb):
+        try:
+            fh.write("".join(traceback.format_exception(et, ev, tb)) + "\n")
+        except Exception:
+            pass
+    sys.excepthook = hook
+    try:
+        threading.excepthook = lambda a: hook(a.exc_type, a.exc_value, a.exc_traceback)
+    except Exception:
+        pass
+    return hook
+
+
 def main():
     set_dpi_aware()
+    hook = install_crash_log()
     root = tk.Tk()
+    if hook:
+        root.report_callback_exception = lambda et, ev, tb: hook(et, ev, tb)
     App(root)
     root.mainloop()
 
