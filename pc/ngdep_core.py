@@ -1300,8 +1300,7 @@ def authorize_youtube(client_secret_path, token_name):
     else:
         cfg = builtin_client_config()
         if not cfg:
-            raise RuntimeError("Bản app này không kèm đăng nhập Google sẵn. Hãy chọn file client_secret.json của bạn "
-                               "hoặc nhập file token có sẵn.")
+            raise RuntimeError("Bản app này không kèm đăng nhập Google sẵn. Hãy nhập file token có sẵn.")
         flow = InstalledAppFlow.from_client_config(cfg, YT_SCOPES)
     kw = dict(port=0, prompt="consent", access_type="offline", authorization_prompt_message="",
               success_message="Đã xác thực xong! Bạn có thể đóng tab này và quay lại NekoRecord.")

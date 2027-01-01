@@ -341,7 +341,8 @@ class Api:
                        "cpu": st.get("cpu"), "ram_pct": st.get("ram_pct"), "app_cpu": st.get("app_cpu"),
                        "app_ram": st.get("app_ram"), "tools_cpu": st.get("tools_cpu"), "tools_ram": st.get("tools_ram"),
                        "tools_n": st.get("tools_n"), "ram_used": st.get("ram_used"), "ram_total": st.get("ram_total"),
-                       "disk_free": st.get("disk_free"), "info": st.get("info")}
+                       "disk_free": st.get("disk_free"), "info": st.get("info"),
+                       "gauges": ngdep_sys.gauges(st), "disk": ngdep_sys.line_disk(st)}
         except Exception:
             pass
         return {"groups": groups, "run": n_run, "live": n_live, "now": time.time(), "sys": sysinfo}

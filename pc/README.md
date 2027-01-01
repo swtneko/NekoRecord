@@ -49,11 +49,10 @@ Các mục không liên quan tới chế độ đang chọn sẽ tự ẩn khỏ
 
 ### Kết nối tài khoản YouTube (chế độ có live YouTube)
 
-Ở nút **Thêm tài khoản… / Kết nối…** có 3 cách:
+Ở nút **Thêm tài khoản… / Kết nối…** có 2 cách:
 
 1. **Đăng nhập Google** — dùng OAuth client gắn sẵn trong bản build chính thức: bấm, đăng nhập đúng kênh trong trình duyệt là xong. (Chỉ có ở bản build kèm client; bản tự build thiếu sẽ không hiện nút này.)
-2. **Dùng `client_secret.json` của bạn** — làm theo mục “Lấy token YouTube” bên dưới.
-3. **Nhập file token có sẵn** — chọn file `token.json` đã có `refresh_token` (ví dụ file dùng ở app Android); app chép vào `tokens\\`.
+2. **Nhập file token có sẵn** — chọn file `token.json` đã có `refresh_token` (ví dụ file dùng ở app Android); app chép vào `tokens\\`.
 
 #### Dành cho người tự build: gắn client Google mà không lộ ra mã nguồn
 
@@ -61,16 +60,9 @@ Client ID/secret **không** được commit. Khi build bằng GitHub Actions, th
 `PC_GOOGLE_CLIENT_ID` và `PC_GOOGLE_CLIENT_SECRET` (secret lấy ở Google Cloud ➜ Credentials ➜ OAuth client loại *Desktop app*). Workflow tự tạo `oauth_client.json` và gói vào exe. Build tay thì đặt file `oauth_client.json` (cùng dạng với `client_secret.json` tải từ Google) cạnh `ngdep_core.py`; file này đã nằm trong `.gitignore`.
 Lưu ý: exe phát hành cho người khác thì client trong đó về nguyên tắc có thể bị trích ra — với app dạng desktop Google cũng coi client secret là không bí mật tuyệt đối; cái được bảo vệ ở đây là không để nó nằm công khai trong mã nguồn.
 
-### Lấy token YouTube (1 lần cho mỗi kênh)
+### Lấy token YouTube
 
-Mỗi người dùng tạo "OAuth client" của riêng mình (miễn phí):
-
-1. Vào [Google Cloud Console](https://console.cloud.google.com/), tạo một project.
-2. **APIs & Services ➜ Library** ➜ bật **YouTube Data API v3**.
-3. **OAuth consent screen**: chọn *External*, điền tên app + email. Thêm tài khoản Google của bạn vào **Test users**.
-   **Quan trọng:** bấm **Publish app** (chuyển sang *In production*). Nếu để ở chế độ *Testing*, Google sẽ thu hồi token sau 7 ngày. Màn hình cảnh báo "Google hasn't verified this app" là bình thường với app của riêng bạn: *Advanced ➜ Go to … (unsafe)*.
-4. **Credentials ➜ Create credentials ➜ OAuth client ID ➜ Application type: Desktop app** ➜ tải file JSON về (`client_secret.json`).
-5. Trong app: tab **Nhóm ➜ File token ➜ Thêm tài khoản…** ➜ chọn `client_secret.json` ➜ đăng nhập đúng kênh YouTube trong trình duyệt. File token được lưu vào `tokens\`.
+Bấm **Đăng nhập Google** rồi chọn đúng kênh. File token tự lưu vào `tokens\`. Muốn dùng lại token ở máy khác, copy file đó hoặc chọn **Nhập file token…**.
 
 Kênh YouTube cần được bật tính năng phát trực tiếp (Studio ➜ Create ➜ Go live; lần đầu Google có thể mất tới 24 giờ để kích hoạt).
 

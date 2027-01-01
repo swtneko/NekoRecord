@@ -143,3 +143,27 @@ def line_usage(s):
     return (f"Máy: CPU {s['cpu']:.0f}% · RAM {fmt_bytes(s['ram_used'])}/{fmt_bytes(s['ram_total'])} ({s['ram_pct']:.0f}%)"
             f" | App: CPU {s['app_cpu']:.1f}% · RAM {fmt_bytes(s['app_ram'])}"
             f" | ffmpeg/streamlink ({s['tools_n']}): CPU {s['tools_cpu']:.1f}% · RAM {fmt_bytes(s['tools_ram'])}{disk}")
+
+
+def gauges(s):
+    """4 đồng hồ tròn: (tiêu đề, % đã dùng, chú thích). Rỗng nếu chưa đọc được."""
+    if not s.get("ok"):
+        return []
+    tot = s.get("ram_total") or 1
+    app_ram = (s.get("app_ram") or 0) + (s.get("tools_ram") or 0)
+    app_cpu = (s.get("app_cpu") or 0) + (s.get("tools_cpu") or 0)
+    return [
+        {"title": "CPU máy", "pct": s["cpu"], "sub": f"{s['info'].get('cores', '?')} luồng"},
+        {"title": "RAM máy", "pct": s["ram_pct"], "sub": f"{fmt_bytes(s['ram_used'])} / {fmt_bytes(tot)}"},
+        {"title": "CPU của app", "pct": app_cpu, "sub": f"app {s['app_cpu']:.1f}% + ffmpeg/streamlink {s['tools_cpu']:.1f}%"},
+        {"title": "RAM của app", "pct": app_ram * 100.0 / tot, "sub": f"{fmt_bytes(app_ram)} (ffmpeg/streamlink {fmt_bytes(s['tools_ram'])})"},
+    ]
+
+
+def gauge_level(pct):
+    """0 ổn, 1 cao (vàng), 2 quá cao (đỏ)."""
+    return 2 if pct >= 85 else (1 if pct >= 65 else 0)
+
+
+def line_disk(s):
+    return f"Ổ quay video còn trống {fmt_bytes(s['disk_free'])} / {fmt_bytes(s['disk_total'])}" if s.get("disk_free") is not None else ""

@@ -20,6 +20,7 @@ from tkinter import font as tkfont
 
 import ngdep_core as core
 import ngdep_sys
+import ngdep_update
 import ngdep_web
 
 # ============================================================
@@ -173,6 +174,35 @@ def round_rect(cv, x1, y1, x2, y2, r, **kw):
     pts = [x1 + r, y1, x2 - r, y1, x2, y1, x2, y1 + r, x2, y2 - r, x2, y2, x2 - r, y2,
            x1 + r, y2, x1, y2, x1, y2 - r, x1, y1 + r, x1, y1]
     return cv.create_polygon(pts, smooth=True, **kw)
+
+
+class Gauge(tk.Canvas):
+    """Đồng hồ tròn: số % ở giữa, vòng quanh biểu thị mức dùng; cao quá thì đổi đỏ."""
+    def __init__(self, parent, bg):
+        super().__init__(parent, width=150, height=150, bg=bg, highlightthickness=0, bd=0)
+        self._bg, self._key = bg, None
+        self._f1 = tkfont.Font(family=FF, size=14, weight="bold")
+        self._f2 = tkfont.Font(family=FF, size=9, weight="bold")
+        self._f3 = tkfont.Font(family=FF, size=8)
+
+    def set(self, title, pct, sub):
+        pct = max(0.0, min(100.0, float(pct or 0)))
+        key = (title, round(pct), sub)
+        if key == self._key:
+            return
+        self._key = key
+        lvl = ngdep_sys.gauge_level(pct)
+        col = [T["accent"], "#F0A020", "#E5484D"][lvl]
+        self.delete("all")
+        x0, y0, x1, y1 = 29, 8, 121, 100
+        self.create_oval(x0, y0, x1, y1, outline=T["border"], width=10)
+        if pct >= 99.5:
+            self.create_oval(x0, y0, x1, y1, outline=col, width=10)
+        elif pct > 0.4:
+            self.create_arc(x0, y0, x1, y1, start=90, extent=-pct * 3.6, style="arc", outline=col, width=10)
+        self.create_text(75, 54, text=f"{pct:.0f}%", font=self._f1, fill=col if lvl == 2 else T["text"])
+        self.create_text(75, 113, text=title, font=self._f2, fill=T["text"])
+        self.create_text(75, 138, text=sub, font=self._f3, fill=T["muted"], width=146, justify="center")
 
 
 class Btn(tk.Canvas):
@@ -850,14 +880,27 @@ class DashboardPage(tk.Frame):
         acts = tk.Frame(bento, bg=T["bg"])
         acts.pack(side="left", padx=(12, 0), fill="y")
         Btn(acts, "▶  Chạy tất cả", app.start_all, "success").pack(fill="x", pady=(0, 8))
-        Btn(acts, "■  Dừng tất cả", app.stop_all, "danger").pack(fill="x")
+        Btn(acts, "■  Dừng tất cả", app.stop_all, "danger").pack(fill="x", pady=(0, 8))
+        Btn(acts, "⟳  Kiểm tra cập nhật", lambda: app.check_update(True), "tonal", small=True).pack(fill="x")
 
         self.sys_cfg = mk_label(self, "", T["bg"], T["muted"], FONT_S, anchor="w", justify="left")
         self.sys_cfg.pack(fill="x", pady=(0, 2))
-        self.sys_use = mk_label(self, "", T["bg"], T["text"], FONT_S, anchor="w", justify="left")
-        self.sys_use.pack(fill="x", pady=(0, 8))
-        if True:
-            self.bind("<Configure>", lambda e: [x.configure(wraplength=max(300, e.width - 8)) for x in (self.sys_cfg, self.sys_use)], add="+")
+        grow = tk.Frame(self, bg=T["bg"])
+        grow.pack(fill="x")
+        self.gauges = [Gauge(grow, T["bg"]) for _ in range(4)]
+        for g in self.gauges:
+            g.pack(side="left", padx=(0, 6))
+        self.sys_disk = mk_label(self, "", T["bg"], T["muted"], FONT_S, anchor="w", justify="left")
+        self.sys_disk.pack(fill="x", pady=(0, 8))
+        self.bind("<Configure>", lambda e: [x.configure(wraplength=max(300, e.width - 8)) for x in (self.sys_cfg, self.sys_disk)], add="+")
+
+        # thanh báo có bản mới / đang tải (ẩn khi không cần)
+        self.ban = tk.Frame(self, bg=T["bt"], highlightthickness=1, highlightbackground=T["bt_ink"])
+        self.ban_lb = mk_label(self.ban, "", T["bt"], T["bt_ink"], FONT_S, anchor="w", justify="left")
+        self.ban_lb.pack(side="left", padx=12, pady=8, fill="x", expand=True)
+        self.ban_pb = ttk.Progressbar(self.ban, length=160, mode="determinate")
+        self.ban_btn = Btn(self.ban, "Cập nhật ngay", app.install_update, "success", small=True)
+        self.ban_btn.pack(side="right", padx=10, pady=6)
 
         self.scroll = Scroll(self, on_width=self._on_width)
         self.scroll.pack(fill="both", expand=True)
@@ -935,10 +978,13 @@ class DashboardPage(tk.Frame):
             self.say.configure(text=msg)
         try:
             st = ngdep_sys.stats(os.path.join(core.app_dir(), core.REC_DIR))
-            cfg, use = ngdep_sys.line_config(st), ngdep_sys.line_usage(st)
+            cfg = ngdep_sys.line_config(st)
             if self.sys_cfg.cget("text") != cfg:
                 self.sys_cfg.configure(text=cfg)
-            self.sys_use.configure(text=use)
+            gs = ngdep_sys.gauges(st)
+            for g, d in zip(self.gauges, gs):
+                g.set(d["title"], d["pct"], d["sub"])
+            self.sys_disk.configure(text=ngdep_sys.line_disk(st) if gs else "Chưa đọc được CPU/RAM (thiếu thư viện psutil).")
         except Exception:
             pass
         self.app.set_summary(n_run, n_live)
@@ -1136,30 +1182,28 @@ def unique_token_name(name):
 
 def choose_account(app, name_hint, on_done, on_status=None):
     """Hộp thoại chọn cách có token YouTube cho nhóm:
-    1) đăng nhập Google bằng client gắn sẵn trong app (chỉ có ở bản build kèm client)
-    2) đăng nhập bằng client_secret.json của chính bạn
-    3) nhập file token.json có sẵn (giống app Android).
+    1) đăng nhập Google bằng client gắn sẵn trong app
+    2) nhập file token.json có sẵn (giống app Android).
     on_done(đường_dẫn_token_tương_đối) được gọi trên luồng giao diện khi xong."""
     builtin = core.has_builtin_login()
     labels, acts = [], []
     if builtin:
         labels.append("Đăng nhập Google")
         acts.append("builtin")
-    labels += ["Dùng client_secret.json…", "Nhập file token…", "Huỷ"]
-    acts += ["secret", "token", None]
+    labels += ["Nhập file token…", "Huỷ"]
+    acts += ["token", None]
     text = ("Chọn cách kết nối kênh YouTube:\n\n"
-            + ("• Đăng nhập Google: mở trình duyệt, đăng nhập đúng kênh — nhanh nhất, không cần tạo gì thêm.\n" if builtin else
-               "• Bản app này không kèm sẵn đăng nhập Google, hãy dùng 1 trong 2 cách dưới.\n")
-            + "• client_secret.json: dùng OAuth client (Desktop app) do chính bạn tạo trên Google Cloud Console.\n"
-              "• Nhập file token: chọn file token.json có sẵn (có refresh_token), ví dụ file đã dùng ở app Android.")
+            + ("• Đăng nhập Google: mở trình duyệt, đăng nhập đúng kênh — nhanh nhất.\n" if builtin else
+               "• Bản app này chưa có đăng nhập Google sẵn, hãy nhập file token.\n")
+            + "• Nhập file token: chọn file token.json có sẵn, ví dụ file đã dùng ở app Android.")
     kinds = ["primary" if i == 0 else "ghost" for i in range(len(labels))]
     r = dialog(app, "Kết nối tài khoản YouTube", text, labels, kinds)
     act = acts[r] if r is not None else None
     if act is None:
         return
     src = None
-    if act in ("secret", "token"):
-        src = filedialog.askopenfilename(title="Chọn client_secret.json" if act == "secret" else "Chọn file token (.json)",
+    if act == "token":
+        src = filedialog.askopenfilename(title="Chọn file token (.json)",
                                          filetypes=JSON_FILTER)
         if not src:
             return
@@ -1173,7 +1217,7 @@ def choose_account(app, name_hint, on_done, on_status=None):
             if act == "token":
                 rel = core.import_token(src, nm)
             else:
-                rel = core.authorize_youtube(src if act == "secret" else None, nm)
+                rel = core.authorize_youtube(None, nm)
             app.post(lambda: on_done(rel))
         except Exception as e:
             msg = str(e)[:200]
@@ -1665,7 +1709,7 @@ class GroupsPage(tk.Frame):
         self.app.on_groups_changed()
 
     def add_account(self):
-        """Kết nối tài khoản YouTube: đăng nhập Google (client gắn sẵn) / client_secret.json riêng / nhập file token."""
+        """Kết nối tài khoản YouTube: đăng nhập Google (client gắn sẵn) / nhập file token."""
         name = (self.form.get_all().get("name") or "").strip() or "youtube"
 
         def done(rel):
@@ -1708,6 +1752,7 @@ class GroupsPage(tk.Frame):
 # ============================================================
 SETTINGS_FORM = [
     ("Thư mục & đường dẫn", [
+        ("auto_update_check", "Tự kiểm tra cập nhật khi mở app", "switch", None, "Chỉ báo có bản mới, không tự cài. Có nút “Kiểm tra cập nhật” ở Bảng điều khiển."),
         ("thumbnail_dir", "Thư mục thumbnail", "dir", None, "Ảnh đặt theo tên nhóm, ví dụ “Nhóm 1.jpg”. Đường dẫn tương đối tính từ thư mục chứa file exe."),
         ("live_plugin_dir", "Thư mục plugin LIVE", "dir", {"clear": True}, "Không bắt buộc — để trống nếu không dùng plugin (app sẽ không thêm --plugin-dir). Plugin streamlink dùng khi lấy luồng để đẩy lên YouTube."),
         ("streamlink_path", "streamlink", "file", None, "Để nguyên “streamlink” nếu đã có trong PATH hoặc đặt cạnh exe (thư mục streamlink\\\\bin)."),
@@ -2236,6 +2281,10 @@ class App:
         self.build()
         root.after(120, self._poll)
         root.after(3000, self._trim_loop)
+        self.upd = {"phase": "idle", "info": None, "err": None, "done": 0, "total": 0, "ready": None}
+        ngdep_update.cleanup_old()
+        if self.cfg["settings"].get("auto_update_check", True):
+            root.after(4000, lambda: self.check_update(False))
         if self.cfg["settings"].get("auto_start"):
             root.after(1500, self.start_all)
 
@@ -2392,6 +2441,120 @@ class App:
                 except Exception:
                     pass
         self.root.after(120, self._poll)
+
+    # ---- cập nhật ----
+    def check_update(self, manual=False):
+        if self.upd["phase"] in ("checking", "downloading"):
+            return
+        self.upd["phase"] = "checking"
+        self.refresh_update_ui()
+
+        def work():
+            try:
+                info, err = ngdep_update.check(), None
+            except Exception as e:
+                info, err = None, str(e)[:160]
+            self.post(lambda: self._update_result(info, err, manual))
+        threading.Thread(target=work, daemon=True).start()
+
+    def _update_result(self, info, err, manual):
+        self.upd["phase"], self.upd["err"] = "idle", err
+        if info:
+            self.upd["info"] = info
+        self.refresh_update_ui()
+        if manual:
+            if err:
+                dialog(self, "Cập nhật", f"Không kiểm tra được:\n{err}", ["Đóng"])
+            elif info and not info["newer"]:
+                dialog(self, "Cập nhật", "Bạn đang dùng bản mới nhất ✓" if not info["dev"] else
+                       "Bản chạy từ mã nguồn (dev), không so sánh phiên bản.", ["Đóng"])
+
+    def refresh_update_ui(self):
+        d = getattr(self, "dashboard", None)
+        if d is None or not hasattr(d, "ban"):
+            return
+        u, info = self.upd, self.upd.get("info")
+        ph, newer = u["phase"], bool(info and info["newer"])
+        if ph == "downloading":
+            t = u["total"]
+            txt = (f"Đang tải bản mới… {u['done'] / 1048576:.1f}/{t / 1048576:.1f} MB" if t
+                   else f"Đang tải bản mới… {u['done'] / 1048576:.1f} MB")
+        elif ph == "checking":
+            txt = "Đang kiểm tra bản mới…"
+        elif newer:
+            txt = f"🎉 Có bản mới {info['tag']} — bạn đang dùng bản {info['current']}"
+        else:
+            txt = ""
+        if txt:
+            d.ban_lb.configure(text=txt)
+            d.ban.pack(fill="x", pady=(0, 8), before=d.scroll)
+            if ph == "downloading":
+                d.ban_pb.pack(side="right", padx=4)
+                d.ban_pb["value"] = (u["done"] * 100 / u["total"]) if u["total"] else 0
+            else:
+                d.ban_pb.pack_forget()
+            d.ban_btn.configure(text="Cài bản đã tải" if (u.get("ready") and newer) else "Cập nhật ngay")
+            if newer and ph == "idle":
+                d.ban_btn.pack(side="right", padx=10, pady=6)
+            else:
+                d.ban_btn.pack_forget()
+        else:
+            d.ban.pack_forget()
+
+    def install_update(self):
+        info = self.upd.get("info")
+        if not (info and info["newer"]) or self.upd["phase"] == "downloading":
+            return
+        if not ngdep_update.can_self_update():
+            webbrowser.open(f"https://github.com/{ngdep_update.REPO}/releases/tag/{info['tag']}")
+            return
+        if self.upd.get("ready") and os.path.isfile(self.upd["ready"]):
+            self._update_downloaded(self.upd["ready"])
+            return
+        dest = ngdep_update.frozen_exe() + ".new"
+        self.upd.update(phase="downloading", done=0, total=info["size"], err=None, ready=None)
+        self.refresh_update_ui()
+        last = [0.0]
+
+        def prog(dn, t):
+            if time.time() - last[0] > 0.2 or dn == t:
+                last[0] = time.time()
+                self.post(lambda: (self.upd.update(done=dn, total=t or self.upd["total"]), self.refresh_update_ui()))
+
+        def work():
+            try:
+                ngdep_update.download(info["url"], dest, prog)
+                self.post(lambda: self._update_downloaded(dest))
+            except Exception as e:
+                msg_ = str(e)[:160]
+
+                def fail():
+                    self.upd.update(phase="idle", err=msg_)
+                    self.refresh_update_ui()
+                    dialog(self, "Cập nhật lỗi", msg_, ["Đóng"])
+                self.post(fail)
+        threading.Thread(target=work, daemon=True).start()
+
+    def _update_downloaded(self, dest):
+        self.upd.update(phase="idle", ready=dest)
+        self.refresh_update_ui()
+        info = self.upd.get("info") or {}
+        live = self.engine.any_live()
+        msg = (f"Đã tải xong {info.get('tag', 'bản mới')}.\n\nCập nhật luôn? App sẽ tự tắt, thay bản mới rồi tự mở lại.\n"
+               + ("Nhóm đang LIVE: stream vẫn chạy ngầm, app mở lại sẽ tự nối." if live else
+                  "Các nhóm đang theo dõi sẽ dừng giám sát trong lúc cập nhật."))
+        if not ask2(self, "Cập nhật NekoRecord", msg, "Cập nhật luôn", "Để sau"):
+            return
+        try:
+            self.engine.stop_all(False)
+            self.web.stop()
+            ngdep_update.apply_and_restart(dest)
+        except Exception as e:
+            self.upd.update(phase="idle", err=str(e)[:160])
+            self.refresh_update_ui()
+            dialog(self, "Không thay được file", str(e)[:200], ["Đóng"])
+            return
+        self.root.destroy()
 
     def _trim_loop(self):
         try:

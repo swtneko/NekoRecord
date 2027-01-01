@@ -18,7 +18,7 @@ import webbrowser
 from PyQt5.QtCore import Qt, QTimer, QSize, QUrl
 from PyQt5.QtGui import QPainter, QPen, QColor, QIcon, QPixmap, QFont, QDesktopServices
 from PyQt5.QtWidgets import (QApplication, QWidget, QVBoxLayout, QHBoxLayout, QStackedWidget, QFileDialog, QFrame,
-                             QListWidgetItem)
+                             QListWidgetItem, QSizePolicy)
 from qfluentwidgets import (FluentWindow, NavigationItemPosition, FluentIcon as FIF, setTheme, Theme, setThemeColor,
                             PushButton, PrimaryPushButton, ToolButton, TransparentToolButton, LineEdit, PlainTextEdit,
                             ComboBox, SwitchButton, SegmentedWidget, SimpleCardWidget, SmoothScrollArea, BodyLabel,
@@ -386,6 +386,59 @@ class GroupCardW(Card):
             self.b_restart.setEnabled(running)
 
 
+class Gauge(QWidget):
+    """Đồng hồ tròn: số % ở giữa, vòng quanh biểu thị mức dùng; cao quá thì đổi đỏ."""
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.title, self.pct, self.sub = "", 0.0, ""
+        self.setMinimumSize(150, 150)
+        self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
+        self.setFixedHeight(150)
+
+    def setData(self, title, pct, sub):
+        pct = max(0.0, min(100.0, float(pct or 0)))
+        if (title, round(pct), sub) != (self.title, round(self.pct), self.sub):
+            self.title, self.pct, self.sub = title, pct, sub
+            self.update()
+
+    def paintEvent(self, _):
+        from PyQt5.QtGui import QPainter, QPen, QColor, QFont
+        from PyQt5.QtCore import QRectF
+        dark = isDarkTheme()
+        lvl = ngdep_sys.gauge_level(self.pct)
+        col = QColor(["#7A58C9", "#F0A020", "#E5484D"][lvl])
+        track = QColor("#3A3446" if dark else "#E9E4F2")
+        ink = QColor("#F2EEF8" if dark else "#3B2F4A")
+        muted = QColor("#B9B0C4" if dark else "#7C7488")
+        p = QPainter(self)
+        p.setRenderHint(QPainter.Antialiasing)
+        w = self.width()
+        d = 92
+        r = QRectF((w - d) / 2, 8, d, d)
+        pen = QPen(track, 10)
+        p.setPen(pen)
+        p.drawArc(r, 0, 360 * 16)
+        pen = QPen(col, 10)
+        pen.setCapStyle(Qt.RoundCap)
+        p.setPen(pen)
+        p.drawArc(r, 90 * 16, int(-self.pct * 3.6 * 16))
+        f = QFont(self.font())
+        f.setPixelSize(20)
+        f.setBold(True)
+        p.setFont(f)
+        p.setPen(col if lvl == 2 else ink)
+        p.drawText(r, Qt.AlignCenter, f"{self.pct:.0f}%")
+        f.setPixelSize(13)
+        p.setFont(f)
+        p.setPen(ink)
+        p.drawText(QRectF(0, 104, w, 20), Qt.AlignCenter, self.title)
+        f.setBold(False)
+        f.setPixelSize(11)
+        p.setFont(f)
+        p.setPen(muted)
+        p.drawText(QRectF(4, 124, w - 8, 24), Qt.AlignHCenter | Qt.AlignTop | Qt.TextWordWrap, self.sub)
+
+
 class DashboardPage(DotPage):
     def __init__(self, app):
         super().__init__()
@@ -419,11 +472,17 @@ class DashboardPage(DotPage):
         v.addWidget(self.say)
         self.sys_cfg = CaptionLabel("", self)
         self.sys_cfg.setTextColor("#7C7488", "#B9B0C4")
-        self.sys_use = CaptionLabel("", self)
-        self.sys_use.setWordWrap(True)
         self.sys_cfg.setWordWrap(True)
         v.addWidget(self.sys_cfg)
-        v.addWidget(self.sys_use)
+        self.gauge_row = QHBoxLayout()
+        self.gauge_row.setSpacing(10)
+        self.gauges = [Gauge(self) for _ in range(4)]
+        for g in self.gauges:
+            self.gauge_row.addWidget(g)
+        self.sys_disk = CaptionLabel("", self)
+        self.sys_disk.setTextColor("#7C7488", "#B9B0C4")
+        v.addLayout(self.gauge_row)
+        v.addWidget(self.sys_disk)
         self.holder = QWidget()
         self.lay = QVBoxLayout(self.holder)
         self.lay.setContentsMargins(0, 4, 10, 16)
@@ -471,10 +530,16 @@ class DashboardPage(DotPage):
             self.say.setText(msg)
         try:
             st = ngdep_sys.stats(os.path.join(core.app_dir(), core.REC_DIR))
-            cfg, use = ngdep_sys.line_config(st), ngdep_sys.line_usage(st)
+            cfg = ngdep_sys.line_config(st)
             if self.sys_cfg.text() != cfg:
                 self.sys_cfg.setText(cfg)
-            self.sys_use.setText(use)
+            gs = ngdep_sys.gauges(st)
+            for g, d in zip(self.gauges, gs):
+                g.setData(d["title"], d["pct"], d["sub"])
+                g.setVisible(True)
+            for g in self.gauges[len(gs):]:
+                g.setVisible(False)
+            self.sys_disk.setText(ngdep_sys.line_disk(st) if gs else "Chưa đọc được CPU/RAM (thiếu thư viện psutil).")
         except Exception:
             pass
 
@@ -1007,25 +1072,24 @@ def unique_token_name(name):
 
 
 def choose_account(app, name_hint, on_done, on_status=None):
-    """Chọn cách có token YouTube: đăng nhập Google (client gắn sẵn) / client_secret.json riêng / nhập file token."""
+    """Chọn cách có token YouTube: đăng nhập Google (client gắn sẵn) / nhập file token."""
     builtin = core.has_builtin_login()
     labels, acts = [], []
     if builtin:
         labels.append("Đăng nhập Google")
         acts.append("builtin")
-    labels += ["Dùng client_secret.json…", "Nhập file token…"]
-    acts += ["secret", "token"]
+    labels += ["Nhập file token…"]
+    acts += ["token"]
     text = (("• Đăng nhập Google: mở trình duyệt, đăng nhập đúng kênh — nhanh nhất.\n" if builtin else
-             "• Bản app này không kèm sẵn đăng nhập Google, hãy dùng 1 trong 2 cách dưới.\n")
-            + "• client_secret.json: OAuth client (Desktop app) do chính bạn tạo trên Google Cloud Console.\n"
-              "• Nhập file token: chọn file token.json có sẵn (có refresh_token), ví dụ file đã dùng ở app Android.")
+             "• Bản app này chưa có đăng nhập Google sẵn, hãy nhập file token.\n")
+            + "• Nhập file token: chọn file token.json có sẵn, ví dụ file đã dùng ở app Android.")
     r = choose(app, "Kết nối tài khoản YouTube", text, labels)
     act = acts[r] if r is not None else None
     if act is None:
         return
     src = None
-    if act in ("secret", "token"):
-        src, _ = QFileDialog.getOpenFileName(app, "Chọn client_secret.json" if act == "secret" else "Chọn file token (.json)",
+    if act == "token":
+        src, _ = QFileDialog.getOpenFileName(app, "Chọn file token (.json)",
                                              "", JSON_FILTER)
         if not src:
             return
@@ -1039,7 +1103,7 @@ def choose_account(app, name_hint, on_done, on_status=None):
             if act == "token":
                 rel = core.import_token(src, nm)
             else:
-                rel = core.authorize_youtube(src if act == "secret" else None, nm)
+                rel = core.authorize_youtube(None, nm)
             app.post(lambda: on_done(rel))
         except Exception as e:
             msg = str(e)[:200]

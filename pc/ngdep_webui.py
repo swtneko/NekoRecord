@@ -793,7 +793,7 @@ async function pageDash(kind) {
     <div class="chip card mt"><span class="ci" style="border-color:var(--mt-line)">${S.bolt}</span><span class="cl">Đang chạy</span><b id="nrun">–</b></div>
     <div class="chip card pk"><span class="ci" style="border-color:var(--pk-line)">${S.live}</span><span class="cl">Đang LIVE</span><b id="nlive">–</b></div>
     <div class="row2"><button class="btn go" id="ba">${ic("play")}Chạy tất cả</button><button class="btn d" id="bs">${ic("stop")}Dừng tất cả</button></div>
-  </div><div class="card grp" id="sysbox" style="display:none"><div class="frow"><b>🖥️ Máy &amp; tài nguyên</b></div><div class="frow mu" id="syscfg"></div><div class="frow" id="sysuse" style="line-height:1.7"></div></div><div id="cards"></div>`;
+  </div><div class="card grp" id="sysbox" style="display:none"><div class="frow"><b>🖥️ Máy &amp; tài nguyên</b></div><div class="frow mu" id="syscfg"></div><div class="frow" id="sysuse" style="gap:14px;justify-content:space-around"></div><div class="frow mu" id="sysdisk"></div></div><div id="cards"></div>`;
   viewTransition(kind);
   staggerIn($$(".ph,.pwa-bar,.hero,.chip,.row2"), 48);
   const pb = $("#pwa_go"), px = $("#pwa_x");
@@ -839,7 +839,8 @@ async function refreshDash(first) {
   $("#say").textContent = sayFor(j);
   const sb = $("#sysbox"); if (sb && j.sys) { sb.style.display = ""; $("#syscfg").textContent = j.sys.config;
     const u = j.sys, pct = v => (v == null ? "–" : v.toFixed(0) + "%"), mb = b => b >= 1073741824 ? (b / 1073741824).toFixed(1) + " GB" : Math.round(b / 1048576) + " MB";
-    $("#sysuse").innerHTML = u.ok ? `<span>Máy: CPU <b>${pct(u.cpu)}</b> · RAM <b>${mb(u.ram_used)}/${mb(u.ram_total)}</b> (${pct(u.ram_pct)})</span> · <span>App: CPU <b>${u.app_cpu.toFixed(1)}%</b> · RAM <b>${mb(u.app_ram)}</b></span> · <span>ffmpeg/streamlink (${u.tools_n}): CPU <b>${u.tools_cpu.toFixed(1)}%</b> · RAM <b>${mb(u.tools_ram)}</b></span>${u.disk_free != null ? ` · Ổ quay còn <b>${mb(u.disk_free)}</b>` : ""}` : "Chưa đọc được CPU/RAM (thiếu thư viện psutil).";
+    $("#sysuse").innerHTML = u.ok ? u.gauges.map(g => { const p = Math.max(0, Math.min(100, g.pct)), c = p >= 85 ? "#E5484D" : (p >= 65 ? "#F0A020" : "#7A58C9"); return `<div style="text-align:center;width:150px"><svg viewBox="0 0 100 100" width="96" height="96"><circle cx="50" cy="50" r="40" fill="none" stroke="#E9E4F2" stroke-width="10"/><circle cx="50" cy="50" r="40" fill="none" stroke="${c}" stroke-width="10" stroke-linecap="round" stroke-dasharray="${(p * 2.5133).toFixed(1)} 251.33" transform="rotate(-90 50 50)" style="transition:stroke-dasharray .6s,stroke .3s"/><text x="50" y="57" text-anchor="middle" font-size="22" font-weight="800" fill="${p >= 85 ? c : "currentColor"}">${Math.round(p)}%</text></svg><div><b>${esc(g.title)}</b></div><div class="mu" style="font-size:12px">${esc(g.sub)}</div></div>`; }).join("") : "Chưa đọc được CPU/RAM (thiếu thư viện psutil).";
+    $("#sysdisk").textContent = u.disk || "";
   }
   const wrap = $("#cards");
   if (!j.groups.length) { wrap.innerHTML = `<div class="grp" style="grid-column:1/-1"><div class="frow mu">Chưa có nhóm nào — sang tab “Nhóm” để thêm nhé 🌷</div></div>`; return; }
