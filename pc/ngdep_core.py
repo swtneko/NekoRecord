@@ -174,7 +174,7 @@ DEFAULT_SETTINGS = {
     # mặc định cho nhóm
     "default_privacy_on_create": "public",
     "default_privacy_on_end":    "public",     # public/unlisted/private/keep
-    "default_quality":    "uhd",
+    "default_quality":    "best",
     "default_record_format": "mkv",   # định dạng quay file mặc định cho nhóm (mkv / mp4 / ts)
     "default_resolution": "1440p",
     "default_framerate":  "60fps",
@@ -202,7 +202,7 @@ DEFAULT_SETTINGS = {
     "watermark_preset":  "ultrafast", # x264 preset: nhẹ nhất -> nét nhất
     "watermark_bitrate": 6000,        # kbps
     # app
-    "appearance": "dark",
+    "appearance": "light",
     "auto_start": False,
     # điều khiển từ xa qua web (điện thoại / trình duyệt)
     "web_enabled":  False,
@@ -356,7 +356,7 @@ def target_cfg(c, spec):
 def default_config():
     # 1 nhóm mẫu để người dùng mới điền username TikTok + chọn token YouTube
     groups = [make_group(name="Nhóm 1", tiktok_username="", token_file="",
-                         title_template="《{date}》 {name}", quality="uhd")]
+                         title_template="《{date}》 {name}", quality="best")]
     return {"version": 1, "settings": copy.deepcopy(DEFAULT_SETTINGS), "groups": groups}
 
 

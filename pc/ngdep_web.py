@@ -38,7 +38,7 @@ CAT = [["24", "Giải trí"], ["10", "Âm nhạc"], ["20", "Trò chơi"], ["22",
        ["27", "Giáo dục"], ["28", "Khoa học & Công nghệ"], ["17", "Thể thao"], ["1", "Phim & Hoạt hình"],
        ["23", "Hài kịch"], ["19", "Du lịch & Sự kiện"], ["15", "Thú cưng & Động vật"], ["2", "Xe cộ"],
        ["26", "Phong cách sống"]]
-QUAL = [[x, x] for x in ("uhd", "origin", "best", "hd", "sd", "ld", "audio_only", "worst")]
+QUAL = [[x, x] for x in ("best", "h265_sd", "h264_hd", "h265_hd", "h265_hd_60", "h265_uhd_60", "h264_origin", "h265_origin", "uhd", "origin", "hd", "sd", "ld", "audio_only", "worst")]
 
 
 REC_FMT = [["mkv", "Matroska .mkv (khuyên dùng — mất điện/crash vẫn xem được)"],
@@ -75,7 +75,7 @@ GROUP_SCHEMA = [
                "(cùng 1 luồng, không tốn thêm băng thông). Mục nào không liên quan tới chế độ đã chọn sẽ tự ẩn. Đổi khi đang live cần “Kill & áp dụng”."),
         F("tiktok_username", "TikTok username", hint="Không cần @ — ví dụ: new.world.019 (dán cả link TikTok cũng được). Cho phép 2 nhóm trùng username."),
         F("quality", "Chất lượng (streamlink)", "combo", _inh("Dùng mặc định", QUAL),
-          hint="uhd / origin / best / hd / sd … hoặc gõ tuỳ ý. Áp dụng cho cả live YouTube lẫn quay file."),
+          hint="best (mặc định), h265_sd, h264_hd, h265_hd, h265_hd_60, h265_uhd_60, h264_origin, h265_origin … hoặc gõ tuỳ ý. Áp dụng cho cả live YouTube lẫn quay file."),
         F("cookies_file", "File cookies TikTok", "file", files="cookies",
           hint="Tuỳ chọn — có hay không cũng được. Chọn file trong thư mục cookies/, hoặc bấm “Tải lên”."),
     ]],

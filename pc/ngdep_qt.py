@@ -16,7 +16,7 @@ import time
 import webbrowser
 
 from PyQt5.QtCore import Qt, QTimer, QSize, QUrl
-from PyQt5.QtGui import QIcon, QPixmap, QFont, QDesktopServices
+from PyQt5.QtGui import QColor, QIcon, QPixmap, QFont, QDesktopServices
 from PyQt5.QtWidgets import (QApplication, QWidget, QVBoxLayout, QHBoxLayout, QStackedWidget, QFileDialog, QFrame,
                              QListWidgetItem)
 from qfluentwidgets import (FluentWindow, NavigationItemPosition, FluentIcon as FIF, setTheme, Theme, setThemeColor,
@@ -29,8 +29,8 @@ import ngdep_core as core
 import ngdep_web
 from qt_forms import *  # noqa: F401,F403  (schema, FormBuilder, hộp thoại, màu)
 from qt_forms import (GROUP_TABS, SETTINGS_TABS, TARGET_FIELDS, INT_KEYS, MODE_ITEMS, JSON_FILTER, VARS_HELP,
-                      SectionCard, FormBuilder, PathEdit, MultiCombo, Badge, pal, muted_color, fade_in, norm_group,
-                      scope_visible, ask2, ask3, warn, choose, GREEN, RED, AMBER)
+                      SectionCard, Card, DotPage, FormBuilder, PathEdit, MultiCombo, Badge, pal, muted_color, fade_in, norm_group,
+                      scope_visible, CREAM, COCOA, ask2, ask3, warn, choose, GREEN, RED, AMBER)
 
 STATE_STYLE = {
     core.STATE_STOPPED:  ("Đã dừng", "off"),
@@ -163,7 +163,7 @@ class TabbedForm(QWidget):
 # ============================================================
 # TRANG 1: BẢNG ĐIỀU KHIỂN
 # ============================================================
-class GroupCardW(SimpleCardWidget):
+class GroupCardW(Card):
     def __init__(self, app, g, index=0):
         super().__init__()
         self.app, self.g, self.gid = app, g, g["id"]
@@ -174,7 +174,7 @@ class GroupCardW(SimpleCardWidget):
         root.setSpacing(0)
         self.bar = QFrame(self)
         self.bar.setFixedWidth(5)
-        self.bar.setStyleSheet("background:transparent;border-top-left-radius:8px;border-bottom-left-radius:8px;")
+        self.bar.setStyleSheet("background:transparent;border-top-left-radius:16px;border-bottom-left-radius:16px;")
         root.addWidget(self.bar)
         body = QVBoxLayout()
         body.setContentsMargins(18, 14, 18, 14)
@@ -277,7 +277,7 @@ class GroupCardW(SimpleCardWidget):
         if live != self._live:
             self._live = live
             self.bar.setStyleSheet(("background:#FF7AB6;" if live else "background:transparent;")
-                                   + "border-top-left-radius:8px;border-bottom-left-radius:8px;")
+                                   + "border-top-left-radius:16px;border-bottom-left-radius:16px;")
         shown = (state, running if not self.enabled else None)
         if shown != self._state:
             text, key = STATE_STYLE.get(state, STATE_STYLE[core.STATE_STOPPED])
@@ -308,7 +308,7 @@ class GroupCardW(SimpleCardWidget):
             self.b_restart.setEnabled(running)
 
 
-class DashboardPage(QWidget):
+class DashboardPage(DotPage):
     def __init__(self, app):
         super().__init__()
         self.setObjectName("dashboard")
@@ -384,7 +384,7 @@ class DashboardPage(QWidget):
 # ============================================================
 # TRANG 2: NHÓM
 # ============================================================
-class TargetCard(SimpleCardWidget):
+class TargetCard(Card):
     """1 phiên live thêm = 1 token + cài đặt YouTube riêng."""
 
     def __init__(self, page, data):
@@ -419,7 +419,7 @@ class TargetCard(SimpleCardWidget):
         return d
 
 
-class GroupsPage(QWidget):
+class GroupsPage(DotPage):
     def __init__(self, app):
         super().__init__()
         self.setObjectName("groups")
@@ -429,7 +429,7 @@ class GroupsPage(QWidget):
         root.setSpacing(16)
 
         # --- danh sách bên trái ---
-        left = SimpleCardWidget(self)
+        left = Card(self)
         left.setFixedWidth(250)
         lv = QVBoxLayout(left)
         lv.setContentsMargins(12, 14, 12, 12)
@@ -1053,7 +1053,7 @@ class NewGroupDialog(MessageBoxBase):
 # ============================================================
 # TRANG 3: NHẬT KÝ
 # ============================================================
-class LogPage(QWidget):
+class LogPage(DotPage):
     MAX = 4000
 
     def __init__(self, app):
@@ -1150,7 +1150,7 @@ class LogPage(QWidget):
 # ============================================================
 # TRANG 4: LOG STREAM (streamlink / ffmpeg)
 # ============================================================
-class ProcLogPage(QWidget):
+class ProcLogPage(DotPage):
     MAX = core.PROC_LOG_MAX
     VIEWS = [("Cả hai (chia đôi)", "both"), ("Chỉ streamlink", "streamlink"), ("Chỉ ffmpeg", "ffmpeg")]
 
@@ -1329,7 +1329,7 @@ class ProcLogPage(QWidget):
 # ============================================================
 # TRANG 5: CÀI ĐẶT
 # ============================================================
-class SettingsPage(QWidget):
+class SettingsPage(DotPage):
     def __init__(self, app):
         super().__init__()
         self.setObjectName("settings")
@@ -1456,7 +1456,7 @@ class SettingsPage(QWidget):
 # ============================================================
 # TRANG 6: GIỚI THIỆU
 # ============================================================
-class AboutPage(QWidget):
+class AboutPage(DotPage):
     def __init__(self, app):
         super().__init__()
         self.setObjectName("about")
@@ -1464,7 +1464,7 @@ class AboutPage(QWidget):
         v.setContentsMargins(30, 20, 20, 12)
         v.setSpacing(12)
         v.addWidget(page_header("Giới thiệu"))
-        card = SimpleCardWidget(self)
+        card = Card(self)
         cv = QVBoxLayout(card)
         cv.setContentsMargins(28, 24, 28, 24)
         cv.setSpacing(6)
@@ -1505,6 +1505,7 @@ class App(FluentWindow):
         self.proc_gid = None
         self._tick_n = 0
         self.apply_theme(rebuild=False)
+        self.setCustomBackgroundColor(QColor(CREAM['bg']), QColor(COCOA['bg']))
         self.setWindowTitle("NekoRecord" + ("" if core.APP_VERSION == "dev" else f" {core.APP_VERSION}"))
         for ico in (core.resource_path("icon.ico"), os.path.join(core.app_dir(), "icon.ico"), core.resource_path("logo.png")):
             if os.path.isfile(ico):
@@ -1546,7 +1547,7 @@ class App(FluentWindow):
             QTimer.singleShot(1500, self.start_all)
 
     def apply_theme(self, rebuild=True):
-        mode = self.cfg["settings"].get("appearance", "dark")
+        mode = self.cfg["settings"].get("appearance", "light")
         setTheme(Theme.AUTO if mode == "system" else (Theme.LIGHT if mode == "light" else Theme.DARK))
         setThemeColor(ACCENT)
 
@@ -1722,9 +1723,10 @@ def main():
     except Exception:
         pass
     app = QApplication(sys.argv)
-    f = QFont("Segoe UI", 10)
-    if not core.IS_WIN:
-        f = app.font()
+    from PyQt5.QtGui import QFontDatabase
+    fams = set(QFontDatabase().families())
+    pick = next((n for n in ("Nunito", "Quicksand", "Segoe UI Variable", "Segoe UI") if n in fams), None)
+    f = QFont(pick, 10) if pick else app.font()
     app.setFont(f)
     win = App()
     win.show()

@@ -7,6 +7,7 @@ Không import tkinter.
 
 import os
 
+from PyQt5.QtGui import QPainter, QColor, QPen
 from PyQt5.QtCore import Qt, QPropertyAnimation, QEasingCurve, pyqtSignal, QTimer
 from PyQt5.QtWidgets import (QLabel, QWidget, QVBoxLayout, QHBoxLayout, QFileDialog, QGraphicsOpacityEffect, QFrame)
 from qfluentwidgets import (BodyLabel, CaptionLabel, StrongBodyLabel, SubtitleLabel, LineEdit, PlainTextEdit, ComboBox,
@@ -28,7 +29,7 @@ CAT = [("Giải trí", "24"), ("Âm nhạc", "10"), ("Trò chơi", "20"), ("Con 
        ("Tin tức & Chính trị", "25"), ("Giáo dục", "27"), ("Khoa học & Công nghệ", "28"),
        ("Thể thao", "17"), ("Phim & Hoạt hình", "1"), ("Hài kịch", "23"), ("Du lịch & Sự kiện", "19"),
        ("Thú cưng & Động vật", "15"), ("Xe cộ", "2"), ("Phong cách sống", "26")]
-QUAL = [(x, x) for x in ("uhd", "origin", "best", "hd", "sd", "ld", "audio_only", "worst")]
+QUAL = [(x, x) for x in ("best", "h265_sd", "h264_hd", "h265_hd", "h265_hd_60", "h265_uhd_60", "h264_origin", "h265_origin", "uhd", "origin", "hd", "sd", "ld", "audio_only", "worst")]
 APPEAR = [("Tối", "dark"), ("Sáng", "light"), ("Theo hệ thống", "system")]
 WEB_HOSTS = [("Mọi địa chỉ (0.0.0.0)", "0.0.0.0"), ("Chỉ trên máy này (127.0.0.1)", "127.0.0.1")]
 WM_CORNERS = [("Góc phải dưới", "br"), ("Góc trái dưới", "bl"), ("Góc phải trên", "tr"), ("Góc trái trên", "tl")]
@@ -59,7 +60,7 @@ GROUP_TABS = [
             ("tiktok_username", "TikTok username", "str", None,
              "Không cần @ — ví dụ: new.world.019 (dán cả link TikTok cũng được). Cho phép 2 nhóm trùng username."),
             ("quality", "Chất lượng (streamlink)", "combo_edit", [DEF] + QUAL,
-             "uhd / origin / best / hd / sd … hoặc gõ tuỳ ý. Áp dụng cho cả live YouTube lẫn quay file."),
+             "best (mặc định), h265_sd, h264_hd, h265_hd, h265_hd_60, h265_uhd_60, h264_origin, h265_origin … hoặc gõ tuỳ ý. Áp dụng cho cả live YouTube lẫn quay file."),
             ("cookies_file", "File cookies TikTok", "file", {"filter": COOKIE_FILTER, "rel": True, "clear": True, "initdir": core.COOKIE_DIR},
              "Tuỳ chọn — file cookies.txt (Netscape) dùng cho dò live và lấy luồng. Để trống = không dùng."),
         ]),
@@ -281,6 +282,41 @@ def pal(key):
     return t[key]
 
 
+# Bảng màu “kem” giống WebUI
+CREAM = {"bg": "#FFFDF9", "dot": "#F2E9DB", "card": "#FFFFFF", "line": "#F0EAE1"}
+COCOA = {"bg": "#241C1A", "dot": "#2F2522", "card": "#352A27", "line": "#4A3B35"}
+
+
+def cream():
+    return COCOA if isDarkTheme() else CREAM
+
+
+class Card(SimpleCardWidget):
+    """Thẻ trắng bo tròn viền kem — giống thẻ của WebUI."""
+
+    def paintEvent(self, e):
+        c = cream()
+        p = QPainter(self)
+        p.setRenderHint(QPainter.Antialiasing)
+        p.setBrush(QColor(c["card"]))
+        p.setPen(QPen(QColor(c["line"]), 1.6))
+        p.drawRoundedRect(self.rect().adjusted(1, 1, -1, -1), 18, 18)
+
+
+class DotPage(QWidget):
+    """Trang nền kem có chấm bi như WebUI."""
+
+    def paintEvent(self, e):
+        c = cream()
+        p = QPainter(self)
+        p.fillRect(self.rect(), QColor(c["bg"]))
+        p.setPen(QPen(QColor(c["dot"]), 2.2, Qt.SolidLine, Qt.RoundCap))
+        step = 22
+        for y in range(11, self.height(), step):
+            for x in range(11, self.width(), step):
+                p.drawPoint(x, y)
+
+
 def muted_color():
     return "#B9B0C4" if isDarkTheme() else "#7C7488"
 
@@ -421,7 +457,7 @@ class EditCombo(EditableComboBox):
 # ============================================================
 # FORM
 # ============================================================
-class SectionCard(SimpleCardWidget):
+class SectionCard(Card):
     """1 mục = 1 thẻ bo góc: tiêu đề + các dòng (nhãn, ô nhập, ghi chú)."""
 
     def __init__(self, title, parent=None):

@@ -75,7 +75,7 @@ CAT = [("Giải trí", "24"), ("Âm nhạc", "10"), ("Trò chơi", "20"), ("Con 
        ("Tin tức & Chính trị", "25"), ("Giáo dục", "27"), ("Khoa học & Công nghệ", "28"),
        ("Thể thao", "17"), ("Phim & Hoạt hình", "1"), ("Hài kịch", "23"), ("Du lịch & Sự kiện", "19"),
        ("Thú cưng & Động vật", "15"), ("Xe cộ", "2"), ("Phong cách sống", "26")]
-QUAL = [(x, x) for x in ("uhd", "origin", "best", "hd", "sd", "ld", "audio_only", "worst")]
+QUAL = [(x, x) for x in ("best", "h265_sd", "h264_hd", "h265_hd", "h265_hd_60", "h265_uhd_60", "h264_origin", "h265_origin", "uhd", "origin", "hd", "sd", "ld", "audio_only", "worst")]
 APPEAR = [("Tối", "dark"), ("Sáng", "light"), ("Theo hệ thống", "system")]
 WEB_HOSTS = [("Mọi địa chỉ (0.0.0.0)", "0.0.0.0"), ("Chỉ trên máy này (127.0.0.1)", "127.0.0.1")]
 WM_CORNERS = [("Góc phải dưới", "br"), ("Góc trái dưới", "bl"), ("Góc phải trên", "tr"), ("Góc trái trên", "tl")]
@@ -2224,7 +2224,7 @@ class App:
 
     # ---- dựng giao diện (gọi lại khi đổi Sáng/Tối) ----
     def build(self):
-        dark = apply_theme(self.cfg["settings"].get("appearance", "dark"))
+        dark = apply_theme(self.cfg["settings"].get("appearance", "light"))
         self.dark = dark
         r = self.root
         r.configure(bg=T["bg"])
@@ -2324,7 +2324,7 @@ class App:
 
     def reapply_theme(self, toast=None):
         """Trả True nếu đã dựng lại giao diện (đổi Sáng/Tối)."""
-        want = apply_theme(self.cfg["settings"].get("appearance", "dark"))
+        want = apply_theme(self.cfg["settings"].get("appearance", "light"))
         if want == self.dark:
             return False
 
