@@ -730,7 +730,7 @@ class StateStore:
         if not isinstance(e, dict):
             return {"bids": {"main": e}, "pid": None}
         if "bids" in e:
-            return {"bids": e.get("bids") or {}, "pid": e.get("pid")}
+            return {"bids": e.get("bids") or {}, "pid": e.get("pid"), "since_ts": e.get("since_ts")}
         bid = e.get("bid") or e.get("broadcast_id")
         return {"bids": {"main": bid} if bid else {}, "pid": e.get("pid")}
 
