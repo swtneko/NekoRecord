@@ -204,6 +204,7 @@ DEFAULT_SETTINGS = {
     # app
     "appearance": "light",
     "auto_start": False,
+    "auto_update_check": True,      # mỗi lần mở app tự kiểm tra bản mới trên GitHub
     # điều khiển từ xa qua web (điện thoại / trình duyệt)
     "web_enabled":  False,
     "web_host":     "0.0.0.0",

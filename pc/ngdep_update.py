@@ -1,0 +1,127 @@
+# -*- coding: utf-8 -*-
+"""Tự cập nhật NekoRecord PC từ GitHub Releases (repo swtneko/NekoRecord) — giống cách app Android kiểm tra."""
+
+import json
+import os
+import re
+import subprocess
+import sys
+import urllib.request
+
+import ngdep_core as core
+
+REPO = "swtneko/NekoRecord"
+API = f"https://api.github.com/repos/{REPO}/releases?per_page=20"
+UA = "NekoRecord-PC-Updater"
+
+
+def build_number(version):
+    """'020209.208' -> 208 ; 'dev' -> 0."""
+    m = re.findall(r"\d+", str(version or ""))
+    return int(m[-1]) if m and str(version) != "dev" else 0
+
+
+def frozen_exe():
+    return sys.executable if getattr(sys, "frozen", False) else ""
+
+
+def wanted_asset():
+    """Tên file release hợp với máy này: bản Win7 hay bản Win10/11 (hay bản Linux)."""
+    if not core.IS_WIN:
+        return "NekoRecord-linux-x86_64.tar.gz"
+    exe = os.path.basename(frozen_exe()).lower()
+    if "win7" in exe or sys.version_info < (3, 9):
+        return "NekoRecord-win7.exe"
+    return "NekoRecord.exe"
+
+
+def can_self_update():
+    return core.IS_WIN and bool(frozen_exe())
+
+
+def _get(url, timeout=20):
+    req = urllib.request.Request(url, headers={"User-Agent": UA, "Accept": "application/vnd.github+json"})
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+        return r.read()
+
+
+def check():
+    """Trả dict: current, latest, newer, tag, url, name, size, notes. Ném lỗi nếu không có mạng."""
+    cur = build_number(core.APP_VERSION)
+    want = wanted_asset()
+    best = None
+    for rel in json.loads(_get(API).decode("utf-8")):
+        if rel.get("draft") or rel.get("prerelease"):
+            continue
+        n = build_number(rel.get("tag_name"))
+        asset = next((a for a in rel.get("assets", []) if a.get("name") == want), None)
+        if not asset or not n:
+            continue
+        if best is None or n > best["latest"]:
+            best = {"latest": n, "tag": rel.get("tag_name"), "url": asset["browser_download_url"],
+                    "name": asset["name"], "size": asset.get("size", 0), "notes": (rel.get("body") or "").strip()}
+    if best is None:
+        raise RuntimeError("Chưa có bản phát hành nào kèm file " + want)
+    best["current"] = cur
+    best["newer"] = cur > 0 and best["latest"] > cur
+    best["dev"] = cur == 0
+    return best
+
+
+def download(url, dest, progress=None, cancel=lambda: False):
+    req = urllib.request.Request(url, headers={"User-Agent": UA})
+    tmp = dest + ".part"
+    with urllib.request.urlopen(req, timeout=30) as r, open(tmp, "wb") as f:
+        total = int(r.headers.get("Content-Length") or 0)
+        done = 0
+        while True:
+            chunk = r.read(256 * 1024)
+            if not chunk:
+                break
+            if cancel():
+                raise RuntimeError("Đã huỷ tải")
+            f.write(chunk)
+            done += len(chunk)
+            if progress:
+                progress(done, total)
+    if total and done != total:
+        raise RuntimeError("Tải không đủ dung lượng, thử lại")
+    with open(tmp, "rb") as f:
+        if f.read(2) != b"MZ":
+            raise RuntimeError("File tải về không phải file chạy của Windows")
+    os.replace(tmp, dest)
+
+
+def cleanup_old():
+    """Xoá file .old còn sót sau lần cập nhật trước."""
+    exe = frozen_exe()
+    if exe and os.path.exists(exe + ".old"):
+        try:
+            os.remove(exe + ".old")
+        except OSError:
+            pass
+
+
+def apply_and_restart(new_file):
+    """Thay exe đang chạy bằng file mới rồi mở lại. Windows cho đổi tên exe đang chạy nên đổi tên -> .old."""
+    exe = frozen_exe()
+    if not (core.IS_WIN and exe):
+        raise RuntimeError("Chỉ tự cập nhật được bản .exe trên Windows")
+    old = exe + ".old"
+    if os.path.exists(old):
+        try:
+            os.remove(old)
+        except OSError:
+            pass
+    os.replace(exe, old)
+    try:
+        os.replace(new_file, exe)
+    except Exception:
+        os.replace(old, exe)          # hoàn tác nếu thất bại
+        raise
+    env = {k: v for k, v in os.environ.items() if not k.startswith("_MEI") and k != "_PYI_APPLICATION_HOME_DIR"}
+    env["PYINSTALLER_RESET_ENVIRONMENT"] = "1"
+    # chờ tiến trình cũ thoát hẳn (onefile dọn thư mục tạm) rồi mới mở bản mới
+    cmd = f'ping -n 4 127.0.0.1 >nul & start "" "{exe}"'
+    flags = 0x00000008 | 0x00000200 | 0x08000000   # DETACHED | NEW_PROCESS_GROUP | NO_WINDOW
+    subprocess.Popen(["cmd", "/c", cmd], env=env, creationflags=flags, close_fds=True, cwd=os.path.dirname(exe))

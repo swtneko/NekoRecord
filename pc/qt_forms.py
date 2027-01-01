@@ -238,6 +238,13 @@ SETTINGS_TABS = [
     ]),
 ]
 
+SETTINGS_TABS.append(("update", "Cập nhật", [
+    ("Tự động", [
+        ("auto_update_check", "Tự kiểm tra cập nhật khi mở app", "switch", None,
+         "Chỉ báo có bản mới, không tự cài. Có thể kiểm tra tay ở Bảng điều khiển hoặc ngay tại đây."),
+    ]),
+]))
+
 INT_KEYS = {"poll_interval": 1, "poll_jitter": 0, "stagger_delay": 0, "retry_interval": 1, "retry_count": 1, "web_port": 1,
             "watermark_width": 1, "watermark_margin": 0, "watermark_bitrate": 200}
 

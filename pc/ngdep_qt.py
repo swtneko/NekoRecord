@@ -16,16 +16,17 @@ import time
 import webbrowser
 
 from PyQt5.QtCore import Qt, QTimer, QSize, QUrl
-from PyQt5.QtGui import QColor, QIcon, QPixmap, QFont, QDesktopServices
+from PyQt5.QtGui import QPainter, QPen, QColor, QIcon, QPixmap, QFont, QDesktopServices
 from PyQt5.QtWidgets import (QApplication, QWidget, QVBoxLayout, QHBoxLayout, QStackedWidget, QFileDialog, QFrame,
                              QListWidgetItem)
 from qfluentwidgets import (FluentWindow, NavigationItemPosition, FluentIcon as FIF, setTheme, Theme, setThemeColor,
                             PushButton, PrimaryPushButton, ToolButton, TransparentToolButton, LineEdit, PlainTextEdit,
                             ComboBox, SwitchButton, SegmentedWidget, SimpleCardWidget, SmoothScrollArea, BodyLabel,
                             CaptionLabel, StrongBodyLabel, SubtitleLabel, TitleLabel, InfoBar, InfoBarPosition,
-                            MessageBoxBase, ListWidget, HyperlinkButton, isDarkTheme, qconfig, setFont)
+                            MessageBoxBase, ListWidget, ProgressBar, HyperlinkButton, isDarkTheme, qconfig, setFont)
 
 import ngdep_core as core
+import ngdep_update
 import ngdep_web
 from qt_forms import *  # noqa: F401,F403  (schema, FormBuilder, hộp thoại, màu)
 from qt_forms import (GROUP_TABS, SETTINGS_TABS, TARGET_FIELDS, INT_KEYS, MODE_ITEMS, JSON_FILTER, VARS_HELP,
@@ -158,6 +159,82 @@ class TabbedForm(QWidget):
         self.pivot.setCurrentItem(key)
         if animate:
             fade_in(self.pages[key][0], 0, 220)
+
+
+
+# ============================================================
+# CẬP NHẬT
+# ============================================================
+class UpdateBanner(Card):
+    """Thanh báo có bản mới ở Bảng điều khiển."""
+
+    def __init__(self, app):
+        super().__init__()
+        self.app = app
+        h = QHBoxLayout(self)
+        h.setContentsMargins(18, 10, 18, 10)
+        h.setSpacing(12)
+        self.lb = StrongBodyLabel("", self)
+        h.addWidget(self.lb, 1)
+        self.pb = ProgressBar(self)
+        self.pb.setFixedWidth(180)
+        self.pb.hide()
+        h.addWidget(self.pb)
+        self.btn = PrimaryPushButton("Cập nhật ngay", self, FIF.DOWNLOAD)
+        self.btn.clicked.connect(app.install_update)
+        h.addWidget(self.btn)
+        self.hide()
+
+    def paintEvent(self, e):
+        p = QPainter(self)
+        p.setRenderHint(QPainter.Antialiasing)
+        bg, _, line = pal("tr")
+        p.setBrush(QColor(bg))
+        p.setPen(QPen(QColor(line), 1.6))
+        p.drawRoundedRect(self.rect().adjusted(1, 1, -1, -1), 18, 18)
+
+
+class UpdateCard(Card):
+    """Thẻ chi tiết trong Cài đặt → Cập nhật."""
+
+    def __init__(self, app):
+        super().__init__()
+        self.app = app
+        v = QVBoxLayout(self)
+        v.setContentsMargins(22, 16, 22, 18)
+        v.setSpacing(6)
+        v.addWidget(SubtitleLabel("Phiên bản", self))
+        self.cur = BodyLabel("", self)
+        v.addWidget(self.cur)
+        self.st = StrongBodyLabel("", self)
+        v.addWidget(self.st)
+        self.pb = ProgressBar(self)
+        self.pb.hide()
+        v.addWidget(self.pb)
+        row = QHBoxLayout()
+        self.b_check = PushButton("Kiểm tra cập nhật", self, FIF.SYNC)
+        self.b_check.clicked.connect(lambda: app.check_update(True))
+        self.b_inst = PrimaryPushButton("Tải và cài bản mới", self, FIF.DOWNLOAD)
+        self.b_inst.clicked.connect(app.install_update)
+        self.b_inst.hide()
+        self.b_page = PushButton("Mở trang phát hành", self, FIF.LINK)
+        self.b_page.clicked.connect(lambda: webbrowser.open(f"https://github.com/{ngdep_update.REPO}/releases"))
+        for b in (self.b_check, self.b_inst, self.b_page):
+            row.addWidget(b)
+        row.addStretch(1)
+        v.addLayout(row)
+        self.notes_t = StrongBodyLabel("Nội dung bản mới", self)
+        self.notes_t.hide()
+        v.addWidget(self.notes_t)
+        self.notes = PlainTextEdit(self)
+        self.notes.setReadOnly(True)
+        self.notes.setFixedHeight(150)
+        self.notes.hide()
+        v.addWidget(self.notes)
+        self.hint = CaptionLabel("", self)
+        self.hint.setWordWrap(True)
+        self.hint.setTextColor("#7C7488", "#B9B0C4")
+        v.addWidget(self.hint)
 
 
 # ============================================================
@@ -330,7 +407,12 @@ class DashboardPage(DotPage):
         b2.clicked.connect(app.stop_all)
         top.addWidget(b1)
         top.addWidget(b2)
+        bu = PushButton("Kiểm tra cập nhật", self, FIF.UPDATE)
+        bu.clicked.connect(lambda: app.check_update(True))
+        top.addWidget(bu)
         v.addLayout(top)
+        self.banner = UpdateBanner(app)
+        v.addWidget(self.banner)
         self.say = CaptionLabel("", self)
         self.say.setTextColor("#7C7488", "#B9B0C4")
         v.addWidget(self.say)
@@ -1354,6 +1436,9 @@ class SettingsPage(DotPage):
         self.form = FormBuilder()
         for tid, title, sections in SETTINGS_TABS:
             self.tabs.add_tab(tid, title)
+            if tid == "update":
+                self.upd_card = UpdateCard(app)
+                self.tabs.add_card(tid, self.upd_card)
             for sec_title, fields in sections:
                 card = SectionCard(sec_title)
                 for f in fields:
@@ -1506,6 +1591,8 @@ class App(FluentWindow):
         self.log_entries = []
         self.proc_gid = None
         self._tick_n = 0
+        self._force_close = False
+        self.upd = {"phase": "idle", "info": None, "done": 0, "total": 0, "err": None}
         self.fix_titlebar()
         self.setCustomBackgroundColor(QColor(CREAM['bg']), QColor(COCOA['bg']))
         self.setWindowTitle("NekoRecord" + ("" if core.APP_VERSION == "dev" else f" {core.APP_VERSION}"))
@@ -1546,6 +1633,10 @@ class App(FluentWindow):
         self.trim_timer.timeout.connect(trim_memory)
         self.trim_timer.start(30000)
         qconfig.themeChanged.connect(lambda *_: QTimer.singleShot(50, self._theme_changed))
+        ngdep_update.cleanup_old()
+        self.refresh_update_ui()
+        if self.cfg["settings"].get("auto_update_check", True):
+            QTimer.singleShot(3000, lambda: self.check_update(False))
         if self.cfg["settings"].get("auto_start"):
             QTimer.singleShot(1500, self.start_all)
 
@@ -1593,6 +1684,130 @@ class App(FluentWindow):
             self.dashboard.rebuild()
         except Exception:
             pass
+
+    # ---- cập nhật ----
+    def check_update(self, manual=False):
+        if self.upd["phase"] in ("checking", "downloading"):
+            return
+        self.upd["phase"] = "checking"
+        self.refresh_update_ui()
+
+        def work():
+            try:
+                info, err = ngdep_update.check(), None
+            except Exception as e:
+                info, err = None, str(e)[:160]
+            self.post(lambda: self._update_result(info, err, manual))
+        threading.Thread(target=work, daemon=True).start()
+
+    def _update_result(self, info, err, manual):
+        self.upd["phase"] = "idle"
+        self.upd["err"] = err
+        if info:
+            self.upd["info"] = info
+            if info["newer"]:
+                toast(self, f"Có bản mới {info['tag']} — bấm “Cập nhật ngay” ở Bảng điều khiển", "info")
+            elif manual:
+                toast(self, "Bạn đang dùng bản mới nhất" if not info["dev"] else
+                      "Bản chạy từ mã nguồn (dev) nên không so sánh phiên bản", "success")
+        elif manual:
+            toast(self, f"Không kiểm tra được: {err}", "warn")
+        self.refresh_update_ui()
+
+    def refresh_update_ui(self):
+        u, info = self.upd, self.upd.get("info")
+        ph = u["phase"]
+        newer = bool(info and info["newer"])
+        ver = "dev" if core.APP_VERSION == "dev" else core.APP_VERSION
+        card, ban = self.settings_page.upd_card, self.dashboard.banner
+        card.cur.setText(f"Đang dùng: {ver}   ·   file: {ngdep_update.wanted_asset()}")
+        if ph == "checking":
+            st = "Đang kiểm tra…"
+        elif ph == "downloading":
+            d, t = u["done"], u["total"]
+            st = f"Đang tải… {d / 1048576:.1f}/{t / 1048576:.1f} MB" if t else f"Đang tải… {d / 1048576:.1f} MB"
+        elif u.get("err") and not info:
+            st = f"Không kiểm tra được: {u['err']}"
+        elif newer:
+            st = f"Có bản mới: {info['tag']} (bạn đang dùng bản {info['current']})"
+        elif info:
+            st = "Bạn đang dùng bản mới nhất ✓" if not info["dev"] else f"Bản dev — bản mới nhất trên GitHub: {info['tag']}"
+        else:
+            st = "Chưa kiểm tra"
+        card.st.setText(st)
+        busy = ph in ("checking", "downloading")
+        card.b_check.setEnabled(not busy)
+        card.b_inst.setVisible(newer)
+        card.b_inst.setEnabled(not busy)
+        card.b_inst.setText("Tải và cài bản mới" if ngdep_update.can_self_update() else "Mở trang tải về")
+        card.pb.setVisible(ph == "downloading")
+        card.notes_t.setVisible(newer)
+        card.notes.setVisible(newer)
+        if newer:
+            card.notes.setPlainText(info.get("notes", ""))
+        card.hint.setText("App tự thay file .exe rồi mở lại. Nhóm đang LIVE vẫn chạy ngầm và tự nối lại sau khi mở."
+                          if ngdep_update.can_self_update() else
+                          "Chỉ bản .exe đóng gói sẵn trên Windows mới tự cập nhật; bản khác sẽ mở trang tải về.")
+        if ph == "downloading" and u["total"]:
+            card.pb.setValue(int(u["done"] * 100 / u["total"]))
+            ban.pb.setValue(int(u["done"] * 100 / u["total"]))
+        ban.pb.setVisible(ph == "downloading")
+        ban.btn.setEnabled(not busy)
+        ban.setVisible(newer or ph == "downloading")
+        if newer or ph == "downloading":
+            ban.lb.setText(st if ph == "downloading" else f"🎉 Có bản mới {info['tag']} — bạn đang dùng bản {info['current']}")
+
+    def install_update(self):
+        info = self.upd.get("info")
+        if not (info and info["newer"]) or self.upd["phase"] == "downloading":
+            return
+        if not ngdep_update.can_self_update():
+            webbrowser.open(f"https://github.com/{ngdep_update.REPO}/releases/tag/{info['tag']}")
+            return
+        live = self.engine.any_live()
+        msg = (f"Tải {info['tag']} ({info['size'] / 1048576:.0f} MB) rồi thay app và mở lại.\n\n"
+               + ("Đang có nhóm LIVE: stream vẫn chạy ngầm, app mở lại sẽ tự nối." if live else
+                  "Các nhóm đang theo dõi sẽ được dừng giám sát trước khi mở lại."))
+        if not ask2(self, "Cập nhật NekoRecord", msg, "Cập nhật", "Để sau"):
+            return
+        exe = ngdep_update.frozen_exe()
+        dest = exe + ".new"
+        self.upd.update(phase="downloading", done=0, total=info["size"], err=None)
+        self.refresh_update_ui()
+        last = [0.0]
+
+        def prog(d, t):
+            if time.time() - last[0] > 0.15 or d == t:
+                last[0] = time.time()
+                self.post(lambda: (self.upd.update(done=d, total=t or self.upd["total"]), self.refresh_update_ui()))
+
+        def work():
+            try:
+                ngdep_update.download(info["url"], dest, prog)
+                self.post(lambda: self._update_downloaded(dest))
+            except Exception as e:
+                msg_ = str(e)[:160]
+
+                def fail():
+                    self.upd.update(phase="idle", err=msg_)
+                    toast(self, f"Cập nhật lỗi: {msg_}", "error")
+                    self.refresh_update_ui()
+                self.post(fail)
+        threading.Thread(target=work, daemon=True).start()
+
+    def _update_downloaded(self, dest):
+        try:
+            self.engine.stop_all(False)
+            self.web.stop()
+            self._force_close = True
+            ngdep_update.apply_and_restart(dest)
+        except Exception as e:
+            self._force_close = False
+            self.upd.update(phase="idle", err=str(e)[:160])
+            toast(self, f"Không thay được file: {e}", "error")
+            self.refresh_update_ui()
+            return
+        QApplication.quit()
 
     def _page_changed(self, _):
         w = self.stackedWidget.currentWidget()
@@ -1725,6 +1940,9 @@ class App(FluentWindow):
             webbrowser.open(f"https://www.youtube.com/watch?v={bid}")
 
     def closeEvent(self, e):
+        if self._force_close:
+            e.accept()
+            return
         if self.engine.any_running():
             if self.engine.any_live():
                 r = ask3(self, "Thoát",
