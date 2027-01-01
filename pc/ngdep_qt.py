@@ -1717,7 +1717,10 @@ class App(FluentWindow):
         self.refresh_update_ui()
         if self.cfg["settings"].get("auto_update_check", True):
             QTimer.singleShot(3000, lambda: self.check_update(False))
-        if self.cfg["settings"].get("auto_start"):
+        resume = core.pop_resume()
+        if resume:
+            QTimer.singleShot(1500, lambda: self.engine.resume_ids(resume))
+        elif self.cfg["settings"].get("auto_start"):
             QTimer.singleShot(1500, self.start_all)
 
     @staticmethod
@@ -1883,11 +1886,16 @@ class App(FluentWindow):
         msg = (f"Đã tải xong {info.get('tag', 'bản mới')}.\n\nCập nhật luôn? App sẽ tự tắt, thay bản mới rồi tự mở lại.\n"
                + ("Nhóm đang LIVE: stream vẫn chạy ngầm, app mở lại sẽ tự nối." if live else
                   "Các nhóm đang theo dõi sẽ dừng giám sát trong lúc cập nhật."))
-        if not ask2(self, "Cập nhật NekoRecord", msg, "Cập nhật luôn", "Để sau"):
+        msg = (f"Đã tải xong {info.get('tag', 'bản mới')}.\n\nApp sẽ tự tắt, thay bản mới rồi tự mở lại.\n\n"
+               "• Giữ tiến trình: ffmpeg/streamlink đang live hoặc đang quay vẫn chạy tiếp, bản mới tự nối lại và chạy lại các nhóm đang chạy (không mất đoạn nào).\n"
+               "• Dừng hết: tắt luôn các tiến trình đang chạy rồi mới cập nhật.")
+        r = choose(self, "Cập nhật NekoRecord", msg, ["Cập nhật, giữ tiến trình", "Cập nhật và dừng hết"], "Để sau")
+        if r is None:
             toast(self, "Đã lưu bản mới — bấm “Cài bản đã tải” khi nào bạn muốn", "info")
             return
         try:
-            self.engine.stop_all(False)
+            core.save_resume(self.engine.running_ids())
+            self.engine.stop_all(r == 1)
             self.web.stop()
             self._force_close = True
             ngdep_update.apply_and_restart(dest)

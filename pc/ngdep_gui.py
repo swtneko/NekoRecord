@@ -2285,7 +2285,10 @@ class App:
         ngdep_update.cleanup_old()
         if self.cfg["settings"].get("auto_update_check", True):
             root.after(4000, lambda: self.check_update(False))
-        if self.cfg["settings"].get("auto_start"):
+        resume = core.pop_resume()
+        if resume:
+            root.after(1500, lambda: self.engine.resume_ids(resume))
+        elif self.cfg["settings"].get("auto_start"):
             root.after(1500, self.start_all)
 
     # ---- dựng giao diện (gọi lại khi đổi Sáng/Tối) ----
@@ -2543,10 +2546,16 @@ class App:
         msg = (f"Đã tải xong {info.get('tag', 'bản mới')}.\n\nCập nhật luôn? App sẽ tự tắt, thay bản mới rồi tự mở lại.\n"
                + ("Nhóm đang LIVE: stream vẫn chạy ngầm, app mở lại sẽ tự nối." if live else
                   "Các nhóm đang theo dõi sẽ dừng giám sát trong lúc cập nhật."))
-        if not ask2(self, "Cập nhật NekoRecord", msg, "Cập nhật luôn", "Để sau"):
+        msg = (f"Đã tải xong {info.get('tag', 'bản mới')}.\n\nApp sẽ tự tắt, thay bản mới rồi tự mở lại.\n\n"
+               "• Giữ tiến trình: ffmpeg/streamlink đang live hoặc đang quay vẫn chạy tiếp, bản mới tự nối lại và chạy lại các nhóm đang chạy.\n"
+               "• Dừng hết: tắt luôn các tiến trình đang chạy rồi mới cập nhật.")
+        r = dialog(self, "Cập nhật NekoRecord", msg, ["Cập nhật, giữ tiến trình", "Cập nhật và dừng hết", "Để sau"],
+                   ["primary", "ghost", "ghost"])
+        if r not in (0, 1):
             return
         try:
-            self.engine.stop_all(False)
+            core.save_resume(self.engine.running_ids())
+            self.engine.stop_all(r == 1)
             self.web.stop()
             ngdep_update.apply_and_restart(dest)
         except Exception as e:

@@ -65,6 +65,30 @@ def resource_path(name):
     return os.path.join(base, name)
 
 
+def _resume_file():
+    return os.path.join(app_dir(), "resume_after_update.json")
+
+
+def save_resume(ids):
+    """Lưu danh sách nhóm đang chạy để bản mới tự chạy lại sau khi cập nhật."""
+    try:
+        with open(_resume_file(), "w", encoding="utf-8") as f:
+            json.dump(list(ids), f)
+    except Exception:
+        pass
+
+
+def pop_resume():
+    p = _resume_file()
+    try:
+        with open(p, encoding="utf-8") as f:
+            ids = json.load(f)
+        os.remove(p)
+        return [str(i) for i in ids] if isinstance(ids, list) else []
+    except Exception:
+        return []
+
+
 def app_dir():
     """Thư mục chứa exe (hoặc file .py khi chạy thử)."""
     if getattr(sys, "frozen", False):
@@ -2383,6 +2407,17 @@ class Engine:
             self.set_status(gid, STATE_STARTING, "Đang khởi động...", bid=None, since=None)
             w.start()
             return True
+
+    def running_ids(self):
+        return [gid for gid, w in self.workers.items() if w.is_alive()]
+
+    def resume_ids(self, ids):
+        """Chạy lại đúng các nhóm đang chạy trước khi cập nhật (giãn cách stagger_delay)."""
+        def work():
+            for gid in ids:
+                if self.group(gid) and not self.is_running(gid) and self.start_group(gid):
+                    time.sleep(float(self.cfg["settings"]["stagger_delay"]))
+        threading.Thread(target=work, daemon=True).start()
 
     def start_all(self):
         """Chạy các nhóm đang bật, giãn cách stagger_delay giữa các nhóm."""
