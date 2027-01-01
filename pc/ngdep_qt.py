@@ -1592,7 +1592,7 @@ class App(FluentWindow):
         self.proc_gid = None
         self._tick_n = 0
         self._force_close = False
-        self.upd = {"phase": "idle", "info": None, "done": 0, "total": 0, "err": None}
+        self.upd = {"phase": "idle", "info": None, "done": 0, "total": 0, "err": None, "ready": None}
         self.fix_titlebar()
         self.setCustomBackgroundColor(QColor(CREAM['bg']), QColor(COCOA['bg']))
         self.setWindowTitle("NekoRecord" + ("" if core.APP_VERSION == "dev" else f" {core.APP_VERSION}"))
@@ -1739,13 +1739,14 @@ class App(FluentWindow):
         card.b_check.setEnabled(not busy)
         card.b_inst.setVisible(newer)
         card.b_inst.setEnabled(not busy)
-        card.b_inst.setText("Tải và cài bản mới" if ngdep_update.can_self_update() else "Mở trang tải về")
+        ready = bool(u.get("ready")) and newer
+        card.b_inst.setText("Cài bản đã tải" if ready else ("Tải bản mới" if ngdep_update.can_self_update() else "Mở trang tải về"))
         card.pb.setVisible(ph == "downloading")
         card.notes_t.setVisible(newer)
         card.notes.setVisible(newer)
         if newer:
             card.notes.setPlainText(info.get("notes", ""))
-        card.hint.setText("App tự thay file .exe rồi mở lại. Nhóm đang LIVE vẫn chạy ngầm và tự nối lại sau khi mở."
+        card.hint.setText("Bấm “Tải bản mới”: app tải ngay trong này, xong sẽ hỏi có cập nhật luôn không. Đồng ý thì app tự tắt, thay bản mới và mở lại; nhóm đang LIVE vẫn chạy ngầm và tự nối."
                           if ngdep_update.can_self_update() else
                           "Chỉ bản .exe đóng gói sẵn trên Windows mới tự cập nhật; bản khác sẽ mở trang tải về.")
         if ph == "downloading" and u["total"]:
@@ -1753,6 +1754,7 @@ class App(FluentWindow):
             ban.pb.setValue(int(u["done"] * 100 / u["total"]))
         ban.pb.setVisible(ph == "downloading")
         ban.btn.setEnabled(not busy)
+        ban.btn.setText("Cài bản đã tải" if ready else "Cập nhật ngay")
         ban.setVisible(newer or ph == "downloading")
         if newer or ph == "downloading":
             ban.lb.setText(st if ph == "downloading" else f"🎉 Có bản mới {info['tag']} — bạn đang dùng bản {info['current']}")
@@ -1764,15 +1766,12 @@ class App(FluentWindow):
         if not ngdep_update.can_self_update():
             webbrowser.open(f"https://github.com/{ngdep_update.REPO}/releases/tag/{info['tag']}")
             return
-        live = self.engine.any_live()
-        msg = (f"Tải {info['tag']} ({info['size'] / 1048576:.0f} MB) rồi thay app và mở lại.\n\n"
-               + ("Đang có nhóm LIVE: stream vẫn chạy ngầm, app mở lại sẽ tự nối." if live else
-                  "Các nhóm đang theo dõi sẽ được dừng giám sát trước khi mở lại."))
-        if not ask2(self, "Cập nhật NekoRecord", msg, "Cập nhật", "Để sau"):
+        if self.upd.get("ready") and os.path.isfile(self.upd["ready"]):
+            self._update_downloaded(self.upd["ready"])
             return
         exe = ngdep_update.frozen_exe()
         dest = exe + ".new"
-        self.upd.update(phase="downloading", done=0, total=info["size"], err=None)
+        self.upd.update(phase="downloading", done=0, total=info["size"], err=None, ready=None)
         self.refresh_update_ui()
         last = [0.0]
 
@@ -1796,6 +1795,17 @@ class App(FluentWindow):
         threading.Thread(target=work, daemon=True).start()
 
     def _update_downloaded(self, dest):
+        """Tải xong -> hỏi có cập nhật luôn không. Đồng ý: đóng app, thay file, tự mở lại bản mới."""
+        self.upd.update(phase="idle", ready=dest)
+        self.refresh_update_ui()
+        info = self.upd.get("info") or {}
+        live = self.engine.any_live()
+        msg = (f"Đã tải xong {info.get('tag', 'bản mới')}.\n\nCập nhật luôn? App sẽ tự tắt, thay bản mới rồi tự mở lại.\n"
+               + ("Nhóm đang LIVE: stream vẫn chạy ngầm, app mở lại sẽ tự nối." if live else
+                  "Các nhóm đang theo dõi sẽ dừng giám sát trong lúc cập nhật."))
+        if not ask2(self, "Cập nhật NekoRecord", msg, "Cập nhật luôn", "Để sau"):
+            toast(self, "Đã lưu bản mới — bấm “Cài bản đã tải” khi nào bạn muốn", "info")
+            return
         try:
             self.engine.stop_all(False)
             self.web.stop()

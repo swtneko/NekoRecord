@@ -95,11 +95,12 @@ def download(url, dest, progress=None, cancel=lambda: False):
 def cleanup_old():
     """Xoá file .old còn sót sau lần cập nhật trước."""
     exe = frozen_exe()
-    if exe and os.path.exists(exe + ".old"):
-        try:
-            os.remove(exe + ".old")
-        except OSError:
-            pass
+    for ext in (".old", ".new", ".new.part"):
+        if exe and os.path.exists(exe + ext):
+            try:
+                os.remove(exe + ext)
+            except OSError:
+                pass
 
 
 def apply_and_restart(new_file):
