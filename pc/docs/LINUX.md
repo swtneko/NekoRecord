@@ -16,7 +16,7 @@ Trên VPS Ubuntu 22.04/24.04 hoặc Debian 12, đăng nhập `root` rồi dán �
 curl -fsSL https://raw.githubusercontent.com/swtneko/NekoRecord/main/pc/deploy/install.sh | sudo bash
 ```
 
-Script tự làm tất cả: cài ffmpeg + streamlink, tải bản mới nhất, tạo dịch vụ chạy nền (tự bật khi khởi động lại máy), đặt cổng web **80**,
+Script tự làm tất cả: cài streamlink + ffmpeg bản mới (có hỗ trợ H.265 của TikTok), tải bản mới nhất, tạo dịch vụ chạy nền (tự bật khi khởi động lại máy), đặt cổng web **80**,
 tạo **mật khẩu ngẫu nhiên** và in ra địa chỉ trang điều khiển cùng mật khẩu ở cuối (cũng lưu ở `/root/nekorecord-thongtin.txt`).
 Bạn chỉ việc mở địa chỉ đó trên điện thoại.
 
@@ -31,10 +31,12 @@ Các mục bên dưới là cách làm **từng bước bằng tay** (khi bạn 
 
 ```bash
 sudo apt update
-sudo apt install -y ffmpeg pipx git
+sudo apt install -y pipx git
 sudo PIPX_HOME=/opt/pipx PIPX_BIN_DIR=/usr/local/bin pipx install streamlink
-streamlink --version && ffmpeg -version | head -1
+streamlink --version
 ```
+
+**ffmpeg không cài bằng `apt`** (bản của Ubuntu quá cũ, xem mục “Lỗi ffmpeg” cuối trang). NekoRecord tự tải bản đúng vào thư mục `bin/` cạnh chương trình ở lần chạy đầu.
 
 (Lệnh `pipx install --global` chỉ có từ pipx 1.5; Ubuntu 24.04 cài sẵn bản cũ hơn nên dùng hai biến `PIPX_HOME`, `PIPX_BIN_DIR` như trên cho chạy được ở mọi bản.)
 
@@ -138,3 +140,29 @@ Muốn tắt hẳn stream khi `systemctl stop`, đổi thành `KillMode=control-
 - Khi dừng stream, app gửi SIGTERM trước (để ffmpeg đóng file quay gọn gàng), 8 giây sau mới SIGKILL.
 - Nên đặt thư mục quay file trên ổ còn nhiều dung lượng (1 giờ ≈ 3–4 GB); dùng chia file 30–60 phút.
 - Muốn tiết kiệm CPU: không bật logo watermark (phải encode lại video).
+
+## Lỗi ffmpeg: “Video codec (c) is not implemented”
+
+Log ffmpeg báo:
+
+```
+[flv @ ...] Video codec (c) is not implemented. Update your FFmpeg version to the newest one from Git.
+```
+
+**Nguyên nhân:** TikTok đang gửi video H.265 (HEVC) gói kiểu “codec id 12” trong FLV. ffmpeg cài bằng `apt` (6.1.1 của Ubuntu 24.04) và cả ffmpeg 7.x bản phát hành đều không đọc được; chỉ bản build mới (BtbN) đọc được. Bản Windows đã dùng sẵn bản này nên không gặp.
+
+**NekoRecord tự xử lý:** mỗi lần khởi động, server thử ffmpeg bằng một mẫu H.265 nhỏ. Dòng `ffmpeg OK` trong log là ổn. Nếu ffmpeg cũ, server tự tải bản mới vào `bin/ffmpeg` rồi mới chạy các nhóm.
+
+**Làm tay (nếu server báo không tự cài được):**
+
+```bash
+sudo -u nekorecord /opt/nekorecord/NekoRecord-server ffmpeg      # bản đóng gói
+# hoặc, nếu chạy từ git clone:  python3 pc/nekorecord_server.py ffmpeg
+sudo systemctl restart nekorecord
+journalctl -u nekorecord -n 30 --no-pager | grep -i ffmpeg
+```
+
+Sau đó vào WebUI bấm **Kill & áp dụng** cho các nhóm đang live, vì tiến trình ffmpeg cũ vẫn đang dùng bản cũ.
+
+- Ô **ffmpeg** trong Cài đặt phải để trống hoặc `ffmpeg`. Nếu ghi `/usr/bin/ffmpeg` thì app dùng đúng file đó và không tự thay: hãy xoá đi.
+- VPS ARM (`uname -m` ra `aarch64`) cũng được hỗ trợ.

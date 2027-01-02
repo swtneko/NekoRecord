@@ -1672,7 +1672,7 @@ class ProcLogs:
 
     def _tail(self, gid, kind, g, fresh):
         path, pl = self.paths(gid)[kind], self.get(gid, kind)
-        f, rest, t0 = None, b"", time.time()
+        f, rest, t0, warned = None, b"", time.time(), False
         try:
             while True:
                 if f is None:
@@ -1694,7 +1694,12 @@ class ProcLogs:
                     rest = parts.pop()                       # phần chưa xuống dòng, đợi lần đọc sau
                     for ln in parts:
                         if ln.strip():
-                            pl.add(ln.decode("utf-8", "replace"))
+                            txt = ln.decode("utf-8", "replace")
+                            pl.add(txt)
+                            if kind == "ffmpeg" and "is not implemented" in txt and not warned:
+                                warned = True
+                                pl.add("ffmpeg quá cũ, không đọc được video H.265 của TikTok -> cài ffmpeg bản mới "
+                                       "(Linux: NekoRecord-server ffmpeg, rồi Kill & áp dụng nhóm).", "error")
                     continue
                 if self._stale(gid, g):
                     if rest.strip():
