@@ -2864,6 +2864,9 @@ def install_crash_log():
 
 
 def main():
+    if "--install-tools" in sys.argv:      # do bộ cài gọi: tải ffmpeg + streamlink, ghi tiến độ ra file, không mở cửa sổ
+        import ngdep_tools
+        return ngdep_tools.cli_install(sys.argv[sys.argv.index("--install-tools") + 1:][:1])
     set_dpi_aware()
     hook = install_crash_log()
     root = tk.Tk()

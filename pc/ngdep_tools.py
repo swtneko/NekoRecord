@@ -302,9 +302,20 @@ def _sl_linux(log):
         return
     exe, d = _sl_exe(), _sl_dir()
     before = sl_version(exe) if os.path.isfile(exe) else None
+    if before:                                   # đã có: chỉ cập nhật khi PyPI báo bản mới hơn
+        try:
+            with _open("https://pypi.org/pypi/streamlink/json") as r:
+                latest = json.loads(r.read().decode("utf-8"))["info"]["version"]
+        except Exception as e:
+            log("Không hỏi được PyPI để kiểm tra streamlink mới (%s), giữ bản %s." % (e, before), "warn")
+            return
+        if latest == before:
+            log(f"streamlink đã là bản mới nhất ({before}).", "ok")
+            return
+        log(f"Có streamlink mới: {before} → {latest}")
     err = ""
     try:
-        _begin("streamlink", "Đang cài streamlink" if before is None else "Đang kiểm tra streamlink mới", "install")
+        _begin("streamlink", "Đang cài streamlink" if before is None else "Đang cập nhật streamlink", "install")
         if not os.path.isfile(os.path.join(d, "bin", "python")):
             shutil.rmtree(d, ignore_errors=True)
             rc, out = _run([py, "-m", "venv", d], 180)
@@ -328,6 +339,38 @@ def _sl_linux(log):
         log("Cập nhật streamlink không được: %s" % e, "error")
     finally:
         _end(err)
+
+
+# ---------- gọi từ bộ cài Windows ----------
+def cli_install(argv):
+    """NekoRecord.exe --install-tools <file tiến độ>: tải ffmpeg + streamlink mới nhất rồi thoát (bộ cài hiển thị tiến độ).
+    File tiến độ gồm 4 dòng: trạng thái (run|done), phần trăm 0-100, nhãn (ffmpeg|streamlink), pha (download|extract|install)."""
+    path = argv[0] if argv else ""
+    stop = threading.Event()
+
+    def write(state):
+        p = progress()
+        pct = int(min(100, p["done"] * 100 / p["total"])) if p["phase"] == "download" and p["total"] else (100 if state == "done" else 0)
+        try:
+            tmp = path + ".tmp"
+            with open(tmp, "w", encoding="ascii") as f:
+                f.write(f"{state}\n{pct}\n{p['label']}\n{p['phase']}\n")
+            os.replace(tmp, path)
+        except OSError:
+            pass
+
+    def loop():
+        while not stop.wait(0.3):
+            write("run")
+
+    if path:
+        threading.Thread(target=loop, daemon=True).start()
+    try:
+        update_all(core.load_config()["settings"], lambda m, lvl="info": core.log("Công cụ", m, lvl))
+    finally:
+        stop.set()
+        if path:
+            write("done")
 
 
 # ---------- điều phối ----------

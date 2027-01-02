@@ -2232,6 +2232,9 @@ class App(FluentWindow):
 
 
 def main():
+    if "--install-tools" in sys.argv:      # do bộ cài gọi: tải ffmpeg + streamlink, ghi tiến độ ra file, không mở cửa sổ
+        import ngdep_tools
+        return ngdep_tools.cli_install(sys.argv[sys.argv.index("--install-tools") + 1:][:1])
     if core.IS_WIN:
         try:
             import ctypes

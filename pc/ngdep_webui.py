@@ -830,8 +830,15 @@ function sayFor(j) {
 }
 function showTools(t) {
   const box = $("#toolbox"); if (!box) return;
-  if (!t || (!t.active && !t.err)) { box.style.display = "none"; return; }
-  box.style.display = "";
+  if (!t || (!t.active && !t.err)) {
+    if (box.style.display !== "none" && !box._out) {
+      box._out = true;
+      jellyAnim(box, [{opacity: 1, transform: "none"}, {opacity: 0, transform: "translateY(-14px) scale(.94)"}], {d: 260, e: "ease-in"}).finished
+        .catch(() => {}).then(() => { box._out = false; box.style.display = "none"; });
+    }
+    return;
+  }
+  if (box.style.display === "none") { box.style.display = ""; staggerIn([box], 0); }
   const fill = $("#toolfill"), bar = fill.parentNode, mb = b => (b / 1048576).toFixed(1);
   if (t.active) {
     const known = t.phase === "download" && t.total > 0, pct = known ? Math.min(100, t.done * 100 / t.total) : 0;
@@ -1027,14 +1034,14 @@ async function pollStream() {
 }
 
 /* ================= 3c. BẢN QUAY (xem / tải / xoá video đã quay về máy) ================= */
-let recPlay = null;
+let recPlay = null, recKeys = null;
 const fmtSz = b => b >= 1073741824 ? (b / 1073741824).toFixed(2) + " GB" : b >= 1048576 ? (b / 1048576).toFixed(1) + " MB" : Math.max(1, Math.round(b / 1024)) + " KB";
 const fmtTs = t => { const d = new Date(t * 1000), z = n => String(n).padStart(2, "0"); return `${z(d.getDate())}/${z(d.getMonth() + 1)} ${z(d.getHours())}:${z(d.getMinutes())}`; };
 const recUrl = (g, f, extra) => `/api/rec/file?g=${encodeURIComponent(g)}&f=${encodeURIComponent(f)}${extra || ""}`;
 async function pageRec(kind) {
   setBar({title: "Bản quay"});
   app.innerHTML = `${pageHead("Bản quay", S.tv, "mt", "Xem lại các buổi đã quay về máy 🎬")}<div id="rp"></div><div id="ri"></div><div id="rl"></div>`;
-  viewTransition(kind); staggerIn($$(".ph"), 50);
+  viewTransition(kind); staggerIn($$(".ph"), 50); recKeys = null;
   if (recPlay) recShowPlayer();
   $("#rl").onclick = recClick;
   await recLoad(); timer = setInterval(recLoad, 15000);
@@ -1052,18 +1059,32 @@ function recShowPlayer() {
     else h.textContent = "Trình duyệt không phát được file này (có thể video H.265). Bấm “Tải về” rồi xem bằng VLC hoặc trình phát trên máy.";
   };
   $("#rdl").onclick = () => recDownload(r.g, r.f);
-  $("#rx").onclick = () => { recPlay = null; $("#rp").innerHTML = ""; };
+  $("#rx").onclick = () => recClose();
+  staggerIn($$("#rp .grp"), 0);
   $("#rp").scrollIntoView({behavior: "smooth", block: "start"});
+}
+async function recClose() {
+  recPlay = null; const box = $("#rp .grp");
+  if (box) await jellyAnim(box, [{opacity: 1, transform: "none"}, {opacity: 0, transform: "translateY(-16px) scale(.94)"}], {d: 240, e: "ease-in"}).finished.catch(() => {});
+  const p = $("#rp"); if (p && !recPlay) p.innerHTML = "";
 }
 function recDownload(g, f) { const a = document.createElement("a"); a.href = recUrl(g, f, "&dl=1"); a.download = f; document.body.appendChild(a); a.click(); a.remove(); }
 async function recLoad() {
   let j; try { j = await api("/api/recs"); } catch (e) { return; }
   if (tab !== "rec" || !$("#rl")) return;
   $("#ri").innerHTML = `<div class="grp"><div class="frow mu" style="font-weight:700">Tổng ${fmtSz(j.total)}${j.free != null ? " · ổ đĩa còn trống " + fmtSz(j.free) : ""}</div></div>`;
-  const row = (g, f) => `<div class="card gcard" data-g="${esc(g.id)}" data-f="${esc(f.name)}"><span class="gi">${ic("play")}</span><div class="sp"><div class="nm" style="font-size:15px;word-break:break-all">${esc(f.name)}</div><div class="ds">${fmtSz(f.size)} · ${fmtTs(f.mtime)}${f.live ? " · đang quay 🔴" : ""}</div></div>
+  const row = (g, f) => `<div class="card gcard" data-k="${esc(g.id + "/" + f.name)}" data-g="${esc(g.id)}" data-f="${esc(f.name)}"><span class="gi">${ic("play")}</span><div class="sp"><div class="nm" style="font-size:15px;word-break:break-all">${esc(f.name)}</div><div class="ds">${fmtSz(f.size)} · ${fmtTs(f.mtime)}${f.live ? " · đang quay 🔴" : ""}</div></div>
     <button class="gbtn xs" data-a="dl" aria-label="Tải về">${ic("down")}</button><button class="gbtn xs" data-a="del" aria-label="Xoá">${ic("trash")}</button></div>`;
   const parts = j.groups.filter(g => g.files.length).map((g, i) => secH(g.name + " · " + g.files.length + " file", i) + g.files.map(f => row(g, f)).join(""));
-  $("#rl").innerHTML = parts.length ? parts.join("") : `<div class="grp"><div class="frow mu">Chưa có video nào 🌱<br><span style="font-size:13px">Bật “quay file về máy” ở nhóm, khi nhóm live xong video sẽ hiện ở đây.</span></div></div>`;
+  const html = parts.length ? parts.join("") : `<div class="grp"><div class="frow mu">Chưa có video nào 🌱<br><span style="font-size:13px">Bật “quay file về máy” ở nhóm, khi nhóm live xong video sẽ hiện ở đây.</span></div></div>`;
+  const keys = new Set(j.groups.flatMap(g => g.files.map(f => g.id + "/" + f.name))), first = recKeys === null;
+  if ($("#rl")._h !== html) {                       // chỉ vẽ lại khi có thay đổi, để không giật / không chạy lại hoạt hình
+    $("#rl")._h = html; $("#rl").innerHTML = html;
+    const fresh = $$("#rl .gcard,#rl .sec,#rl .grp").filter(n => first || (n.dataset.k && !recKeys.has(n.dataset.k)));
+    staggerIn(fresh, first ? 45 : 60);
+  }
+  if (first) staggerIn($$("#ri .grp"), 0);
+  recKeys = keys;
 }
 async function recClick(e) {
   const c = e.target.closest("[data-f]"); if (!c) return;
@@ -1072,7 +1093,8 @@ async function recClick(e) {
   if (a && a.dataset.a === "del") {
     const v = await choose("Xoá video?", f + "\nXoá luôn khỏi ổ đĩa, không khôi phục được.", [{t: "Xoá", v: true, c: "d"}]); if (!v) return;
     const j = await api("/api/rec/delete", {id: g, name: f}); if (errs(j)) return toast(errs(j));
-    if (recPlay && recPlay.f === f && recPlay.g === g) { recPlay = null; $("#rp").innerHTML = ""; }
+    if (recPlay && recPlay.f === f && recPlay.g === g) recClose();
+    await jellyAnim(c, [{opacity: 1, transform: "none"}, {opacity: 0, transform: "translateX(70px) scale(.9)"}], {d: 300, e: "ease-in"}).finished.catch(() => {});
     toast("Đã xoá"); return recLoad();
   }
   recPlay = {g, f}; recShowPlayer();
