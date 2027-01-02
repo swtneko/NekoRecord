@@ -27,6 +27,31 @@ SL_REPO = "streamlink/windows-builds"
 _NOWIN = 0x08000000 if core.IS_WIN else 0
 
 
+# ---- tiến trình tải (cho thanh tiến trình ở WebUI / app desktop) ----
+_plock = threading.Lock()
+_prog = {"active": False, "label": "", "phase": "", "done": 0, "total": 0, "msg": "", "step": "", "err": "", "seq": 0}
+
+
+def progress():
+    """Bản chụp trạng thái: active (đang tải/cài), label (ffmpeg/streamlink), phase (download/extract/install),
+    done/total (byte, total=0 là chưa biết), msg. err: lỗi lần gần nhất (để giao diện báo)."""
+    with _plock:
+        return dict(_prog)
+
+
+def _p(**kw):
+    with _plock:
+        _prog.update(kw)
+
+
+def _begin(label, msg, phase="download"):
+    _p(active=True, label=label, phase=phase, done=0, total=0, msg=msg, err="")
+
+
+def _end(err=""):
+    _p(active=False, phase="", done=0, total=0, msg="", err=err, seq=_prog["seq"] + 1)
+
+
 def _log(msg, level="info"):
     core.log("Công cụ", msg, level)
 
@@ -64,12 +89,14 @@ def _download(url, dest, log, label):
         total = int(r.headers.get("Content-Length") or 0)
         got, mark = 0, 0
         log(f"Đang tải {label}{f' (~{total >> 20} MB)' if total else ''}…")
+        _p(phase="download", done=0, total=total, msg=f"Đang tải {label}")
         while True:
             b = r.read(1 << 20)
             if not b:
                 break
             out.write(b)
             got += len(b)
+            _p(done=got)
             if total and got * 4 // total > mark:
                 mark = got * 4 // total
                 if mark < 4:
@@ -155,9 +182,12 @@ def update_ffmpeg(S, log=_log):
         log("ffmpeg đã là bản mới nhất.", "ok")
         return
     tmpd = tempfile.mkdtemp(prefix="ffdl_", dir=(os.makedirs(_bin_dir(), exist_ok=True) or _bin_dir()))
+    err = ""
     try:
+        _begin("ffmpeg", "Đang tải ffmpeg")
         arc = os.path.join(tmpd, name)
         _download(url, arc, log, "ffmpeg")
+        _p(phase="extract", done=0, total=0, msg="Đang giải nén ffmpeg")
         want = "/bin/ffmpeg" + core.EXE
         if name.endswith(".zip"):
             with zipfile.ZipFile(arc) as z:
@@ -184,9 +214,11 @@ def update_ffmpeg(S, log=_log):
         _save_state(st)
         log("Đã cập nhật ffmpeg bản mới nhất: " + dest, "ok")
     except Exception as e:
+        err = "Tải ffmpeg không được: %s" % e
         log("Cập nhật ffmpeg không được: %s" % e, "error")
     finally:
         shutil.rmtree(tmpd, ignore_errors=True)
+        _end(err)
 
 
 # ---------- streamlink ----------
@@ -229,9 +261,12 @@ def _sl_windows(log):
         return
     base = core.app_dir()
     tmpd = tempfile.mkdtemp(prefix="sldl_", dir=base)
+    err = ""
     try:
+        _begin("streamlink", "Đang tải streamlink " + latest)
         arc = os.path.join(tmpd, "sl.zip")
         _download(zip_url, arc, log, "streamlink " + latest)
+        _p(phase="extract", done=0, total=0, msg="Đang giải nén streamlink")
         ex = os.path.join(tmpd, "x")
         with zipfile.ZipFile(arc) as z:
             z.extractall(ex)
@@ -253,9 +288,11 @@ def _sl_windows(log):
         _save_state(st)
         log(f"Đã cập nhật streamlink {have or '(mới cài)'} → {latest}", "ok")
     except Exception as e:
+        err = "Tải streamlink không được: %s" % e
         log("Cập nhật streamlink không được: %s" % e, "error")
     finally:
         shutil.rmtree(tmpd, ignore_errors=True)
+        _end(err)
 
 
 def _sl_linux(log):
@@ -265,7 +302,9 @@ def _sl_linux(log):
         return
     exe, d = _sl_exe(), _sl_dir()
     before = sl_version(exe) if os.path.isfile(exe) else None
+    err = ""
     try:
+        _begin("streamlink", "Đang cài streamlink" if before is None else "Đang kiểm tra streamlink mới", "install")
         if not os.path.isfile(os.path.join(d, "bin", "python")):
             shutil.rmtree(d, ignore_errors=True)
             rc, out = _run([py, "-m", "venv", d], 180)
@@ -285,7 +324,10 @@ def _sl_linux(log):
         else:
             log(f"Đã cập nhật streamlink {before or '(mới cài)'} → {after}", "ok")
     except Exception as e:
+        err = "Cài streamlink không được: %s" % e
         log("Cập nhật streamlink không được: %s" % e, "error")
+    finally:
+        _end(err)
 
 
 # ---------- điều phối ----------

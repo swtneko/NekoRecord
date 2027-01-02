@@ -36,7 +36,7 @@ Windows có thể hiện cảnh báo SmartScreen/antivirus vì file chưa ký s�
 
 ### ffmpeg và streamlink
 
-**App tự tải bản mới nhất** của cả hai (ffmpeg vào `bin\`, streamlink vào `streamlink\`, cạnh file exe): lần đầu khi chạy nhóm, rồi kiểm tra lại mỗi lần mở app và mỗi 24 giờ. Live đang chạy không bị ngắt; file đang dùng thì cập nhật ở lần sau. Tắt bằng công tắc *Tự tải ffmpeg + streamlink mới nhất* trong Cài đặt.
+**App tự tải bản mới nhất** của cả hai (ffmpeg vào `bin\`, streamlink vào `streamlink\`, cạnh file exe; tiến độ hiện thành thanh tiến trình ở trang chủ): lần đầu khi chạy nhóm, rồi kiểm tra lại mỗi lần mở app và mỗi 24 giờ. Live đang chạy không bị ngắt; file đang dùng thì cập nhật ở lần sau. Tắt bằng công tắc *Tự tải ffmpeg + streamlink mới nhất* trong Cài đặt.
 App dùng theo thứ tự: đường dẫn bạn nhập trong **Cài đặt** (khi đó app không tự cập nhật) ➜ file cạnh exe (`bin\ffmpeg.exe`, `streamlink\bin\streamlink.exe`) ➜ bản có trong `PATH`.
 
 ## Chạy lần đầu

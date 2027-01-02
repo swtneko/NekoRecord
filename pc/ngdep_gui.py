@@ -21,6 +21,7 @@ from tkinter import font as tkfont
 import ngdep_backup
 import ngdep_core as core
 import ngdep_sys
+import ngdep_tools
 import ngdep_update
 import ngdep_web
 
@@ -905,10 +906,55 @@ class DashboardPage(tk.Frame):
         self.ban_btn = Btn(self.ban, "Cập nhật ngay", app.install_update, "success", small=True)
         self.ban_btn.pack(side="right", padx=10, pady=6)
 
+        # thanh tiến trình tải ffmpeg / streamlink (ẩn khi không có gì đang tải)
+        self.tool_fr = tk.Frame(self, bg=T["mt"], highlightthickness=1, highlightbackground=T["mt_ink"])
+        self.tool_lb = mk_label(self.tool_fr, "", T["mt"], T["mt_ink"], FONT_S, anchor="w", justify="left")
+        self.tool_lb.pack(fill="x", padx=12, pady=(8, 2))
+        self.tool_pb = ttk.Progressbar(self.tool_fr, mode="determinate", maximum=100)
+        self.tool_pb.pack(fill="x", padx=12, pady=(0, 2))
+        self.tool_sub = mk_label(self.tool_fr, "", T["mt"], T["muted"], FONT_S, anchor="w", justify="left")
+        self.tool_sub.pack(fill="x", padx=12, pady=(0, 8))
+        self._tool_ind = False
+
         self.scroll = Scroll(self, on_width=self._on_width)
         self.scroll.pack(fill="both", expand=True)
         self.lay = self.scroll.inner
         self.rebuild()
+
+    def refresh_tools(self):
+        t = ngdep_tools.progress()
+        if not t["active"] and not t["err"]:
+            if self.tool_fr.winfo_ismapped():
+                self.tool_pb.stop()
+                self._tool_ind = False
+                self.tool_fr.pack_forget()
+            return
+        if not self.tool_fr.winfo_ismapped():
+            self.tool_fr.pack(fill="x", pady=(0, 8), before=self.scroll)
+        mb = lambda b: f"{b / 1048576:.1f}"
+        if t["active"]:
+            known = t["phase"] == "download" and t["total"] > 0
+            pct = min(100.0, t["done"] * 100 / t["total"]) if known else 0
+            self.tool_lb.configure(text="⬇ " + (t["msg"] or "Đang tải công cụ") + (f" — {pct:.0f}%" if known else "…"))
+            if known:
+                if self._tool_ind:
+                    self.tool_pb.stop()
+                    self._tool_ind = False
+                self.tool_pb.configure(mode="determinate")
+                self.tool_pb["value"] = pct
+            elif not self._tool_ind:
+                self.tool_pb.configure(mode="indeterminate")
+                self.tool_pb.start(14)
+                self._tool_ind = True
+            self.tool_sub.configure(text=(f"{mb(t['done'])} / {mb(t['total'])} MB" if known else
+                                          f"{mb(t['done'])} MB" if t["phase"] == "download" else "Gần xong, đợi xíu nhé"))
+        else:
+            self.tool_pb.stop()
+            self._tool_ind = False
+            self.tool_pb.configure(mode="determinate")
+            self.tool_pb["value"] = 0
+            self.tool_lb.configure(text="⚠ " + t["err"])
+            self.tool_sub.configure(text="Sẽ tự thử lại lần sau, hoặc xem tab Nhật ký.")
 
     def _chip(self, parent, label, key):
         bg, fg, line = pastel(key)
@@ -959,6 +1005,7 @@ class DashboardPage(tk.Frame):
         self.update_view(self.app.engine.snapshot())
 
     def update_view(self, snap):
+        self.refresh_tools()
         eng = self.app.engine
         n_run = n_live = 0
         for gid, c in self.cards.items():

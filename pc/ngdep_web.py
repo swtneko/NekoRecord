@@ -28,6 +28,7 @@ from urllib.parse import parse_qs, urlparse
 import ngdep_core as core
 import ngdep_backup
 import ngdep_sys
+import ngdep_tools
 import ngdep_update
 from ngdep_webui import PAGE
 import ngdep_pwa
@@ -481,7 +482,7 @@ class Api:
                        "gauges": ngdep_sys.gauges(st), "disk": ngdep_sys.line_disk(st)}
         except Exception:
             pass
-        return {"groups": groups, "run": n_run, "live": n_live, "now": time.time(), "sys": sysinfo}
+        return {"groups": groups, "run": n_run, "live": n_live, "now": time.time(), "sys": sysinfo, "tools": ngdep_tools.progress()}
 
     def plugin_dir_options(self):
         """Gợi ý cho ô thư mục plugin riêng: thư mục chung đang cài đặt + các thư mục con trong <app>/plugins."""

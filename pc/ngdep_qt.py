@@ -23,11 +23,12 @@ from qfluentwidgets import (FluentWindow, NavigationItemPosition, FluentIcon as 
                             PushButton, PrimaryPushButton, ToolButton, TransparentToolButton, LineEdit, PlainTextEdit,
                             ComboBox, CheckBox, SwitchButton, SegmentedWidget, SimpleCardWidget, SmoothScrollArea, BodyLabel,
                             CaptionLabel, StrongBodyLabel, SubtitleLabel, TitleLabel, InfoBar, InfoBarPosition,
-                            MessageBoxBase, ListWidget, ProgressBar, HyperlinkButton, isDarkTheme, qconfig, setFont)
+                            MessageBoxBase, ListWidget, ProgressBar, IndeterminateProgressBar, HyperlinkButton, isDarkTheme, qconfig, setFont)
 
 import ngdep_core as core
 import ngdep_backup
 import ngdep_sys
+import ngdep_tools
 import ngdep_update
 import ngdep_web
 from qt_forms import *  # noqa: F401,F403  (schema, FormBuilder, hộp thoại, màu)
@@ -194,6 +195,60 @@ class UpdateBanner(Card):
         p.setBrush(QColor(bg))
         p.setPen(QPen(QColor(line), 1.6))
         p.drawRoundedRect(self.rect().adjusted(1, 1, -1, -1), 18, 18)
+
+
+class ToolProgressCard(Card):
+    """Thanh tiến trình khi app tải ffmpeg / streamlink bản mới (ẩn khi không có gì đang tải)."""
+
+    def __init__(self):
+        super().__init__()
+        v = QVBoxLayout(self)
+        v.setContentsMargins(18, 10, 18, 12)
+        v.setSpacing(6)
+        self.lb = StrongBodyLabel("", self)
+        v.addWidget(self.lb)
+        self.pb = ProgressBar(self)
+        self.pb.setRange(0, 1000)
+        v.addWidget(self.pb)
+        self.ind = IndeterminateProgressBar(self)
+        v.addWidget(self.ind)
+        self.sub = CaptionLabel("", self)
+        self.sub.setTextColor("#7C7488", "#B9B0C4")
+        v.addWidget(self.sub)
+        self.hide()
+
+    def paintEvent(self, e):
+        p = QPainter(self)
+        p.setRenderHint(QPainter.Antialiasing)
+        bg, _, line = pal("mt")
+        p.setBrush(QColor(bg))
+        p.setPen(QPen(QColor(line), 1.6))
+        p.drawRoundedRect(self.rect().adjusted(1, 1, -1, -1), 18, 18)
+
+    def refresh(self):
+        t = ngdep_tools.progress()
+        if not t["active"] and not t["err"]:
+            if self.isVisible():
+                self.hide()
+            return
+        if not self.isVisible():
+            self.show()
+        mb = lambda b: f"{b / 1048576:.1f}"
+        if t["active"]:
+            known = t["phase"] == "download" and t["total"] > 0
+            pct = min(100.0, t["done"] * 100 / t["total"]) if known else 0
+            self.lb.setText(f"⬇ {t['msg'] or 'Đang tải công cụ'}" + (f" — {pct:.0f}%" if known else "…"))
+            self.pb.setVisible(known)
+            self.ind.setVisible(not known)
+            if known:
+                self.pb.setValue(int(pct * 10))
+            self.sub.setText((f"{mb(t['done'])} / {mb(t['total'])} MB" if known else
+                              f"{mb(t['done'])} MB" if t["phase"] == "download" else "Gần xong, đợi xíu nhé"))
+        else:
+            self.lb.setText("⚠ " + t["err"])
+            self.pb.hide()
+            self.ind.hide()
+            self.sub.setText("Sẽ tự thử lại lần sau, hoặc xem tab Nhật ký.")
 
 
 class BackupCard(Card):
@@ -551,6 +606,8 @@ class DashboardPage(DotPage):
         v.addLayout(top)
         self.banner = UpdateBanner(app)
         v.addWidget(self.banner)
+        self.tool_card = ToolProgressCard()
+        v.addWidget(self.tool_card)
         self.say = CaptionLabel("", self)
         self.say.setTextColor("#7C7488", "#B9B0C4")
         v.addWidget(self.say)
@@ -600,6 +657,7 @@ class DashboardPage(DotPage):
             n_run += running
             n_live += (s.get("state") == core.STATE_LIVE and running)
             c.update_view(s, running)
+        self.tool_card.refresh()
         self.n_run.set(f"Đang chạy: {n_run}", "mt")
         self.n_live.set(f"LIVE: {n_live}", "pk" if n_live else "off")
         if any(snap.get(g, {}).get("state") == core.STATE_ERROR and eng.is_running(g) for g in self.cards):

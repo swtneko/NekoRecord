@@ -278,6 +278,10 @@ h1.lt{font:800 34px/1.05 var(--fh);margin:0;letter-spacing:.2px}
 
 /* ================= BIỂU MẪU (Ô NHẬP XUỐNG RIÊNG 1 DÒNG) ================= */
 .grp{margin-bottom:8px;overflow:hidden}
+.toolbar{height:12px;border-radius:99px;background:var(--off);overflow:hidden;position:relative;margin:8px 0 4px}
+.toolbar i{display:block;height:100%;width:0;border-radius:99px;background:var(--ac);transition:width .4s var(--silk-ease)}
+.toolbar.ind i{position:absolute;width:38%;animation:toolslide 1.3s ease-in-out infinite}
+@keyframes toolslide{0%{left:-40%}100%{left:102%}}
 .grp.tgt{background:var(--tr);border-color:var(--tr-line);box-shadow:0 4px 0 var(--tr-jelly)}
 .frow{display:flex;align-items:center;flex-wrap:wrap;gap:6px 12px;padding:13px 16px;min-height:52px;position:relative}
 .frow+.frow,.frow+.arow,.arow+.arow,.arow+.frow{border-top:2px dashed var(--line)}
@@ -794,7 +798,7 @@ async function pageDash(kind) {
     <div class="chip card mt"><span class="ci" style="border-color:var(--mt-line)">${S.bolt}</span><span class="cl">Đang chạy</span><b id="nrun">–</b></div>
     <div class="chip card pk"><span class="ci" style="border-color:var(--pk-line)">${S.live}</span><span class="cl">Đang LIVE</span><b id="nlive">–</b></div>
     <div class="row2"><button class="btn go" id="ba">${ic("play")}Chạy tất cả</button><button class="btn d" id="bs">${ic("stop")}Dừng tất cả</button></div>
-  </div><div class="card grp" id="sysbox" style="display:none"><div class="frow"><b>🖥️ Máy &amp; tài nguyên</b></div><div class="frow mu" id="syscfg"></div><div class="frow" id="sysuse" style="gap:14px;justify-content:space-around"></div><div class="frow mu" id="sysdisk"></div></div><div id="cards"></div>`;
+  </div><div class="card grp" id="toolbox" style="display:none"><div class="frow stack"><b id="toolmsg">Đang tải công cụ…</b><div class="toolbar"><i id="toolfill"></i></div><div class="hint" id="toolsub"></div></div></div><div class="card grp" id="sysbox" style="display:none"><div class="frow"><b>🖥️ Máy &amp; tài nguyên</b></div><div class="frow mu" id="syscfg"></div><div class="frow" id="sysuse" style="gap:14px;justify-content:space-around"></div><div class="frow mu" id="sysdisk"></div></div><div id="cards"></div>`;
   viewTransition(kind);
   staggerIn($$(".ph,.pwa-bar,.hero,.chip,.row2"), 48);
   const pb = $("#pwa_go"), px = $("#pwa_x");
@@ -824,6 +828,21 @@ function sayFor(j) {
   if (j.run > 0) return "Hệ thống đang chạy ngoan ngoãn nè ✨";
   return "Chưa nhóm nào chạy, bấm “Chạy tất cả” nhé 🌼";
 }
+function showTools(t) {
+  const box = $("#toolbox"); if (!box) return;
+  if (!t || (!t.active && !t.err)) { box.style.display = "none"; return; }
+  box.style.display = "";
+  const fill = $("#toolfill"), bar = fill.parentNode, mb = b => (b / 1048576).toFixed(1);
+  if (t.active) {
+    const known = t.phase === "download" && t.total > 0, pct = known ? Math.min(100, t.done * 100 / t.total) : 0;
+    bar.classList.toggle("ind", !known); fill.style.width = known ? pct.toFixed(1) + "%" : "";
+    $("#toolmsg").textContent = "⬇️ " + (t.msg || "Đang tải công cụ…") + (known ? " — " + pct.toFixed(0) + "%" : "…");
+    $("#toolsub").textContent = t.phase === "download" ? (known ? mb(t.done) + " / " + mb(t.total) + " MB" : mb(t.done) + " MB") : "Gần xong, đợi xíu nha";
+  } else {
+    bar.classList.remove("ind"); fill.style.width = "0";
+    $("#toolmsg").textContent = "⚠️ " + t.err; $("#toolsub").textContent = "Sẽ tự thử lại lần sau, hoặc xem tab Nhật ký.";
+  }
+}
 function setStat(el, val) {
   if (!el) return;
   const s = String(val);
@@ -838,6 +857,7 @@ async function refreshDash(first) {
   const nr = $("#nrun"); if (!nr) return;
   setStat(nr, j.run); setStat($("#nlive"), j.live);
   $("#say").textContent = sayFor(j);
+  showTools(j.tools);
   const sb = $("#sysbox"); if (sb && j.sys) { sb.style.display = ""; $("#syscfg").textContent = j.sys.config;
     const u = j.sys, pct = v => (v == null ? "–" : v.toFixed(0) + "%"), mb = b => b >= 1073741824 ? (b / 1073741824).toFixed(1) + " GB" : Math.round(b / 1048576) + " MB";
     $("#sysuse").innerHTML = u.ok ? u.gauges.map(g => { const p = Math.max(0, Math.min(100, g.pct)), c = p >= 85 ? "#E5484D" : (p >= 65 ? "#F0A020" : "#7A58C9"); return `<div style="text-align:center;width:150px"><svg viewBox="0 0 100 100" width="96" height="96"><circle cx="50" cy="50" r="40" fill="none" stroke="#E9E4F2" stroke-width="10"/><circle cx="50" cy="50" r="40" fill="none" stroke="${c}" stroke-width="10" stroke-linecap="round" stroke-dasharray="${(p * 2.5133).toFixed(1)} 251.33" transform="rotate(-90 50 50)" style="transition:stroke-dasharray .6s,stroke .3s"/><text x="50" y="57" text-anchor="middle" font-size="22" font-weight="800" fill="${p >= 85 ? c : "currentColor"}">${Math.round(p)}%</text></svg><div><b>${esc(g.title)}</b></div><div class="mu" style="font-size:12px">${esc(g.sub)}</div></div>`; }).join("") : "Chưa đọc được CPU/RAM (thiếu thư viện psutil).";
