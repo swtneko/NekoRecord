@@ -17,7 +17,7 @@ sudo apt install -y python3 python3-venv python3-pip ffmpeg git
 Cài streamlink bản mới (bản trong apt thường cũ):
 
 ```bash
-sudo apt install -y pipx && sudo pipx install streamlink --global   # hoặc: pip install streamlink trong venv bên dưới
+sudo apt install -y pipx && sudo PIPX_HOME=/opt/pipx PIPX_BIN_DIR=/usr/local/bin pipx install streamlink   # hoặc: pip install streamlink trong venv bên dưới
 streamlink --version && ffmpeg -version | head -1
 ```
 
