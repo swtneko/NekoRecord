@@ -425,8 +425,9 @@ const I = {
 };
 const ic = (n, c) => `<svg class="ic ${c || ""}" viewBox="0 0 24 24">${I[n]}</svg>`;
 const DOCK = [
-  ["dash", "Điều khiển", '<rect x="4" y="4" width="7" height="7" rx="2.5"/><rect x="13" y="4" width="7" height="7" rx="2.5"/><rect x="4" y="13" width="7" height="7" rx="2.5"/><rect x="13" y="13" width="7" height="7" rx="2.5"/>'],
+  ["dash", "Chính", '<rect x="4" y="4" width="7" height="7" rx="2.5"/><rect x="13" y="4" width="7" height="7" rx="2.5"/><rect x="4" y="13" width="7" height="7" rx="2.5"/><rect x="13" y="13" width="7" height="7" rx="2.5"/>'],
   ["groups", "Nhóm", '<path d="M12 20.5s-7.5-4.4-7.5-10A4.3 4.3 0 0 1 12 7.8a4.3 4.3 0 0 1 7.5 2.7c0 5.6-7.5 10-7.5 10z"/>'],
+  ["rec", "Bản quay", '<rect x="3.5" y="5.5" width="13" height="13" rx="3.5"/><path d="M16.5 10.5l4-2.3v7.6l-4-2.3"/>'],
   ["logs", "Nhật ký", '<rect x="5" y="3.5" width="14" height="17" rx="3"/><path d="M9 9h6M9 13h6M9 17h3"/>'],
   ["stream", "Stream", '<rect x="3.5" y="4.5" width="17" height="15" rx="3.5"/><path d="M7.5 10l3 2.5-3 2.5M13 15h3.5"/>'],
   ["settings", "Cài đặt", '<circle cx="12" cy="12" r="3.2"/><path d="M12 3.5v2.2M12 18.3v2.2M3.5 12h2.2M18.3 12h2.2M6 6l1.6 1.6M16.4 16.4L18 18M6 18l1.6-1.6M16.4 7.6L18 6"/>']
@@ -761,7 +762,7 @@ function showLogin() {
 function start() { $("#dock").style.display = "flex"; if (!$("#dock a")) buildDock(); go(tab, true); }
 function go(t, first) {
   tab = t; editing = null; clearInterval(timer); clearInterval(window._tick); barSave = null; window.scrollTo(0, 0); markDock();
-  ({dash: pageDash, groups: pageGroups, logs: pageLogs, stream: pageStream, settings: pageSettings})[t]("tab");
+  ({dash: pageDash, groups: pageGroups, logs: pageLogs, rec: pageRec, stream: pageStream, settings: pageSettings})[t]("tab");
 }
 const fmtEl = sec => { sec = Math.max(0, sec | 0); const h = sec / 3600 | 0, m = sec % 3600 / 60 | 0, s = sec % 60; return h + ":" + String(m).padStart(2, "0") + ":" + String(s).padStart(2, "0"); };
 
@@ -1003,6 +1004,58 @@ async function pollStream() {
     : "Mỗi loại giữ tối đa 100 dòng gần nhất — đầy thì tự bỏ dòng cũ nhất rồi nối tiếp. Lệnh ffmpeg mặc định dùng -loglevel error nên chỉ hiện lỗi; muốn xem nhiều hơn hãy đổi sang -loglevel warning (hoặc info).\n")
     + "Nhóm “" + j.name + "”: " + run;
   $("#sl_info").style.whiteSpace = "pre-line";
+}
+
+/* ================= 3c. BẢN QUAY (xem / tải / xoá video đã quay về máy) ================= */
+let recPlay = null;
+const fmtSz = b => b >= 1073741824 ? (b / 1073741824).toFixed(2) + " GB" : b >= 1048576 ? (b / 1048576).toFixed(1) + " MB" : Math.max(1, Math.round(b / 1024)) + " KB";
+const fmtTs = t => { const d = new Date(t * 1000), z = n => String(n).padStart(2, "0"); return `${z(d.getDate())}/${z(d.getMonth() + 1)} ${z(d.getHours())}:${z(d.getMinutes())}`; };
+const recUrl = (g, f, extra) => `/api/rec/file?g=${encodeURIComponent(g)}&f=${encodeURIComponent(f)}${extra || ""}`;
+async function pageRec(kind) {
+  setBar({title: "Bản quay"});
+  app.innerHTML = `${pageHead("Bản quay", S.tv, "mt", "Xem lại các buổi đã quay về máy 🎬")}<div id="rp"></div><div id="ri"></div><div id="rl"></div>`;
+  viewTransition(kind); staggerIn($$(".ph"), 50);
+  if (recPlay) recShowPlayer();
+  $("#rl").onclick = recClick;
+  await recLoad(); timer = setInterval(recLoad, 15000);
+}
+function recShowPlayer() {
+  const r = recPlay; if (!r) { $("#rp").innerHTML = ""; return; }
+  $("#rp").innerHTML = `<div class="grp"><div class="frow stack"><div class="nm" style="font:800 16px var(--fh);word-break:break-all">${esc(r.f)}</div>
+    <video id="rv" controls autoplay playsinline preload="metadata" style="width:100%;max-height:60vh;border-radius:14px;background:#000;margin-top:8px"></video>
+    <div class="hint" id="rh" style="margin-top:6px"></div>
+    <div class="row2" style="margin-top:8px"><button class="btn" id="rdl">${ic("down")}Tải về</button><button class="btn" id="rx">Đóng</button></div></div></div>`;
+  const v = $("#rv"), h = $("#rh"); let tried = false;
+  v.src = recUrl(r.g, r.f);
+  v.onerror = () => {
+    if (!tried && !/\.mp4$/i.test(r.f)) { tried = true; h.textContent = "Trình duyệt chưa phát được định dạng này, đang chuyển sang mp4 để phát (không tua được)…"; v.src = recUrl(r.g, r.f, "&remux=1"); v.play().catch(() => {}); }
+    else h.textContent = "Trình duyệt không phát được file này (có thể video H.265). Bấm “Tải về” rồi xem bằng VLC hoặc trình phát trên máy.";
+  };
+  $("#rdl").onclick = () => recDownload(r.g, r.f);
+  $("#rx").onclick = () => { recPlay = null; $("#rp").innerHTML = ""; };
+  $("#rp").scrollIntoView({behavior: "smooth", block: "start"});
+}
+function recDownload(g, f) { const a = document.createElement("a"); a.href = recUrl(g, f, "&dl=1"); a.download = f; document.body.appendChild(a); a.click(); a.remove(); }
+async function recLoad() {
+  let j; try { j = await api("/api/recs"); } catch (e) { return; }
+  if (tab !== "rec" || !$("#rl")) return;
+  $("#ri").innerHTML = `<div class="grp"><div class="frow mu" style="font-weight:700">Tổng ${fmtSz(j.total)}${j.free != null ? " · ổ đĩa còn trống " + fmtSz(j.free) : ""}</div></div>`;
+  const row = (g, f) => `<div class="card gcard" data-g="${esc(g.id)}" data-f="${esc(f.name)}"><span class="gi">${ic("play")}</span><div class="sp"><div class="nm" style="font-size:15px;word-break:break-all">${esc(f.name)}</div><div class="ds">${fmtSz(f.size)} · ${fmtTs(f.mtime)}${f.live ? " · đang quay 🔴" : ""}</div></div>
+    <button class="gbtn xs" data-a="dl" aria-label="Tải về">${ic("down")}</button><button class="gbtn xs" data-a="del" aria-label="Xoá">${ic("trash")}</button></div>`;
+  const parts = j.groups.filter(g => g.files.length).map((g, i) => secH(g.name + " · " + g.files.length + " file", i) + g.files.map(f => row(g, f)).join(""));
+  $("#rl").innerHTML = parts.length ? parts.join("") : `<div class="grp"><div class="frow mu">Chưa có video nào 🌱<br><span style="font-size:13px">Bật “quay file về máy” ở nhóm, khi nhóm live xong video sẽ hiện ở đây.</span></div></div>`;
+}
+async function recClick(e) {
+  const c = e.target.closest("[data-f]"); if (!c) return;
+  const g = c.dataset.g, f = c.dataset.f, a = e.target.closest("[data-a]");
+  if (a && a.dataset.a === "dl") return recDownload(g, f);
+  if (a && a.dataset.a === "del") {
+    const v = await choose("Xoá video?", f + "\nXoá luôn khỏi ổ đĩa, không khôi phục được.", [{t: "Xoá", v: true, c: "d"}]); if (!v) return;
+    const j = await api("/api/rec/delete", {id: g, name: f}); if (errs(j)) return toast(errs(j));
+    if (recPlay && recPlay.f === f && recPlay.g === g) { recPlay = null; $("#rp").innerHTML = ""; }
+    toast("Đã xoá"); return recLoad();
+  }
+  recPlay = {g, f}; recShowPlayer();
 }
 
 /* ================= 4. CÀI ĐẶT ================= */

@@ -1255,6 +1255,16 @@ def record_dir(c):
     return resolve_path(own) if own else os.path.join(app_dir(), REC_DIR, _safe_filename(c.get("name")))
 
 
+def open_folder(path):
+    """Mở thư mục trong trình quản lý file của hệ điều hành (tạo thư mục nếu chưa có)."""
+    os.makedirs(path, exist_ok=True)
+    if IS_WIN:
+        os.startfile(path)
+    else:
+        subprocess.Popen(["open" if sys.platform == "darwin" else "xdg-open", path],
+                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
 RECORD_FORMATS = ("mkv", "mp4", "ts")
 # MP4 thường chỉ ghi "moov" ở cuối file -> mất điện/crash là hỏng hết. Dùng MP4 phân mảnh (fragmented):
 # moov ghi ngay đầu file, mỗi keyframe là 1 mảnh -> file vẫn xem được tới đúng lúc dừng. flush_packets=1 để dữ liệu

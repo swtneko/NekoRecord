@@ -773,6 +773,8 @@ class GroupCard(tk.Frame):
         Btn(acts, "Log", lambda: app.open_proc_log(self.gid), "tonal", small=True).pack(side="left", padx=(6, 0))
         self.b_link = Btn(acts, "↗  Xem", lambda: app.open_live(self.gid), "tonal", small=True)
         self.b_link.pack(side="left", padx=(6, 0))
+        if core.uses_record(g):
+            Btn(acts, "📂  Thư mục quay", lambda: app.open_rec_dir(self.gid), "tonal", small=True).pack(side="left", padx=(6, 0))
         self.b_restart.set_enabled(False)
         self.b_link.set_enabled(False)
         foot = tk.Frame(c, bg=T["input"])
@@ -2749,6 +2751,16 @@ class App:
             return self.web.restart()
         except Exception as e:
             return str(e)
+
+    def open_rec_dir(self, gid):
+        g = self.engine.group(gid)
+        d = g and core.record_dir(g)
+        if not d:
+            return
+        try:
+            core.open_folder(d)
+        except Exception as e:
+            dialog(self, "Thư mục quay", "Không mở được thư mục:\n%s" % e, ["Đóng"])
 
     def open_live(self, gid):
         s = self.engine.snapshot().get(gid, {})

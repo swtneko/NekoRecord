@@ -18,6 +18,8 @@ import json
 import os
 import re
 import secrets
+import shutil
+import subprocess
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -256,6 +258,11 @@ def _norm(p):
 # ============================================================
 # NGHIỆP VỤ
 # ============================================================
+REC_EXT = (".mp4", ".mkv", ".ts", ".flv", ".mov", ".webm")
+REC_MIME = {".mp4": "video/mp4", ".mkv": "video/x-matroska", ".ts": "video/mp2t", ".flv": "video/x-flv",
+            ".mov": "video/quicktime", ".webm": "video/webm"}
+
+
 class Api:
     def __init__(self, engine, on_change=None, on_settings=None, on_web_change=None, restart_app=None):
         self.restart_app = restart_app          # hàm khởi động lại cả app (host cung cấp); None = không tự làm được
@@ -265,6 +272,67 @@ class Api:
         self.on_change = on_change or (lambda: None)
         self.on_settings = on_settings or (lambda: None)
         self.on_web_change = on_web_change or (lambda: None)
+
+    # ---- bản quay (xem / tải / xoá trên web) ----
+    def _rec_dir_of(self, g):
+        """Thư mục quay của nhóm (kể cả nhóm hiện không bật quay nhưng đã từng quay vào thư mục mặc định)."""
+        d = core.record_dir(g)
+        if not d:
+            d = os.path.join(core.app_dir(), core.REC_DIR, core._safe_filename(g.get("name")))
+        return d if os.path.isdir(d) else None
+
+    def recordings(self):
+        out, total, now = [], 0, time.time()
+        for g in core.ordered_groups(self.cfg):
+            d = self._rec_dir_of(g)
+            if not d:
+                continue
+            run = self.eng.is_running(g["id"])
+            files = []
+            try:
+                for n in os.listdir(d):
+                    fp = os.path.join(d, n)
+                    if os.path.splitext(n)[1].lower() not in REC_EXT or not os.path.isfile(fp):
+                        continue
+                    stt = os.stat(fp)
+                    total += stt.st_size
+                    files.append({"name": n, "size": stt.st_size, "mtime": int(stt.st_mtime),
+                                  "live": bool(run and now - stt.st_mtime < 30)})
+            except OSError:
+                continue
+            files.sort(key=lambda f: f["mtime"], reverse=True)
+            out.append({"id": g["id"], "name": g["name"], "dir": d, "files": files})
+        free = None
+        try:
+            free = shutil.disk_usage(os.path.join(core.app_dir(), core.REC_DIR) if os.path.isdir(os.path.join(core.app_dir(), core.REC_DIR)) else core.app_dir()).free
+        except OSError:
+            pass
+        return {"groups": out, "total": total, "free": free}
+
+    def rec_path(self, gid, name):
+        """Đường dẫn file quay an toàn (chỉ nằm trong thư mục quay của nhóm), hoặc None."""
+        g = self.group(gid)
+        if not g or not name or name != os.path.basename(name) or os.path.splitext(name)[1].lower() not in REC_EXT:
+            return None
+        d = self._rec_dir_of(g)
+        if not d:
+            return None
+        fp = os.path.realpath(os.path.join(d, name))
+        if os.path.dirname(fp) != os.path.realpath(d) or not os.path.isfile(fp):
+            return None
+        return fp
+
+    def rec_delete(self, gid, name):
+        fp = self.rec_path(gid, name)
+        if not fp:
+            return {"errors": ["Không tìm thấy file."]}
+        if self.eng.is_running(gid) and time.time() - os.path.getmtime(fp) < 30:
+            return {"errors": ["File đang được ghi, dừng nhóm rồi hãy xoá."]}
+        try:
+            os.remove(fp)
+        except OSError as e:
+            return {"errors": [f"Không xoá được: {e}"]}
+        return {"ok": True}
 
     # ---- sao lưu / khôi phục ----
     def backup_info(self):
@@ -891,6 +959,88 @@ class Handler(BaseHTTPRequestHandler):
         except Exception:
             return {}
 
+    def _rec_file(self, q):
+        """Phát / tải file quay. Có Range (tua được). remux=1: mkv/ts/flv -> mp4 phân mảnh qua ffmpeg để trình duyệt nào cũng phát được."""
+        gid, name = (q.get("g") or [""])[0], (q.get("f") or [""])[0]
+        fp = self.web.api.rec_path(gid, name)
+        if not fp:
+            return self._json({"error": "not found"}, 404)
+        ext = os.path.splitext(fp)[1].lower()
+        dl = (q.get("dl") or ["0"])[0] == "1"
+        from urllib.parse import quote
+        disp = ("attachment" if dl else "inline") + f"; filename*=UTF-8''{quote(name)}"
+        try:
+            if (q.get("remux") or ["0"])[0] == "1" and ext != ".mp4" and not dl:
+                return self._rec_remux(fp)
+            size = os.path.getsize(fp)
+            a, b, code = 0, size - 1, 200
+            m = re.match(r"bytes=(\d*)-(\d*)$", (self.headers.get("Range") or "").strip())
+            if m and (m.group(1) or m.group(2)):
+                if m.group(1):
+                    a = int(m.group(1))
+                    b = int(m.group(2)) if m.group(2) else size - 1
+                else:                                   # bytes=-N : N byte cuối
+                    a = max(0, size - int(m.group(2)))
+                b = min(b, size - 1)
+                if a > b or a >= size:
+                    self.send_response(416)
+                    self.send_header("Content-Range", f"bytes */{size}")
+                    self.send_header("Content-Length", "0")
+                    self.end_headers()
+                    return
+                code = 206
+            self.send_response(code)
+            self.send_header("Content-Type", REC_MIME.get(ext, "application/octet-stream"))
+            self.send_header("Content-Length", str(b - a + 1))
+            self.send_header("Accept-Ranges", "bytes")
+            if code == 206:
+                self.send_header("Content-Range", f"bytes {a}-{b}/{size}")
+            self.send_header("Content-Disposition", disp)
+            self.send_header("Cache-Control", "private, max-age=0")
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.end_headers()
+            left = b - a + 1
+            with open(fp, "rb") as f:
+                f.seek(a)
+                while left > 0:
+                    chunk = f.read(min(262144, left))
+                    if not chunk:
+                        break
+                    self.wfile.write(chunk)
+                    left -= len(chunk)
+        except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError, TimeoutError):
+            pass                                        # trình duyệt đóng / tua sang chỗ khác: bình thường
+
+    def _rec_remux(self, fp):
+        ff = core.tool_path(self.web.api.cfg["settings"], "ffmpeg_path", "ffmpeg")
+        cmd = [ff, "-v", "error", "-i", fp, "-map", "0:v:0?", "-map", "0:a:0?", "-c", "copy",
+               "-movflags", "frag_keyframe+empty_moov+default_base_moof", "-f", "mp4", "pipe:1"]
+        try:
+            pr = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL,
+                                  creationflags=core.NO_WINDOW)
+        except OSError:
+            return self._json({"error": "ffmpeg"}, 500)
+        try:
+            self.send_response(200)
+            self.send_header("Content-Type", "video/mp4")
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("Connection", "close")
+            self.end_headers()
+            self.close_connection = True
+            while True:
+                chunk = pr.stdout.read(131072)
+                if not chunk:
+                    break
+                self.wfile.write(chunk)
+        except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError, TimeoutError):
+            pass
+        finally:
+            try:
+                pr.kill()
+            except OSError:
+                pass
+            pr.wait()
+
     # ---- định tuyến ----
     def do_GET(self):
         self._route("GET")
@@ -962,6 +1112,10 @@ class Handler(BaseHTTPRequestHandler):
                     return self._json(api.update_check())
                 if p == "/api/update/status":
                     return self._json(api.update_status())
+                if p == "/api/recs":
+                    return self._json(api.recordings())
+                if p == "/api/rec/file":
+                    return self._rec_file(q)
                 if p == "/api/settings_defaults":
                     return self._json(api.settings_data(defaults=True))
                 return self._json({"error": "not found"}, 404)
@@ -989,6 +1143,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(api.upload(kind, (q.get("name") or [""])[0], raw, (q.get("overwrite") or ["0"])[0] == "1"))
             b = self._body()
             gid = str(b.get("id") or "")
+            if p == "/api/rec/delete":
+                return self._json(api.rec_delete(gid, str(b.get("name") or "")))
             if p == "/api/logout":
                 self.web.drop_session(self._cookie())
                 return self._json({"ok": True}, extra=[("Set-Cookie", "nw_session=; Path=/; Max-Age=0; HttpOnly; SameSite=Strict")])

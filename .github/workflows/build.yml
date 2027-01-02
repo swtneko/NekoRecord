@@ -95,6 +95,7 @@ jobs:
             pyinstaller: "pyinstaller"
             pkgs: "PyQt5 PyQt-Fluent-Widgets"
             exe: NekoRecord.exe
+            setup: NekoRecord-Setup
           # Windows 7/8: giữ giao diện Tkinter nhẹ (Qt/Fluent không chạy được trên máy cũ)
           - label: win7-8
             gui: tk
@@ -102,6 +103,7 @@ jobs:
             pyinstaller: "pyinstaller==5.13.2"
             pkgs: ""
             exe: NekoRecord-win7.exe
+            setup: NekoRecord-win7-Setup
     steps:
       - uses: actions/checkout@v4
 
@@ -212,6 +214,26 @@ jobs:
           name: exe-${{ matrix.label }}
           path: pc/dist/${{ matrix.exe }}
           if-no-files-found: error
+
+      # Bộ cài (hỏi thư mục cài, tuỳ chọn shortcut Desktop / khởi động cùng Windows, chạy ngay khi cài xong)
+      - name: Tạo bộ cài (Inno Setup)
+        id: setup
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          choco install innosetup -y --no-progress | Out-Null
+          $iscc = Join-Path ${env:ProgramFiles(x86)} "Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { $iscc = Join-Path $env:ProgramFiles "Inno Setup 6\ISCC.exe" }
+          & $iscc /Q "/DAppVersion=020209.${{ github.run_number }}" "/DSrcExe=$PWD\dist\${{ matrix.exe }}" "/DOutName=${{ matrix.setup }}" installer\NekoRecord.iss
+          if ($LASTEXITCODE -ne 0) { throw "ISCC loi $LASTEXITCODE" }
+          Get-ChildItem installer\out
+
+      - uses: actions/upload-artifact@v4
+        if: steps.setup.outcome == 'success'
+        with:
+          name: setup-${{ matrix.label }}
+          path: pc/installer/out/${{ matrix.setup }}.exe
+          if-no-files-found: warn
 
   pc-bundle:
     name: Gói đầy đủ (exe + ffmpeg + streamlink)
@@ -390,7 +412,7 @@ jobs:
             - Quyen truy cap tat ca file de luu video thang vao Movies/NekoRecord.
             - Thanh tien trinh tai xuong khi cap nhat trong app.
 
-            File di kem: NekoRecord.apk (Android), NekoRecord-full-win64.zip / NekoRecord.exe / NekoRecord-win7.exe (Windows), NekoRecord-linux-x86_64.tar.gz (Linux).
+            File di kem: NekoRecord.apk (Android), NekoRecord-Setup.exe / NekoRecord-win7-Setup.exe (bo cai Windows), NekoRecord-full-win64.zip / NekoRecord.exe / NekoRecord-win7.exe (Windows ban le), NekoRecord-linux-x86_64.tar.gz (Linux).
 
             Cach cai: mo app -> tab Theo doi -> Kiem tra cap nhat. Neu da tai xong, bam Cai dat.
           files: |
@@ -398,6 +420,8 @@ jobs:
             assets/NekoRecord-full-win64.zip
             assets/NekoRecord.exe
             assets/NekoRecord-win7.exe
+            assets/NekoRecord-Setup.exe
+            assets/NekoRecord-win7-Setup.exe
             assets/NekoRecord-linux-x86_64.tar.gz
           fail_on_unmatched_files: false
           make_latest: "true"

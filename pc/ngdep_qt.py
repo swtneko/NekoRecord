@@ -387,6 +387,10 @@ class GroupCardW(Card):
         self.b_link.clicked.connect(lambda: app.open_live(self.gid))
         self.b_link.setEnabled(False)
         acts.addWidget(self.b_link)
+        if core.uses_record(g):
+            b_dir = PushButton("Thư mục quay", self, FIF.FOLDER)
+            b_dir.clicked.connect(lambda: app.open_rec_dir(self.gid))
+            acts.addWidget(b_dir)
         acts.addStretch(1)
         acts.addWidget(CaptionLabel("Bật nhóm", self))
         self.sw = SwitchButton(self)
@@ -2114,6 +2118,16 @@ class App(FluentWindow):
             return self.web.restart()
         except Exception as e:
             return str(e)
+
+    def open_rec_dir(self, gid):
+        g = self.engine.group(gid)
+        d = g and core.record_dir(g)
+        if not d:
+            return
+        try:
+            core.open_folder(d)
+        except Exception as e:
+            toast(self, "Không mở được thư mục: %s" % e, "error")
 
     def open_live(self, gid):
         s = self.engine.snapshot().get(gid, {})
