@@ -661,6 +661,22 @@ class AttachedProc:
 
     def poll(self):
         if not IS_WIN:
+            try:                              # sau khi app tự khởi động lại, stream cũ vẫn là tiến trình CON của app:
+                r, _ = os.waitpid(self.pid, os.WNOHANG)     # nó thoát mà không ai "thu" thì thành zombie, kill(pid,0) vẫn báo sống
+                if r == self.pid:
+                    self.returncode = 0
+                    return 0
+            except ChildProcessError:
+                pass                          # không phải con của app (init đã thu hộ) -> kiểm tra như thường
+            except OSError:
+                pass
+            try:
+                with open(f"/proc/{self.pid}/stat", "rb") as f:
+                    if f.read().rsplit(b")", 1)[-1].split()[:1] == [b"Z"]:
+                        self.returncode = 0
+                        return 0
+            except OSError:
+                pass
             try:
                 os.kill(self.pid, 0)          # tín hiệu 0 = chỉ kiểm tra tiến trình còn sống không
                 return None
@@ -850,6 +866,15 @@ def check_tiktok_live_api(username):
     return None
 
 
+def tiktok_live_state(username):
+    """Cùng cách kiểm tra như lúc dò live, nhưng 3 giá trị: True = đang live, False = TikTok báo rõ đã hết, None = không chắc (lỗi mạng...)."""
+    try:
+        return check_tiktok_live_api(username)
+    except Exception as e:
+        log(username, f"check_live_api lỗi: {e}")
+        return None
+
+
 def check_tiktok_live(username, S=None, cookies_file=None, plugin_dir=None):
     """Kiểm tra TikTok có live không qua API/HTML public (không cần streamlink/plugin)."""
     try:
@@ -968,12 +993,12 @@ def find_thumbnail(c, S, tag):
 
 
 def compress_image_if_needed(file_path, max_bytes):
-    from PIL import Image
     with open(file_path, "rb") as f:
         raw = f.read()
     if len(raw) <= max_bytes:
         mime = "image/png" if file_path.lower().endswith(".png") else "image/jpeg"
         return raw, mime
+    from PIL import Image                  # chỉ cần khi ảnh lớn hơn giới hạn và phải nén
     img = Image.open(io.BytesIO(raw)).convert("RGB")
     for quality in range(90, 20, -10):
         buf = io.BytesIO()
@@ -2056,6 +2081,28 @@ class Worker(threading.Thread):
                 self.wake.set()
             self.stop_evt.wait(1)
 
+    def _gone_while_running(self, c, S):
+        """Stream còn chạy nhưng TikTok có còn live không? Mỗi poll_interval hỏi 1 lần (cùng cách dò như lúc chờ live).
+        Báo offline thì hỏi tiếp đủ retry_count lần, mỗi lần cách retry_interval giây; TẤT CẢ đều báo hết live mới kết luận.
+        Lỗi mạng / không chắc (None) thì coi như vẫn live để không cắt nhầm."""
+        now = time.time()
+        if now - getattr(self, "_live_chk", 0) < float(S["poll_interval"]):
+            return False
+        self._live_chk = now
+        if tiktok_live_state(c["tiktok_username"]) is not False:
+            return False
+        n = int(S["retry_count"])
+        self.say(f"Stream còn chạy nhưng TikTok báo hết live -> kiểm tra lại (tối đa {n} lần x {S['retry_interval']}s)...")
+        for attempt in range(1, n + 1):
+            st = tiktok_live_state(c["tiktok_username"])
+            if st is not False:
+                self.say(f"  lần {attempt}/{n}: {'vẫn live' if st else 'không chắc'} -> giữ stream")
+                return False
+            self.say(f"  lần {attempt}/{n}: offline" + (f", chờ {S['retry_interval']}s..." if attempt < n else ""))
+            if attempt < n and self.stop_evt.wait(float(S["retry_interval"])):
+                return False
+        return not self.stop_evt.is_set()
+
     # ---- vòng đời ----
     def run(self):
         try:
@@ -2199,6 +2246,15 @@ class Worker(threading.Thread):
                 p = self.proc
                 if p is None or p.poll() is None:
                     self.wake.clear()
+                    if p is None or not self._gone_while_running(c, S):
+                        continue
+                    # TikTok đã hết live nhưng tiến trình stream vẫn treo (không tự thoát) -> tắt stream, kết thúc broadcast
+                    self.say("Đã offline (stream còn treo) -> tắt stream và kiểm tra trạng thái broadcast")
+                    stop_stream_script(p, c["name"])
+                    self._end_broadcasts(c)
+                    self.engine.plogs.end(self.gid)
+                    self.proc, state = None, STATE_OFFLINE
+                    self.status(STATE_OFFLINE, "Đang chờ TikTok live...", bid=None, since=None)
                     continue
 
                 self.wake.clear()
