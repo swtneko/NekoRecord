@@ -180,7 +180,7 @@ def round_rect(cv, x1, y1, x2, y2, r, **kw):
 class Gauge(tk.Canvas):
     """Đồng hồ tròn: số % ở giữa, vòng quanh biểu thị mức dùng; cao quá thì đổi đỏ."""
     def __init__(self, parent, bg):
-        super().__init__(parent, width=150, height=150, bg=bg, highlightthickness=0, bd=0)
+        super().__init__(parent, width=150, height=178, bg=bg, highlightthickness=0, bd=0)
         self._bg, self._key = bg, None
         self._f1 = tkfont.Font(family=FF, size=14, weight="bold")
         self._f2 = tkfont.Font(family=FF, size=9, weight="bold")
@@ -202,8 +202,8 @@ class Gauge(tk.Canvas):
         elif pct > 0.4:
             self.create_arc(x0, y0, x1, y1, start=90, extent=-pct * 3.6, style="arc", outline=col, width=10)
         self.create_text(75, 54, text=f"{pct:.0f}%", font=self._f1, fill=col if lvl == 2 else T["text"])
-        self.create_text(75, 113, text=title, font=self._f2, fill=T["text"])
-        self.create_text(75, 138, text=sub, font=self._f3, fill=T["muted"], width=146, justify="center")
+        self.create_text(75, 112, text=title, font=self._f2, fill=T["text"])
+        self.create_text(75, 126, text=sub, font=self._f3, fill=T["muted"], width=146, justify="center", anchor="n")
 
 
 class Btn(tk.Canvas):

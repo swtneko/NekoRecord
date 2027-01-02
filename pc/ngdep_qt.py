@@ -471,9 +471,9 @@ class Gauge(QWidget):
     def __init__(self, parent=None):
         super().__init__(parent)
         self.title, self.pct, self.sub = "", 0.0, ""
-        self.setMinimumSize(150, 150)
+        self.setMinimumSize(150, 170)
         self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
-        self.setFixedHeight(150)
+        self.setFixedHeight(170)
 
     def setData(self, title, pct, sub):
         pct = max(0.0, min(100.0, float(pct or 0)))

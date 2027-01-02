@@ -39,9 +39,19 @@ def can_self_update():
     return core.IS_WIN and bool(frozen_exe())
 
 
+def _ctx():
+    """Bộ chứng chỉ gốc đi kèm app (certifi). Windows 7/8/Server 2012 cũ thường thiếu chứng chỉ gốc mới -> lỗi CERTIFICATE_VERIFY_FAILED."""
+    import ssl
+    try:
+        import certifi
+        return ssl.create_default_context(cafile=certifi.where())
+    except Exception:
+        return ssl.create_default_context()
+
+
 def _get(url, timeout=20):
     req = urllib.request.Request(url, headers={"User-Agent": UA, "Accept": "application/vnd.github+json"})
-    with urllib.request.urlopen(req, timeout=timeout) as r:
+    with urllib.request.urlopen(req, timeout=timeout, context=_ctx()) as r:
         return r.read()
 
 
@@ -71,7 +81,7 @@ def check():
 def download(url, dest, progress=None, cancel=lambda: False, magic=None):
     req = urllib.request.Request(url, headers={"User-Agent": UA})
     tmp = dest + ".part"
-    with urllib.request.urlopen(req, timeout=30) as r, open(tmp, "wb") as f:
+    with urllib.request.urlopen(req, timeout=30, context=_ctx()) as r, open(tmp, "wb") as f:
         total = int(r.headers.get("Content-Length") or 0)
         done = 0
         while True:

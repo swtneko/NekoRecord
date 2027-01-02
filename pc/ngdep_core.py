@@ -2430,6 +2430,9 @@ class Engine:
         for g in ordered_groups(self.cfg):
             if not g.get("enabled", True) or self.is_running(g["id"]):
                 continue
+            if not (g.get("tiktok_username") or "").strip():
+                log(g.get("name") or "?", "Bỏ qua nhóm này: chưa điền TikTok username (vào Nhóm để điền, hoặc tắt/xoá nhóm mẫu)", "info")
+                continue
             if self.start_group(g["id"]):
                 time.sleep(float(self.cfg["settings"]["stagger_delay"]))
 

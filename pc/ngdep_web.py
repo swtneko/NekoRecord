@@ -1127,6 +1127,11 @@ class WebServer:
             httpd = ThreadingHTTPServer((host, port), Handler)
         except Exception as e:
             self.last_error = f"Không mở được cổng web {S.get('web_port')}: {e}"
+            if getattr(e, "errno", 0) == 13 and int(S.get("web_port") or 0) < 1024:
+                self.last_error += (" → Cổng dưới 1024 cần quyền đặc biệt. Chạy bằng dịch vụ systemd có "
+                                    "AmbientCapabilities=CAP_NET_BIND_SERVICE (xem docs/LINUX.md), hoặc dùng cổng từ 1024 trở lên (ví dụ 8080).")
+            elif getattr(e, "errno", 0) in (98, 10048):
+                self.last_error += " → Cổng đang được chương trình khác dùng, hãy đổi cổng khác."
             core.log("WEB", self.last_error, "error")
             return self.last_error
         httpd.web = self
