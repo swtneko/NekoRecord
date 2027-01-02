@@ -26,3 +26,6 @@ site/
 
 # Release artifacts
 NekoRecord-release.apk
+# công cụ tự tải (ffmpeg, streamlink)
+pc/bin/
+pc/streamlink/

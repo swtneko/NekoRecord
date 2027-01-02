@@ -243,6 +243,13 @@ jobs:
           $ffexe = Get-ChildItem ff -Recurse -Filter ffmpeg.exe | Select-Object -First 1
           Copy-Item $ffexe.FullName pkg\bin\ffmpeg.exe
 
+          # ghi sẵn dấu phiên bản ffmpeg (ETag) để app không tải lại bản vừa đóng gói ở lần mở đầu
+          try {
+            $h = Invoke-WebRequest -Method Head -UseBasicParsing "https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-win64-gpl.zip"
+            $etag = [string]($h.Headers["ETag"] | Select-Object -First 1)
+            if ($etag) { @{ ffmpeg = $etag } | ConvertTo-Json | Set-Content -Encoding ascii pkg\bin\tools.json }
+          } catch { Write-Host "Không lấy được ETag ffmpeg: $_" }
+
           gh release download --repo streamlink/windows-builds --pattern "*x86_64.zip" --dir sl
           $slzip = Get-ChildItem sl -Filter *.zip | Select-Object -First 1
           Expand-Archive $slzip.FullName -DestinationPath slx

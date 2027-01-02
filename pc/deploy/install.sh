@@ -18,14 +18,10 @@ command -v apt-get >/dev/null || die "Script này chỉ hỗ trợ Ubuntu/Debian
 [ "$(uname -m)" = "x86_64" ] || die "Bản đóng gói chỉ chạy trên máy x86_64 (máy này là $(uname -m))."
 command -v systemctl >/dev/null || die "Máy không có systemd."
 
-say "1/5 Cài streamlink và các công cụ cần thiết"
+say "1/5 Cài các công cụ cần thiết"
 export DEBIAN_FRONTEND=noninteractive
 apt-get update -y
-apt-get install -y pipx wget ca-certificates curl tar
-if ! command -v streamlink >/dev/null; then
-  PIPX_HOME=/opt/pipx PIPX_BIN_DIR=/usr/local/bin pipx install streamlink
-fi
-streamlink --version
+apt-get install -y python3 python3-venv wget ca-certificates curl tar
 
 say "2/5 Tải NekoRecord bản mới nhất"
 id nekorecord >/dev/null 2>&1 || useradd -r -m -s /usr/sbin/nologin nekorecord
@@ -44,9 +40,10 @@ cp "$NEW_SERVICE" "$DIR/nekorecord.service"
 rm -rf "$TMP"
 chown -R nekorecord:nekorecord "$DIR"
 
-# ffmpeg của apt (Ubuntu 24.04 = 6.1.1) không đọc được video H.265 của TikTok -> tải bản mới vào $DIR/bin/ffmpeg
-echo "Kiểm tra / cài ffmpeg bản mới (lần đầu tải ~65 MB)…"
-runuser -u nekorecord -- "$DIR/NekoRecord-server" ffmpeg || echo "CẢNH BÁO: chưa cài được ffmpeg bản mới. Server sẽ tự thử lại mỗi lần khởi động; xem mục Lỗi ffmpeg trong hướng dẫn."
+# Tải ffmpeg + streamlink BẢN MỚI NHẤT (ffmpeg của apt quá cũ, không đọc được video H.265 của TikTok).
+# Chạy lại lệnh cài = cập nhật luôn hai công cụ này; server cũng tự kiểm tra mỗi khi khởi động và mỗi 24 giờ.
+echo "Tải ffmpeg và streamlink bản mới nhất (lần đầu ~100 MB, chờ vài phút)…"
+runuser -u nekorecord -- "$DIR/NekoRecord-server" tools || echo "CẢNH BÁO: chưa tải được ffmpeg/streamlink. Server sẽ tự thử lại mỗi lần khởi động; xem mục Lỗi ffmpeg trong hướng dẫn."
 
 say "3/5 Đặt mật khẩu và cổng web"
 INFO=/root/nekorecord-thongtin.txt

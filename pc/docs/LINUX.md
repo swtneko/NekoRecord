@@ -16,7 +16,7 @@ Trên VPS Ubuntu 22.04/24.04 hoặc Debian 12, đăng nhập `root` rồi dán �
 curl -fsSL https://raw.githubusercontent.com/swtneko/NekoRecord/main/pc/deploy/install.sh | sudo bash
 ```
 
-Script tự làm tất cả: cài streamlink + ffmpeg bản mới (có hỗ trợ H.265 của TikTok), tải bản mới nhất, tạo dịch vụ chạy nền (tự bật khi khởi động lại máy), đặt cổng web **80**,
+Script tự làm tất cả: tải **ffmpeg + streamlink bản mới nhất**, tải bản mới nhất, tạo dịch vụ chạy nền (tự bật khi khởi động lại máy), đặt cổng web **80**,
 tạo **mật khẩu ngẫu nhiên** và in ra địa chỉ trang điều khiển cùng mật khẩu ở cuối (cũng lưu ở `/root/nekorecord-thongtin.txt`).
 Bạn chỉ việc mở địa chỉ đó trên điện thoại.
 
@@ -31,14 +31,11 @@ Các mục bên dưới là cách làm **từng bước bằng tay** (khi bạn 
 
 ```bash
 sudo apt update
-sudo apt install -y pipx git
-sudo PIPX_HOME=/opt/pipx PIPX_BIN_DIR=/usr/local/bin pipx install streamlink
-streamlink --version
+sudo apt install -y python3 python3-venv git
 ```
 
-**ffmpeg không cài bằng `apt`** (bản của Ubuntu quá cũ, xem mục “Lỗi ffmpeg” cuối trang). NekoRecord tự tải bản đúng vào thư mục `bin/` cạnh chương trình ở lần chạy đầu.
+**Không cần cài ffmpeg và streamlink bằng `apt`/`pipx`** (bản của Ubuntu quá cũ). NekoRecord tự tải **bản mới nhất** của cả hai (ffmpeg vào `bin/`, streamlink vào `streamlink/`, cạnh chương trình) ở lần chạy đầu, rồi kiểm tra lại mỗi lần mở và mỗi 24 giờ. Tắt bằng công tắc *Tự tải ffmpeg + streamlink mới nhất* trong Cài đặt.
 
-(Lệnh `pipx install --global` chỉ có từ pipx 1.5; Ubuntu 24.04 cài sẵn bản cũ hơn nên dùng hai biến `PIPX_HOME`, `PIPX_BIN_DIR` như trên cho chạy được ở mọi bản.)
 
 ## 2. Lấy NekoRecord — chọn 1 trong 2 cách
 
@@ -86,7 +83,6 @@ sudo systemctl daemon-reload
 sudo systemctl enable --now nekorecord
 ```
 
-Nếu streamlink cài bằng `pip` trong venv thay vì pipx, trong WebUI → Cài đặt, ô **streamlink** điền `/opt/nekorecord/venv/bin/streamlink`.
 
 ## 3. Mở WebUI
 
@@ -151,13 +147,13 @@ Log ffmpeg báo:
 
 **Nguyên nhân:** TikTok đang gửi video H.265 (HEVC) gói kiểu “codec id 12” trong FLV. ffmpeg cài bằng `apt` (6.1.1 của Ubuntu 24.04) và cả ffmpeg 7.x bản phát hành đều không đọc được; chỉ bản build mới (BtbN) đọc được. Bản Windows đã dùng sẵn bản này nên không gặp.
 
-**NekoRecord tự xử lý:** mỗi lần khởi động, server thử ffmpeg bằng một mẫu H.265 nhỏ. Dòng `ffmpeg OK` trong log là ổn. Nếu ffmpeg cũ, server tự tải bản mới vào `bin/ffmpeg` rồi mới chạy các nhóm.
+**NekoRecord tự xử lý:** mỗi lần khởi động (và mỗi 24 giờ) app tải ffmpeg mới nhất, thử nó bằng một mẫu H.265 nhỏ rồi mới thay bản cũ. Dòng `ffmpeg OK` hoặc `Đã cập nhật ffmpeg…` trong log là ổn.
 
 **Làm tay (nếu server báo không tự cài được):**
 
 ```bash
-sudo -u nekorecord /opt/nekorecord/NekoRecord-server ffmpeg      # bản đóng gói
-# hoặc, nếu chạy từ git clone:  python3 pc/nekorecord_server.py ffmpeg
+sudo -u nekorecord /opt/nekorecord/NekoRecord-server tools      # bản đóng gói (tải ffmpeg + streamlink mới nhất)
+# hoặc, nếu chạy từ git clone:  python3 pc/nekorecord_server.py tools
 sudo systemctl restart nekorecord
 journalctl -u nekorecord -n 30 --no-pager | grep -i ffmpeg
 ```

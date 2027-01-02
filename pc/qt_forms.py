@@ -243,6 +243,8 @@ SETTINGS_TABS.append(("update", "Cập nhật", [
     ("Tự động", [
         ("auto_update_check", "Tự kiểm tra cập nhật khi mở app", "switch", None,
          "Chỉ báo có bản mới, không tự cài. Có thể kiểm tra tay ở Bảng điều khiển hoặc ngay tại đây."),
+        ("auto_update_tools", "Tự tải ffmpeg + streamlink mới nhất", "switch", None,
+         "Mỗi lần mở app (và mỗi 24 giờ) tải ffmpeg + streamlink bản mới nhất vào bin/ và streamlink/ cạnh app. Live đang chạy không bị ngắt."),
     ]),
 ]))
 

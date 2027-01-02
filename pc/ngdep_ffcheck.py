@@ -1,17 +1,13 @@
-"""Kiểm tra ffmpeg có đọc được luồng TikTok không, và tự cài bản đúng trên Linux.
+"""Kiểm tra ffmpeg có đọc được luồng TikTok không (việc tải bản mới nằm ở ngdep_tools.py).
 
 TikTok đẩy H.265 (HEVC) trong FLV theo kiểu "codec id 12". ffmpeg cài bằng apt (Ubuntu 24.04 là 6.1.1) và cả bản release 7.x
 không đọc được, báo: "Video codec (c) is not implemented". Bản build mới (BtbN master, cũng là bản gói Windows đang dùng) thì đọc được.
 """
 import base64
 import os
-import shutil
 import subprocess
-import tarfile
 import tempfile
-import urllib.request
 
-import ngdep_core as core
 
 # FLV nhỏ (~4 KB): 3 khung H.265 gói kiểu codec id 12, làm mẫu thử
 SAMPLE_B64 = (
@@ -76,15 +72,7 @@ SAMPLE_B64 = (
 )
 
 BAD_MARK = "is not implemented"        # dòng lỗi của ffmpeg cũ: "Video codec (c) is not implemented. Update your FFmpeg..."
-HINT = ("ffmpeg này quá cũ, không đọc được video H.265 của TikTok. Cài bản mới: chạy lại lệnh cài 1 dòng, "
-        "hoặc xem mục “Lỗi ffmpeg” trong HUONG_DAN_LINUX.md. Nếu ô ffmpeg trong Cài đặt là đường dẫn (vd /usr/bin/ffmpeg) thì xoá đi.")
-
-
-def _asset():
-    import platform
-    m = platform.machine().lower()
-    arch = "linuxarm64" if m in ("aarch64", "arm64") else "linux64" if m in ("x86_64", "amd64") else None
-    return arch
+HINT = "ffmpeg này quá cũ, không đọc được video H.265 của TikTok"
 
 
 def check(path, timeout=25):
@@ -108,68 +96,3 @@ def check(path, timeout=25):
             os.remove(tmp)
         except OSError:
             pass
-
-
-def install(log=print):
-    """Tải ffmpeg bản mới vào <thư mục app>/bin/ffmpeg (Linux). Trả về đường dẫn, hoặc ném lỗi."""
-    arch = _asset()
-    if core.IS_WIN or not arch:
-        raise RuntimeError("Chỉ tự cài được ffmpeg cho Linux x86_64 / arm64")
-    url = "https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-%s-gpl.tar.xz" % arch
-    bindir = os.path.join(core.app_dir(), "bin")
-    os.makedirs(bindir, exist_ok=True)
-    import ngdep_update
-    tmpd = tempfile.mkdtemp(prefix="ffdl_", dir=bindir)
-    try:
-        tar_path = os.path.join(tmpd, "ff.tar.xz")
-        log("Đang tải ffmpeg bản mới (~65 MB)…")
-        req = urllib.request.Request(url, headers={"User-Agent": "NekoRecord"})
-        with urllib.request.urlopen(req, timeout=60, context=ngdep_update._ctx()) as r, open(tar_path, "wb") as out:
-            shutil.copyfileobj(r, out, 1 << 20)
-        with tarfile.open(tar_path, "r:xz") as t:
-            m = next((x for x in t.getmembers() if x.isfile() and x.name.endswith("/bin/ffmpeg")), None)
-            if m is None:
-                raise RuntimeError("Gói tải về không có ffmpeg")
-            m.name = "ffmpeg.new"
-            t.extract(m, tmpd)
-        new = os.path.join(tmpd, "ffmpeg.new")
-        os.chmod(new, 0o755)
-        ok, msg = check(new)
-        if not ok:
-            raise RuntimeError("ffmpeg vừa tải vẫn không đọc được mẫu thử: " + msg)
-        dest = os.path.join(bindir, "ffmpeg")
-        os.replace(new, dest)
-        return dest
-    finally:
-        shutil.rmtree(tmpd, ignore_errors=True)
-
-
-def ensure(S, log=print):
-    """Gọi lúc khởi động server: thử ffmpeg đang dùng, hỏng thì (Linux) tự cài bản đúng. Không bao giờ ném lỗi."""
-    try:
-        path = core.tool_path(S, "ffmpeg_path", "ffmpeg")
-        if shutil.which(path) is None and not os.path.isfile(path):
-            log("Không tìm thấy ffmpeg (%s)" % path, "error")
-            ok = False
-        else:
-            ok, msg = check(path)
-            log(msg, "ok" if ok else "warn")
-            if ok:
-                return True
-        own = str(S.get("ffmpeg_path") or "ffmpeg").strip() or "ffmpeg"
-        if any(ch in own for ch in "\\/:"):
-            log("Ô ffmpeg trong Cài đặt đang là đường dẫn riêng (%s), app không tự thay. Xoá ô đó để app dùng bản trong bin/." % own, "warn")
-            return False
-        if core.IS_WIN:
-            return False
-        try:
-            dest = install(lambda m: log(m, "info"))
-        except Exception as e:
-            log("Tự cài ffmpeg không được: %s" % e, "error")
-            return False
-        ok, msg = check(dest)
-        log("Đã cài ffmpeg mới: " + dest if ok else msg, "ok" if ok else "error")
-        return ok
-    except Exception as e:
-        log("Kiểm tra ffmpeg lỗi: %s" % e, "warn")
-        return False

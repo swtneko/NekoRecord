@@ -22,7 +22,7 @@ import threading
 import time
 
 import ngdep_core as core
-import ngdep_ffcheck
+import ngdep_tools
 import ngdep_update
 import ngdep_web
 
@@ -62,7 +62,7 @@ def main():
     ap.add_argument("--no-start", action="store_true", help="không tự chạy các nhóm khi mở")
     ap.add_argument("--kill-on-exit", action="store_true", help="thoát thì tắt luôn stream và kết thúc live")
     sub = ap.add_subparsers(dest="cmd")
-    sub.add_parser("ffmpeg", help="kiểm tra ffmpeg có đọc được video TikTok không, cũ thì tự cài bản mới (Linux)")
+    sub.add_parser("tools", aliases=["ffmpeg"], help="tải / cập nhật ffmpeg + streamlink bản mới nhất ngay bây giờ")
     au = sub.add_parser("auth", help="đăng nhập Google để lấy token YouTube")
     au.add_argument("token_name")
     au.add_argument("--client-secret", dest="client_secret", help="file client_secret.json riêng (bỏ trống = dùng client gắn sẵn)")
@@ -70,9 +70,9 @@ def main():
     a = ap.parse_args()
     if a.cmd == "auth":
         return cmd_auth(a)
-    if a.cmd == "ffmpeg":
-        ok = ngdep_ffcheck.ensure(core.load_config()["settings"], lambda m, lvl="info": print(m, flush=True))
-        sys.exit(0 if ok else 1)
+    if a.cmd in ("tools", "ffmpeg"):
+        ngdep_tools.update_all(core.load_config()["settings"], lambda m, lvl="info": print(m, flush=True))
+        return
 
     cfg = core.load_config()
     S = cfg["settings"]
@@ -121,7 +121,7 @@ def main():
             pass
 
     def boot():
-        ngdep_ffcheck.ensure(S, lambda m, lvl="info": core.log("ffmpeg", m, lvl))     # ffmpeg cũ -> tự cài bản đúng trước khi chạy nhóm
+        ngdep_tools.ensure_once(S)          # tải ffmpeg + streamlink mới nhất trước khi chạy nhóm
         engine.start_all()
 
     if not a.no_start:

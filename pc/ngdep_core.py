@@ -229,6 +229,7 @@ DEFAULT_SETTINGS = {
     "appearance": "light",
     "auto_start": False,
     "auto_update_check": True,      # mỗi lần mở app tự kiểm tra bản mới trên GitHub
+    "auto_update_tools": True,      # tự tải ffmpeg + streamlink bản mới nhất (mỗi lần mở app và mỗi 24 giờ)
     # điều khiển từ xa qua web (điện thoại / trình duyệt)
     "web_enabled":  False,
     "web_host":     "0.0.0.0",
@@ -2011,6 +2012,11 @@ class Worker(threading.Thread):
                 if not uses_youtube(c):
                     raise RuntimeError(f"Không tạo được thư mục quay file: {e}")
                 self.say(f"Không tạo được thư mục quay file: {e} -> live vẫn chạy nhưng không có file", "error")
+        try:                                  # lần đầu trong tiến trình: tải/cập nhật ffmpeg + streamlink mới nhất (các nhóm khác chờ)
+            import ngdep_tools
+            ngdep_tools.ensure_once(S)
+        except Exception as e:
+            self.say(f"Không kiểm tra được ffmpeg/streamlink: {e}", "warn")
         plogs = self.engine.plogs
         capture = not (S.get("show_cmd") and IS_WIN) and plogs.can_capture(self.gid)
         if capture:

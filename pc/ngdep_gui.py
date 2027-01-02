@@ -1754,6 +1754,7 @@ class GroupsPage(tk.Frame):
 SETTINGS_FORM = [
     ("Thư mục & đường dẫn", [
         ("auto_update_check", "Tự kiểm tra cập nhật khi mở app", "switch", None, "Chỉ báo có bản mới, không tự cài. Có nút “Kiểm tra cập nhật” ở Bảng điều khiển."),
+        ("auto_update_tools", "Tự tải ffmpeg + streamlink mới nhất", "switch", None, "Mỗi lần mở app (và mỗi 24 giờ) tải ffmpeg + streamlink bản mới nhất vào bin/ và streamlink/ cạnh app. Live đang chạy không bị ngắt."),
         ("thumbnail_dir", "Thư mục thumbnail", "dir", None, "Ảnh đặt theo tên nhóm, ví dụ “Nhóm 1.jpg”. Đường dẫn tương đối tính từ thư mục chứa file exe."),
         ("live_plugin_dir", "Thư mục plugin LIVE", "dir", {"clear": True}, "Không bắt buộc — để trống nếu không dùng plugin (app sẽ không thêm --plugin-dir). Plugin streamlink dùng khi lấy luồng để đẩy lên YouTube."),
         ("streamlink_path", "streamlink", "file", None, "Để nguyên “streamlink” nếu đã có trong PATH hoặc đặt cạnh exe (thư mục streamlink\\\\bin)."),

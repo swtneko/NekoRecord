@@ -26,15 +26,15 @@ Vào mục **Releases** của repo NekoRecord, mở bản mới nhất (cùng re
 | File | Dùng khi nào |
 |---|---|
 | `NekoRecord-full-win64.zip` | **Khuyên dùng cho người mới.** Giải nén là chạy, đã kèm ffmpeg + streamlink. |
-| `NekoRecord.exe` | Chỉ 1 file exe (Windows 10/11, Server 2016+). Tự cài streamlink + ffmpeg (xem bên dưới). |
+| `NekoRecord.exe` | Chỉ 1 file exe (Windows 10/11, Server 2016+). Tự tải streamlink + ffmpeg mới nhất (xem bên dưới). |
 | `NekoRecord-win7.exe` | Windows 7 / 8.1 / Server 2012 R2 (không phải bản nào cũng có). |
 
 Windows có thể hiện cảnh báo SmartScreen/antivirus vì file chưa ký số (đặc điểm chung của file build bằng PyInstaller): bấm **More info ➜ Run anyway**.
 
 ### ffmpeg và streamlink
 
-App tìm theo thứ tự: đường dẫn bạn nhập trong **Cài đặt** ➜ file cạnh exe (`bin\ffmpeg.exe`, `streamlink\bin\streamlink.exe`) ➜ bản có trong `PATH`.
-Dùng bản `full` thì không cần làm gì thêm.
+**App tự tải bản mới nhất** của cả hai (ffmpeg vào `bin\`, streamlink vào `streamlink\`, cạnh file exe): lần đầu khi chạy nhóm, rồi kiểm tra lại mỗi lần mở app và mỗi 24 giờ. Live đang chạy không bị ngắt; file đang dùng thì cập nhật ở lần sau. Tắt bằng công tắc *Tự tải ffmpeg + streamlink mới nhất* trong Cài đặt.
+App dùng theo thứ tự: đường dẫn bạn nhập trong **Cài đặt** (khi đó app không tự cập nhật) ➜ file cạnh exe (`bin\ffmpeg.exe`, `streamlink\bin\streamlink.exe`) ➜ bản có trong `PATH`.
 
 ## Chạy lần đầu
 

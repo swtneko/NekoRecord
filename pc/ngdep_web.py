@@ -221,6 +221,7 @@ SETTINGS_SCHEMA = [
     ["Ứng dụng", [
         F("appearance", "Giao diện app desktop", "select", APPEAR),
         F("auto_start", "Tự chạy tất cả khi mở app", "switch", hint="Hợp để đặt app vào Startup của Windows."),
+        F("auto_update_tools", "Tự tải ffmpeg + streamlink mới nhất", "switch", hint="Mỗi lần mở app (và mỗi 24 giờ) tải ffmpeg + streamlink bản mới nhất vào bin/ và streamlink/ cạnh app. Live đang chạy không bị ngắt."),
     ]],
 ]
 INT_MIN = {"poll_interval": 1, "poll_jitter": 0, "stagger_delay": 0, "retry_interval": 1, "retry_count": 1,
