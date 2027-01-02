@@ -13,6 +13,12 @@ Tự động theo dõi TikTok live và phát lại lên YouTube (streamlink ➜ 
 - **Plugin streamlink là tuỳ chọn**: không chọn thư mục plugin thì app không thêm `--plugin-dir`.
 - Web điều khiển (bật trong Cài đặt, bắt buộc đặt mật khẩu), cài được như app trên điện thoại.
 
+
+### Sao lưu, khôi phục và cập nhật
+
+- **Xuất / nhập** nhóm, cài đặt, token YouTube, cookies, thumbnail và watermark ra một file `.zip`: Cài đặt → **Sao lưu** (app Windows), Cài đặt → **Sao lưu và khôi phục** (WebUI, cả bản Linux). Nhập xong app tự khởi động lại, stream đang chạy vẫn được giữ, dữ liệu cũ tự lưu vào thư mục `backups/`.
+- **Linux**: WebUI → Cài đặt → **Cập nhật phiên bản** để kiểm tra, tải bản mới, thay file và tự khởi động lại server (chỉ với bản `NekoRecord-linux-x86_64.tar.gz` đóng gói sẵn; chạy từ mã nguồn thì dùng `git pull`).
+
 ## Tải về
 
 Vào mục **Releases** của repo NekoRecord, mở bản mới nhất (cùng release với file APK Android):

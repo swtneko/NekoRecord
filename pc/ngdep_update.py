@@ -68,7 +68,7 @@ def check():
     return best
 
 
-def download(url, dest, progress=None, cancel=lambda: False):
+def download(url, dest, progress=None, cancel=lambda: False, magic=None):
     req = urllib.request.Request(url, headers={"User-Agent": UA})
     tmp = dest + ".part"
     with urllib.request.urlopen(req, timeout=30) as r, open(tmp, "wb") as f:
@@ -86,9 +86,10 @@ def download(url, dest, progress=None, cancel=lambda: False):
                 progress(done, total)
     if total and done != total:
         raise RuntimeError("Tải không đủ dung lượng, thử lại")
+    magic = magic or (b"MZ" if core.IS_WIN else b"\x1f\x8b")
     with open(tmp, "rb") as f:
-        if f.read(2) != b"MZ":
-            raise RuntimeError("File tải về không phải file chạy của Windows")
+        if f.read(2) != magic:
+            raise RuntimeError("File tải về bị lỗi (sai định dạng), thử lại")
     os.replace(tmp, dest)
 
 
@@ -126,3 +127,55 @@ def apply_and_restart(new_file):
     cmd = f'ping -n 4 127.0.0.1 >nul & start "" "{exe}"'
     flags = 0x00000008 | 0x00000200 | 0x08000000   # DETACHED | NEW_PROCESS_GROUP | NO_WINDOW
     subprocess.Popen(["cmd", "/c", cmd], env=env, creationflags=flags, close_fds=True, cwd=os.path.dirname(exe))
+
+
+# ---------- Linux: cập nhật ngay trong WebUI ----------
+def can_web_update():
+    """Bản Linux đóng gói sẵn (PyInstaller) thì web tự cập nhật được; chạy từ mã nguồn thì dùng git pull."""
+    return (not core.IS_WIN) and bool(frozen_exe())
+
+
+def linux_apply(tar_path):
+    """Giải nén NekoRecord-server từ file .tar.gz và thay thế file đang chạy (Linux cho phép đổi tên file đang chạy)."""
+    import shutil
+    import tarfile
+    import tempfile
+    exe = frozen_exe()
+    if not can_web_update():
+        raise RuntimeError("Chỉ tự cập nhật được bản Linux đóng gói sẵn")
+    tmpd = tempfile.mkdtemp(prefix="nkupd_", dir=os.path.dirname(exe))
+    try:
+        with tarfile.open(tar_path, "r:gz") as t:
+            m = next((x for x in t.getmembers() if x.isfile() and os.path.basename(x.name) == "NekoRecord-server"), None)
+            if m is None:
+                raise RuntimeError("Gói tải về không có file NekoRecord-server")
+            m.name = "NekoRecord-server"
+            t.extract(m, tmpd)
+        new = os.path.join(tmpd, "NekoRecord-server")
+        os.chmod(new, 0o755)
+        os.replace(new, exe)
+    finally:
+        shutil.rmtree(tmpd, ignore_errors=True)
+        try:
+            os.remove(tar_path)
+        except OSError:
+            pass
+
+
+def restart_self():
+    """Chạy lại chính tiến trình này (Linux: exec tại chỗ, giữ nguyên PID nên systemd không thấy gì).
+    Windows: mở bản mới sau vài giây rồi tiến trình cũ tự thoát (người gọi phải tự thoát)."""
+    exe = frozen_exe()
+    rest = [x for x in sys.argv[1:] if x != "--set-password"]      # không hỏi lại mật khẩu khi chạy lại
+    argv = [exe] + rest if exe else [sys.executable, sys.argv[0]] + rest
+    if core.IS_WIN:
+        env = {k: v for k, v in os.environ.items() if not k.startswith("_MEI") and k != "_PYI_APPLICATION_HOME_DIR"}
+        env["PYINSTALLER_RESET_ENVIRONMENT"] = "1"
+        cmd = "ping -n 4 127.0.0.1 >nul & start \"\" " + " ".join('"%s"' % a for a in argv)
+        subprocess.Popen(["cmd", "/c", cmd], env=env, creationflags=0x00000008 | 0x00000200 | 0x08000000,
+                         close_fds=True, cwd=core.app_dir())
+        return
+    env = dict(os.environ)
+    if exe:
+        env["PYINSTALLER_RESET_ENVIRONMENT"] = "1"
+    os.execve(argv[0], argv, env)

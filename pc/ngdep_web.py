@@ -24,7 +24,9 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
 import ngdep_core as core
+import ngdep_backup
 import ngdep_sys
+import ngdep_update
 from ngdep_webui import PAGE
 import ngdep_pwa
 
@@ -254,12 +256,73 @@ def _norm(p):
 # NGHIỆP VỤ
 # ============================================================
 class Api:
-    def __init__(self, engine, on_change=None, on_settings=None, on_web_change=None):
+    def __init__(self, engine, on_change=None, on_settings=None, on_web_change=None, restart_app=None):
+        self.restart_app = restart_app          # hàm khởi động lại cả app (host cung cấp); None = không tự làm được
+        self.upd = {"phase": "idle", "msg": "", "done": 0, "total": 0, "info": None}
         self.eng = engine
         self.cfg = engine.cfg
         self.on_change = on_change or (lambda: None)
         self.on_settings = on_settings or (lambda: None)
         self.on_web_change = on_web_change or (lambda: None)
+
+    # ---- sao lưu / khôi phục ----
+    def backup_info(self):
+        return {"parts": [[k, v, ngdep_backup.available().get(k, 0)] for k, v in ngdep_backup.PARTS.items()],
+                "can_restart": self.restart_app is not None}
+
+    def backup_import(self, raw, parts):
+        import io
+        try:
+            bio = io.BytesIO(raw)
+            info = ngdep_backup.inspect(bio)
+            bio.seek(0)
+            res = ngdep_backup.import_zip(bio, parts or None)
+        except (ValueError, OSError, KeyError) as e:
+            return {"errors": [str(e)]}
+        core.log("WEB", "Đã nhập sao lưu: " + ", ".join(f"{k} ({n})" for k, n in res.items()), "ok")
+        if self.restart_app:
+            threading.Timer(1.2, self.restart_app).start()
+        return {"ok": True, "result": res, "info": info, "restart": self.restart_app is not None}
+
+    # ---- cập nhật qua web (Linux bản đóng gói) ----
+    def update_check(self):
+        try:
+            info = ngdep_update.check()
+        except Exception as e:
+            return {"errors": ["Không kiểm tra được: " + str(e)[:160]]}
+        self.upd["info"] = info
+        return {"current": info["current"], "latest": info["latest"], "tag": info["tag"], "newer": info["newer"],
+                "dev": info["dev"], "notes": info["notes"][:600], "can_apply": ngdep_update.can_web_update()
+                and self.restart_app is not None}
+
+    def update_apply(self):
+        info = self.upd.get("info")
+        if not (info and info["newer"]):
+            return {"errors": ["Chưa có bản mới, hãy kiểm tra cập nhật trước."]}
+        if not ngdep_update.can_web_update() or self.restart_app is None:
+            return {"errors": ["Bản đang chạy không tự cập nhật được (chạy từ mã nguồn thì dùng git pull)."]}
+        if self.upd["phase"] == "downloading":
+            return {"ok": True}
+        self.upd.update(phase="downloading", msg="Đang tải…", done=0, total=info["size"])
+
+        def work():
+            try:
+                dest = os.path.join(core.app_dir(), "NekoRecord-update.tar.gz")
+                ngdep_update.download(info["url"], dest, lambda d, t: self.upd.update(done=d, total=t or self.upd["total"]))
+                self.upd.update(phase="installing", msg="Đang cài bản mới…")
+                ngdep_update.linux_apply(dest)
+                core.log("WEB", f"Đã cập nhật lên {info['tag']} — khởi động lại", "ok")
+                self.upd.update(phase="restarting", msg="Đang khởi động lại…")
+                time.sleep(1.0)
+                self.restart_app()
+            except Exception as e:
+                self.upd.update(phase="error", msg=str(e)[:200])
+        threading.Thread(target=work, daemon=True).start()
+        return {"ok": True}
+
+    def update_status(self):
+        u = self.upd
+        return {"phase": u["phase"], "msg": u["msg"], "done": u["done"], "total": u["total"]}
 
     def changed(self):
         core.save_config(self.cfg)
@@ -882,9 +945,33 @@ class Handler(BaseHTTPRequestHandler):
                                       extra=[("Content-Disposition", 'attachment; filename="nhat-ky.txt"')])
                 if p == "/api/settings":
                     return self._json(api.settings_data())
+                if p == "/api/backup/info":
+                    return self._json(api.backup_info())
+                if p == "/api/backup/export":
+                    parts = [x for x in (q.get("parts") or [""])[0].split(",") if x] or None
+                    data, done = ngdep_backup.export_bytes(parts)
+                    fn = "nekorecord-backup-" + time.strftime("%Y%m%d-%H%M%S") + ".zip"
+                    return self._send(200, data, "application/zip",
+                                      extra=[("Content-Disposition", f'attachment; filename="{fn}"')])
+                if p == "/api/update/check":
+                    return self._json(api.update_check())
+                if p == "/api/update/status":
+                    return self._json(api.update_status())
                 if p == "/api/settings_defaults":
                     return self._json(api.settings_data(defaults=True))
                 return self._json({"error": "not found"}, 404)
+            if p == "/api/backup/import":
+                try:
+                    n = int(self.headers.get("Content-Length") or 0)
+                except ValueError:
+                    n = 0
+                if n <= 0 or n > ngdep_backup.MAX_IMPORT:
+                    return self._json({"errors": ["File rỗng hoặc quá lớn."]}, 413)
+                raw = self.rfile.read(n)
+                parts = [x for x in (q.get("parts") or [""])[0].split(",") if x]
+                return self._json(api.backup_import(raw, parts))
+            if p == "/api/update/apply":
+                return self._json(api.update_apply())
             if p == "/api/upload":
                 try:
                     n = int(self.headers.get("Content-Length") or 0)
@@ -956,10 +1043,10 @@ class Handler(BaseHTTPRequestHandler):
 
 
 class WebServer:
-    def __init__(self, engine, on_change=None, on_settings=None):
+    def __init__(self, engine, on_change=None, on_settings=None, restart_app=None):
         self.engine = engine
         self.cfg = engine.cfg
-        self.api = Api(engine, on_change, on_settings, self.schedule_restart)
+        self.api = Api(engine, on_change, on_settings, self.schedule_restart, restart_app)
         self.httpd = None
         self.thread = None
         self.sessions = {}

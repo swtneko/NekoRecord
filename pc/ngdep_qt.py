@@ -21,11 +21,12 @@ from PyQt5.QtWidgets import (QApplication, QWidget, QVBoxLayout, QHBoxLayout, QS
                              QListWidgetItem, QSizePolicy)
 from qfluentwidgets import (FluentWindow, NavigationItemPosition, FluentIcon as FIF, setTheme, Theme, setThemeColor,
                             PushButton, PrimaryPushButton, ToolButton, TransparentToolButton, LineEdit, PlainTextEdit,
-                            ComboBox, SwitchButton, SegmentedWidget, SimpleCardWidget, SmoothScrollArea, BodyLabel,
+                            ComboBox, CheckBox, SwitchButton, SegmentedWidget, SimpleCardWidget, SmoothScrollArea, BodyLabel,
                             CaptionLabel, StrongBodyLabel, SubtitleLabel, TitleLabel, InfoBar, InfoBarPosition,
                             MessageBoxBase, ListWidget, ProgressBar, HyperlinkButton, isDarkTheme, qconfig, setFont)
 
 import ngdep_core as core
+import ngdep_backup
 import ngdep_sys
 import ngdep_update
 import ngdep_web
@@ -193,6 +194,85 @@ class UpdateBanner(Card):
         p.setBrush(QColor(bg))
         p.setPen(QPen(QColor(line), 1.6))
         p.drawRoundedRect(self.rect().adjusted(1, 1, -1, -1), 18, 18)
+
+
+class BackupCard(Card):
+    """Cài đặt → Sao lưu: xuất / nhập nhóm, cài đặt, token, cookies, thumbnail, watermark ra 1 file .zip."""
+
+    def __init__(self, app):
+        super().__init__()
+        self.app = app
+        v = QVBoxLayout(self)
+        v.setContentsMargins(22, 16, 22, 18)
+        v.setSpacing(8)
+        v.addWidget(SubtitleLabel("Xuất / nhập dữ liệu", self))
+        hint = CaptionLabel("Chọn phần cần làm việc rồi bấm Xuất hoặc Nhập. Đổi máy chỉ cần xuất ở máy cũ, nhập ở máy mới. "
+                            "File chứa token YouTube và mật khẩu web, đừng gửi cho ai.", self)
+        hint.setWordWrap(True)
+        hint.setTextColor("#7C7488", "#B9B0C4")
+        v.addWidget(hint)
+        self.boxes = {}
+        av = ngdep_backup.available()
+        for k, label in ngdep_backup.PARTS.items():
+            cb = CheckBox(f"{label}  ({av.get(k, 0)} file)", self)
+            cb.setChecked(av.get(k, 0) > 0)
+            self.boxes[k] = cb
+            v.addWidget(cb)
+        row = QHBoxLayout()
+        b1 = PrimaryPushButton("Xuất ra file .zip", self, FIF.SAVE)
+        b1.clicked.connect(self.export)
+        b2 = PushButton("Nhập từ file .zip", self, FIF.FOLDER)
+        b2.clicked.connect(self.do_import)
+        b3 = PushButton("Mở thư mục sao lưu tự động", self, FIF.FOLDER)
+        b3.clicked.connect(lambda: (os.makedirs(os.path.join(core.app_dir(), "backups"), exist_ok=True),
+                                    QDesktopServices.openUrl(QUrl.fromLocalFile(os.path.join(core.app_dir(), "backups")))))
+        for b in (b1, b2, b3):
+            row.addWidget(b)
+        row.addStretch(1)
+        v.addLayout(row)
+
+    def parts(self):
+        return [k for k, cb in self.boxes.items() if cb.isChecked()]
+
+    def export(self):
+        ps = self.parts()
+        if not ps:
+            return toast(self.app, "Chọn ít nhất 1 phần", "warn")
+        path, _ = QFileDialog.getSaveFileName(self.app, "Lưu file sao lưu",
+                                              "nekorecord-backup-" + time.strftime("%Y%m%d-%H%M%S") + ".zip", "Zip (*.zip)")
+        if not path:
+            return
+        try:
+            done = ngdep_backup.export_zip(path, ps)
+        except Exception as e:
+            return warn(self.app, "Xuất lỗi", str(e)[:200])
+        toast(self.app, "Đã xuất " + ", ".join(ngdep_backup.PARTS[p] for p in done), "success")
+
+    def do_import(self):
+        ps = self.parts()
+        if not ps:
+            return toast(self.app, "Chọn ít nhất 1 phần", "warn")
+        path, _ = QFileDialog.getOpenFileName(self.app, "Chọn file sao lưu", "", "Zip (*.zip)")
+        if not path:
+            return
+        try:
+            info = ngdep_backup.inspect(path)
+        except ValueError as e:
+            return warn(self.app, "Không nhập được", str(e))
+        have = [p for p in ps if p in info["parts"]]
+        if not have:
+            return warn(self.app, "Không nhập được", "File này không có phần nào bạn đã chọn.")
+        if not ask2(self.app, "Nhập file sao lưu?",
+                    f"File tạo lúc {info.get('created')} (bản {info.get('version')}).\n\nGhi đè: "
+                    + ", ".join(ngdep_backup.PARTS[p] for p in have)
+                    + ".\nDữ liệu hiện tại được tự lưu vào thư mục backups trước.\nNhập xong app sẽ khởi động lại (stream đang chạy vẫn được giữ).",
+                    "Nhập", "Huỷ"):
+            return
+        try:
+            ngdep_backup.import_zip(path, have)
+        except Exception as e:
+            return warn(self.app, "Nhập lỗi", str(e)[:200])
+        self.app.restart_app()
 
 
 class UpdateCard(Card):
@@ -1519,6 +1599,8 @@ class SettingsPage(DotPage):
             if tid == "update":
                 self.upd_card = UpdateCard(app)
                 self.tabs.add_card(tid, self.upd_card)
+            if tid == "backup":
+                self.tabs.add_card(tid, BackupCard(app))
             for sec_title, fields in sections:
                 card = SectionCard(sec_title)
                 for f in fields:
@@ -1688,7 +1770,8 @@ class App(FluentWindow):
         self.navigationInterface.setExpandWidth(210)
 
         self.web = ngdep_web.WebServer(self.engine, on_change=lambda: self.post(self.on_groups_changed),
-                                       on_settings=lambda: self.post(self.on_settings_changed))
+                                       on_settings=lambda: self.post(self.on_settings_changed),
+                                       restart_app=lambda: self.post(self.restart_app))
         self.web.start()
 
         self.dashboard = DashboardPage(self)
@@ -2036,6 +2119,20 @@ class App(FluentWindow):
         s = self.engine.snapshot().get(gid, {})
         for bid in (s.get("bids") or ([s["bid"]] if s.get("bid") else [])):
             webbrowser.open(f"https://www.youtube.com/watch?v={bid}")
+
+    def restart_app(self):
+        """Mở lại chính app (sau khi nhập sao lưu): dừng giám sát nhưng giữ stream, không lưu đè cấu hình."""
+        try:
+            self.engine.stop_all(False)
+            self.web.stop()
+        except Exception:
+            pass
+        if not core.IS_WIN:
+            warn(self, "Đã nhập xong", "Hãy mở lại app để áp dụng.")
+        else:
+            ngdep_update.restart_self()
+        self._force_close = True
+        QApplication.quit()
 
     def closeEvent(self, e):
         if self._force_close:

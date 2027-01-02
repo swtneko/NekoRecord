@@ -22,6 +22,7 @@ import threading
 import time
 
 import ngdep_core as core
+import ngdep_update
 import ngdep_web
 
 
@@ -88,7 +89,21 @@ def main():
         print("Đã lưu cài đặt web.")
 
     engine = core.Engine(cfg)
-    web = ngdep_web.WebServer(engine)
+    holder = {}
+
+    def restart_app():
+        """Nhập sao lưu / cập nhật xong: dừng giám sát (stream vẫn chạy ngầm), rồi chạy lại chính server này."""
+        try:
+            engine.stop_all(False)
+            holder["web"].stop()
+        except Exception:
+            pass
+        print("Đang khởi động lại…", flush=True)
+        ngdep_update.restart_self()
+        os._exit(0)                     # Windows: bản mới do tiến trình phụ mở; Linux không tới được dòng này
+
+    web = ngdep_web.WebServer(engine, restart_app=restart_app)
+    holder["web"] = web
     res = web.start()
     if res != "on":
         print(f"[!] WebUI chưa chạy ({res}). Chạy lại với --set-password để bật.", file=sys.stderr)

@@ -238,6 +238,7 @@ SETTINGS_TABS = [
     ]),
 ]
 
+SETTINGS_TABS.append(("backup", "Sao lưu", []))
 SETTINGS_TABS.append(("update", "Cập nhật", [
     ("Tự động", [
         ("auto_update_check", "Tự kiểm tra cập nhật khi mở app", "switch", None,

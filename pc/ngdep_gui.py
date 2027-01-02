@@ -18,6 +18,7 @@ import webbrowser
 from tkinter import filedialog, ttk
 from tkinter import font as tkfont
 
+import ngdep_backup
 import ngdep_core as core
 import ngdep_sys
 import ngdep_update
@@ -1838,6 +1839,7 @@ class SettingsPage(tk.Frame):
         self.form = Form(self.area)
         for n, (title, fields) in enumerate(SETTINGS_FORM):
             self.form.section(title, fields, open_=n < 3)
+        self.build_backup()
         self.form.set_all(app.cfg["settings"])
         sec = self.form.secs["ffmpeg_cmd"]
         holder = tk.Frame(sec, bg=T["card"])
@@ -1850,6 +1852,66 @@ class SettingsPage(tk.Frame):
         for k in ("streamlink_cmd", "ffmpeg_cmd"):
             self.form.w[k].bind("<KeyRelease>", lambda e: self.update_preview(), add="+")
         self.update_preview()
+
+    def build_backup(self):
+        """Mục Sao lưu: xuất / nhập nhóm, cài đặt, token, cookies, thumbnail, watermark ra 1 file .zip."""
+        sec = self.form.section("Sao lưu và khôi phục", [], open_=False)
+        av = ngdep_backup.available()
+        self.bk_vars = {}
+        box = tk.Frame(sec, bg=T["card"])
+        for k, label in ngdep_backup.PARTS.items():
+            var = tk.BooleanVar(value=av.get(k, 0) > 0)
+            self.bk_vars[k] = var
+            tk.Checkbutton(box, text=f"{label}  ({av.get(k, 0)} file)", variable=var, bg=T["card"], fg=T["text"],
+                           activebackground=T["card"], selectcolor=T["card"], font=FONT_B, anchor="w").pack(fill="x")
+        sec.row("Chọn phần", box, "File sao lưu chứa token YouTube và mật khẩu web, đừng gửi cho ai.")
+        holder = tk.Frame(sec, bg=T["card"])
+        Btn(holder, "Xuất ra file .zip", self.bk_export, "primary", small=True).pack(side="left")
+        Btn(holder, "Nhập từ file .zip", self.bk_import, small=True).pack(side="left", padx=8)
+        sec.row("", holder, "Nhập xong app tự khởi động lại, dữ liệu cũ được lưu vào thư mục backups.")
+
+    def bk_parts(self):
+        return [k for k, v in self.bk_vars.items() if v.get()]
+
+    def bk_export(self):
+        ps = self.bk_parts()
+        if not ps:
+            return self.flash("Chọn ít nhất 1 phần", AMBER)
+        path = filedialog.asksaveasfilename(title="Lưu file sao lưu", defaultextension=".zip",
+                                            initialfile="nekorecord-backup-" + time.strftime("%Y%m%d-%H%M%S") + ".zip",
+                                            filetypes=[("Zip", "*.zip")])
+        if not path:
+            return
+        try:
+            done = ngdep_backup.export_zip(path, ps)
+        except Exception as e:
+            return dialog(self.app, "Xuất lỗi", str(e)[:200], ["Đóng"])
+        self.flash("Đã xuất " + ", ".join(ngdep_backup.PARTS[p] for p in done))
+
+    def bk_import(self):
+        ps = self.bk_parts()
+        if not ps:
+            return self.flash("Chọn ít nhất 1 phần", AMBER)
+        path = filedialog.askopenfilename(title="Chọn file sao lưu", filetypes=[("Zip", "*.zip")])
+        if not path:
+            return
+        try:
+            info = ngdep_backup.inspect(path)
+        except ValueError as e:
+            return dialog(self.app, "Không nhập được", str(e), ["Đóng"])
+        have = [p for p in ps if p in info["parts"]]
+        if not have:
+            return dialog(self.app, "Không nhập được", "File này không có phần nào bạn đã chọn.", ["Đóng"])
+        if not ask2(self.app, "Nhập file sao lưu?",
+                    f"File tạo lúc {info.get('created')} (bản {info.get('version')}).\n\nGhi đè: "
+                    + ", ".join(ngdep_backup.PARTS[p] for p in have)
+                    + ".\nDữ liệu hiện tại được tự lưu vào thư mục backups trước.\nNhập xong app sẽ khởi động lại.", "Nhập", "Huỷ"):
+            return
+        try:
+            ngdep_backup.import_zip(path, have)
+        except Exception as e:
+            return dialog(self.app, "Nhập lỗi", str(e)[:200], ["Đóng"])
+        self.app.restart_app()
 
     def restore_cmds(self):
         self.form.acc["streamlink_cmd"][1](core.DEFAULT_SL)
@@ -2276,7 +2338,8 @@ class App:
         root.protocol("WM_DELETE_WINDOW", self.on_close)
         root.bind("<Unmap>", lambda e: trim_memory() if e.widget is root and root.state() == "iconic" else None)
         self.web = ngdep_web.WebServer(self.engine, on_change=lambda: self.post(self.on_groups_changed),
-                                       on_settings=lambda: self.post(self.on_settings_changed))
+                                       on_settings=lambda: self.post(self.on_settings_changed),
+                                       restart_app=lambda: self.post(self.restart_app))
         self.web.start()
         self.build()
         root.after(120, self._poll)
@@ -2563,6 +2626,19 @@ class App:
             self.refresh_update_ui()
             dialog(self, "Không thay được file", str(e)[:200], ["Đóng"])
             return
+        self.root.destroy()
+
+    def restart_app(self):
+        """Mở lại chính app (sau khi nhập sao lưu): dừng giám sát nhưng giữ stream, không lưu đè cấu hình."""
+        try:
+            self.engine.stop_all(False)
+            self.web.stop()
+        except Exception:
+            pass
+        if core.IS_WIN:
+            ngdep_update.restart_self()
+        else:
+            dialog(self, "Đã nhập xong", "Hãy mở lại app để áp dụng.", ["Đóng"])
         self.root.destroy()
 
     def _trim_loop(self):

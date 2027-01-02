@@ -1037,6 +1037,8 @@ async function pageSettings(kind, over) {
     ${secH("Ứng dụng (PWA)", 0)}<div class="grp">${pwaCard}</div>
     ${secH("Giao diện web (lưu trên trình duyệt này)", 1)}<div class="grp" id="uic">${uiRows()}</div>
     <div id="ed">${html}</div>
+    ${secH("Sao lưu và khôi phục", 1)}<div class="grp" id="bk"><div class="frow mu">Đang tải…</div></div>
+    ${secH("Cập nhật phiên bản", 2)}<div class="grp" id="up"><div class="frow stack"><b>NekoRecord ${esc(sc.about.version)}</b></div><button class="arow" id="up_chk">Kiểm tra cập nhật</button><div class="frow mu" id="up_msg" style="display:none"></div><button class="arow" id="up_go" style="display:none">Cập nhật và khởi động lại</button></div>
     ${secH("Thao tác", 2)}<div class="grp"><button class="arow" id="ss">Lưu cài đặt 💾</button><button class="arow" id="rs">Khôi phục mặc định</button><button class="arow red" id="lo">Đăng xuất</button></div><div class="err" id="se"></div>
     ${secH("Nhà phát triển", 3)}<div class="grp"><div class="frow stack"><b>${esc(sc.about.name)}</b><div class="fh">NekoRecord ${esc(sc.about.version)}</div></div>${sc.about.links.map(([n, u]) => `<a class="arow" href="${esc(u)}" target="_blank" rel="noopener noreferrer" style="text-decoration:none;color:inherit">${esc(n)}</a>`).join("")}</div>
     <div class="foot">Bật/tắt web chỉ làm được trên app desktop. Đổi cổng / mật khẩu web xong cần đăng nhập lại.</div>`;
@@ -1054,6 +1056,51 @@ async function pageSettings(kind, over) {
     if (j.relogin) { toast("✓ Đã lưu — web đang khởi động lại, đăng nhập lại sau vài giây…", 5000); clearInterval(timer); setTimeout(() => location.reload(), 3500); } else toast("✓ Đã lưu — áp dụng ngay cho các vòng lặp tiếp theo 🎀", 3200);
   };
   $("#lo").onclick = async () => { await api("/api/logout", {}); showLogin(); };
+  bkInit(); upInit(sc.about.version);
+}
+
+async function bkInit() {
+  const j = await api("/api/backup/info"); const box = $("#bk"); if (!box || !j.parts) return;
+  box.innerHTML = `<div class="frow stack"><label class="fl">Chọn phần cần xuất / nhập</label>${j.parts.map(([k, l, n]) => `<label style="display:flex;gap:10px;align-items:center;margin:6px 0;font-weight:700"><input type="checkbox" class="bkp" value="${k}" ${n ? "checked" : ""}> ${esc(l)} <span class="mu">(${n} file)</span></label>`).join("")}<div class="fh">File sao lưu có chứa token YouTube và mật khẩu web, đừng gửi cho ai. Nhập xong app tự khởi động lại, stream đang chạy vẫn được giữ.</div></div>
+    <button class="arow" id="bk_ex">Xuất ra file .zip</button><button class="arow" id="bk_im">Nhập từ file .zip</button><input type="file" id="bk_f" accept=".zip,application/zip" hidden>`;
+  const sel = () => $$(".bkp", box).filter(x => x.checked).map(x => x.value).join(",");
+  $("#bk_ex").onclick = () => { const p = sel(); if (!p) return toast("Chọn ít nhất 1 phần"); location.href = "/api/backup/export?parts=" + encodeURIComponent(p); };
+  $("#bk_im").onclick = () => { if (!sel()) return toast("Chọn ít nhất 1 phần"); $("#bk_f").click(); };
+  $("#bk_f").onchange = async e => {
+    const f = e.target.files[0]; e.target.value = ""; if (!f) return;
+    const v = await choose("Nhập file sao lưu?", `Ghi đè ${sel().split(",").length} phần đã chọn bằng dữ liệu trong “${f.name}”. Dữ liệu hiện tại được tự lưu vào thư mục backups trước.`, [{t: "Nhập", v: true, c: "d"}]);
+    if (!v) return;
+    let r, jj = {}; try { r = await fetch("/api/backup/import?parts=" + encodeURIComponent(sel()), {method: "POST", credentials: "same-origin", headers: {"X-NW": "1"}, body: f}); jj = await r.json(); } catch (x) { return toast("Không gửi được file 😿"); }
+    if (errs(jj)) return toast(errs(jj), 5000);
+    if (jj.restart) { toast("✓ Đã nhập — app đang khởi động lại, tải lại trang sau vài giây…", 6000); clearInterval(timer); waitBack(); } else toast("✓ Đã nhập — hãy mở lại app để áp dụng", 6000);
+  };
+}
+async function waitBack() {
+  await new Promise(r => setTimeout(r, 3500));
+  for (let i = 0; i < 60; i++) { try { const r = await fetch("/api/state", {credentials: "same-origin"}); if (r.status === 200 || r.status === 401) return location.reload(); } catch (e) {} await new Promise(r => setTimeout(r, 1500)); }
+  location.reload();
+}
+function upInit() {
+  const msg = $("#up_msg"), go = $("#up_go"), chk = $("#up_chk"); if (!chk) return;
+  const say = t => { msg.style.display = ""; msg.textContent = t; };
+  chk.onclick = async () => {
+    say("Đang kiểm tra…"); const j = await api("/api/update/check");
+    if (errs(j)) return say(errs(j));
+    if (j.dev) say("Bản chạy từ mã nguồn (dev), không so sánh phiên bản.");
+    else if (!j.newer) say("Bạn đang dùng bản mới nhất ✓");
+    else if (j.can_apply) { say(`Có bản mới ${j.tag}.`); go.style.display = ""; }
+    else say(`Có bản mới ${j.tag}. Bản đang chạy không tự cập nhật được, hãy tải về hoặc dùng git pull.`);
+  };
+  go.onclick = async () => {
+    const v = await choose("Cập nhật và khởi động lại?", "Server sẽ tải bản mới, thay file rồi khởi động lại. Stream đang live vẫn chạy ngầm và được nối lại.", [{t: "Cập nhật", v: true, c: "d"}]);
+    if (!v) return; const j = await api("/api/update/apply", {}); if (errs(j)) return say(errs(j)); go.style.display = "none";
+    for (;;) {
+      await new Promise(r => setTimeout(r, 1000)); let s; try { s = await (await fetch("/api/update/status", {credentials: "same-origin"})).json(); } catch (e) { clearInterval(timer); return waitBack(); }
+      if (s.phase === "error") return say("Lỗi: " + s.msg);
+      say(s.phase === "downloading" && s.total ? `Đang tải… ${Math.round(s.done * 100 / s.total)}%` : s.msg);
+      if (s.phase === "restarting") { clearInterval(timer); return waitBack(); }
+    }
+  };
 }
 
 /* ================= KHỞI ĐỘNG ================= */
