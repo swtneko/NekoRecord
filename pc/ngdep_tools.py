@@ -20,7 +20,6 @@ import urllib.request
 import zipfile
 
 import ngdep_core as core
-import ngdep_ffcheck
 
 CHECK_EVERY = 24 * 3600
 FF_REPO = "BtbN/FFmpeg-Builds"
@@ -142,7 +141,7 @@ def update_ffmpeg(S, log=_log):
         return
     dest = os.path.join(_bin_dir(), "ffmpeg" + core.EXE)
     cur = core.tool_path(S, "ffmpeg_path", "ffmpeg")
-    cur_ok = (shutil.which(cur) is not None or os.path.isfile(cur)) and ngdep_ffcheck.check(cur)[0]
+    cur_ok = shutil.which(cur) is not None or os.path.isfile(cur)
     url = f"https://github.com/{FF_REPO}/releases/download/latest/{name}"
     try:
         stamp = _stamp(url)
@@ -176,9 +175,6 @@ def update_ffmpeg(S, log=_log):
                 t.extract(m, tmpd)
         new = os.path.join(tmpd, "ffmpeg.new")
         os.chmod(new, 0o755)
-        ok, msg = ngdep_ffcheck.check(new)
-        if not ok:
-            raise RuntimeError("ffmpeg vừa tải không đọc được mẫu thử: " + msg)
         try:
             os.replace(new, dest)
         except OSError:
@@ -322,10 +318,6 @@ def ensure_once(S, log=_log):
         auto = S.get("auto_update_tools", True)
         if auto or _missing(S):
             update_all(S, log)
-        else:
-            ok = ngdep_ffcheck.check(core.tool_path(S, "ffmpeg_path", "ffmpeg"))
-            if not ok[0]:
-                log(ok[1], "warn")
 
     def loop():
         while True:

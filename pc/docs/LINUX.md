@@ -147,7 +147,7 @@ Log ffmpeg báo:
 
 **Nguyên nhân:** TikTok đang gửi video H.265 (HEVC) gói kiểu “codec id 12” trong FLV. ffmpeg cài bằng `apt` (6.1.1 của Ubuntu 24.04) và cả ffmpeg 7.x bản phát hành đều không đọc được; chỉ bản build mới (BtbN) đọc được. Bản Windows đã dùng sẵn bản này nên không gặp.
 
-**NekoRecord tự xử lý:** mỗi lần khởi động (và mỗi 24 giờ) app tải ffmpeg mới nhất, thử nó bằng một mẫu H.265 nhỏ rồi mới thay bản cũ. Dòng `ffmpeg OK` hoặc `Đã cập nhật ffmpeg…` trong log là ổn.
+**NekoRecord tự xử lý:** mỗi lần khởi động (và mỗi 24 giờ) app tải ffmpeg mới nhất nếu có bản mới hơn. Dòng `ffmpeg đã là bản mới nhất` hoặc `Đã cập nhật ffmpeg…` trong log là ổn.
 
 **Làm tay (nếu server báo không tự cài được):**
 
