@@ -287,19 +287,19 @@ class Api:
     # ---- cập nhật qua web (Linux bản đóng gói) ----
     def update_check(self):
         try:
-            info = ngdep_update.check()
+            info = ngdep_update.git_check() if ngdep_update.git_root() else ngdep_update.check()
         except Exception as e:
             return {"errors": ["Không kiểm tra được: " + str(e)[:160]]}
         self.upd["info"] = info
         return {"current": info["current"], "latest": info["latest"], "tag": info["tag"], "newer": info["newer"],
-                "dev": info["dev"], "notes": info["notes"][:600], "can_apply": ngdep_update.can_web_update()
-                and self.restart_app is not None}
+                "dev": info["dev"], "notes": info["notes"][:600], "git": bool(info.get("git")),
+                "can_apply": (ngdep_update.can_web_update() or bool(info.get("git"))) and self.restart_app is not None}
 
     def update_apply(self):
         info = self.upd.get("info")
         if not (info and info["newer"]):
             return {"errors": ["Chưa có bản mới, hãy kiểm tra cập nhật trước."]}
-        if not ngdep_update.can_web_update() or self.restart_app is None:
+        if not (ngdep_update.can_web_update() or info.get("git")) or self.restart_app is None:
             return {"errors": ["Bản đang chạy không tự cập nhật được (chạy từ mã nguồn thì dùng git pull)."]}
         if self.upd["phase"] == "downloading":
             return {"ok": True}
@@ -307,10 +307,14 @@ class Api:
 
         def work():
             try:
-                dest = os.path.join(core.app_dir(), "NekoRecord-update.tar.gz")
-                ngdep_update.download(info["url"], dest, lambda d, t: self.upd.update(done=d, total=t or self.upd["total"]))
-                self.upd.update(phase="installing", msg="Đang cài bản mới…")
-                ngdep_update.linux_apply(dest)
+                if info.get("git"):
+                    self.upd.update(phase="installing", msg="Đang chạy git pull…")
+                    ngdep_update.git_apply()
+                else:
+                    dest = os.path.join(core.app_dir(), "NekoRecord-update.tar.gz")
+                    ngdep_update.download(info["url"], dest, lambda d, t: self.upd.update(done=d, total=t or self.upd["total"]))
+                    self.upd.update(phase="installing", msg="Đang cài bản mới…")
+                    ngdep_update.linux_apply(dest)
                 core.log("WEB", f"Đã cập nhật lên {info['tag']} — khởi động lại", "ok")
                 self.upd.update(phase="restarting", msg="Đang khởi động lại…")
                 time.sleep(1.0)

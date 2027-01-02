@@ -35,6 +35,8 @@ sudo chown -R nekorecord:nekorecord /opt/nekorecord
 Nếu streamlink cài bằng pip, thêm `streamlink` vào venv (`sudo ./venv/bin/pip install streamlink`)
 và trong WebUI → Cài đặt, ô **streamlink** điền `/opt/nekorecord/venv/bin/streamlink`.
 
+Sau này cập nhật: mở WebUI → Cài đặt → **Cập nhật phiên bản** (server tự `git pull` rồi khởi động lại), hoặc chạy `git -C /opt/nekorecord-src pull` rồi `sudo systemctl restart nekorecord`.
+
 ## 3. Đặt mật khẩu WebUI
 
 ```bash

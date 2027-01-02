@@ -179,3 +179,47 @@ def restart_self():
     if exe:
         env["PYINSTALLER_RESET_ENVIRONMENT"] = "1"
     os.execve(argv[0], argv, env)
+
+
+# ---------- Linux chạy từ git clone: cập nhật bằng git pull ----------
+def git_root():
+    """Thư mục gốc git nếu app đang chạy từ bản git clone (không phải bản đóng gói)."""
+    if frozen_exe():
+        return ""
+    d = core.app_dir()
+    for _ in range(4):
+        if os.path.isdir(os.path.join(d, ".git")):
+            return d
+        nd = os.path.dirname(d)
+        if nd == d:
+            break
+        d = nd
+    return ""
+
+
+def _git(root, *args, timeout=90):
+    r = subprocess.run(["git", "-C", root] + list(args), capture_output=True, text=True, timeout=timeout)
+    if r.returncode != 0:
+        raise RuntimeError((r.stderr or r.stdout or "git lỗi").strip()[:200])
+    return r.stdout.strip()
+
+
+def git_check():
+    """Trả dict giống check(): newer, tag (mã commit ngắn), notes (các commit mới)."""
+    root = git_root()
+    if not root:
+        raise RuntimeError("Không phải bản git clone")
+    _git(root, "fetch", "--quiet", "origin")
+    br = _git(root, "rev-parse", "--abbrev-ref", "HEAD")
+    up = f"origin/{br}"
+    behind = int(_git(root, "rev-list", "--count", f"HEAD..{up}") or 0)
+    notes = _git(root, "log", "--pretty=- %s", "-n", "15", f"HEAD..{up}") if behind else ""
+    return {"newer": behind > 0, "dev": False, "current": 0, "latest": behind, "size": 0, "url": "",
+            "tag": _git(root, "rev-parse", "--short", up), "notes": notes, "git": True}
+
+
+def git_apply():
+    root = git_root()
+    if not root:
+        raise RuntimeError("Không phải bản git clone")
+    _git(root, "pull", "--ff-only", timeout=180)
