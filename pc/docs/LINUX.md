@@ -8,6 +8,25 @@ các bản CentOS/Alma/Rocky/Fedora dùng lệnh `dnf` nên các bước dưới
 **Làm từ điện thoại:** cài app **Termius** (Android / iPhone), tạo host với IP, user `root` và mật khẩu VPS, rồi dán từng khối lệnh bên dưới.
 Không cần upload file, VPS tự tải từ GitHub.
 
+## Cách nhanh nhất: cài bằng 1 dòng lệnh
+
+Trên VPS Ubuntu 22.04/24.04 hoặc Debian 12, đăng nhập `root` rồi dán đúng một dòng này:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/swtneko/NekoRecord/main/pc/deploy/install.sh | sudo bash
+```
+
+Script tự làm tất cả: cài ffmpeg + streamlink, tải bản mới nhất, tạo dịch vụ chạy nền (tự bật khi khởi động lại máy), đặt cổng web **80**,
+tạo **mật khẩu ngẫu nhiên** và in ra địa chỉ trang điều khiển cùng mật khẩu ở cuối (cũng lưu ở `/root/nekorecord-thongtin.txt`).
+Bạn chỉ việc mở địa chỉ đó trên điện thoại.
+
+- Muốn tự chọn cổng / mật khẩu / chỉ nghe nội bộ: `curl -fsSL https://raw.githubusercontent.com/swtneko/NekoRecord/main/pc/deploy/install.sh | sudo PORT=8080 HOST=127.0.0.1 PASSWORD=matkhau bash`
+- **Chạy lại đúng dòng lệnh này = cập nhật** lên bản mới nhất, giữ nguyên cấu hình, mật khẩu và token.
+- Nếu VPS có tường lửa riêng trong trang quản lý của nhà cung cấp, nhớ mở cổng 80 ở đó.
+- Muốn xem script trước khi chạy: mở link `raw.githubusercontent.com` ở trên trên trình duyệt.
+
+Các mục bên dưới là cách làm **từng bước bằng tay** (khi bạn muốn hiểu rõ từng việc, hoặc dùng `git clone`).
+
 ## 1. Cài công cụ cần thiết
 
 ```bash
