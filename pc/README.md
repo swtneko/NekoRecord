@@ -25,9 +25,12 @@ Vào mục **Releases** của repo NekoRecord, mở bản mới nhất (cùng re
 
 | File | Dùng khi nào |
 |---|---|
-| `NekoRecord-full-win64.zip` | **Khuyên dùng cho người mới.** Giải nén là chạy, đã kèm ffmpeg + streamlink. |
-| `NekoRecord.exe` | Chỉ 1 file exe (Windows 10/11, Server 2016+). Tự tải streamlink + ffmpeg mới nhất (xem bên dưới). |
-| `NekoRecord-win7.exe` | Windows 7 / 8.1 / Server 2012 R2 (không phải bản nào cũng có). |
+| `NekoRecord-Setup.exe` | **Khuyên dùng.** Bộ cài cho Windows 10/11, Server 2016+. Hỏi thư mục cài, tuỳ chọn tạo shortcut ngoài Desktop và tự khởi động cùng Windows, tick "Chạy NekoRecord ngay" khi cài xong. Không cần quyền Admin. |
+| `NekoRecord-win7-Setup.exe` | Bộ cài tương tự cho Windows 7 / 8.1 / Server 2012 R2 (giao diện Tkinter nhẹ). |
+| `NekoRecord-full-win64.zip` | Không muốn cài: giải nén là chạy, đã kèm ffmpeg + streamlink. |
+| `NekoRecord.exe`, `NekoRecord-win7.exe` | Chỉ 1 file exe (bản lẻ, không cài). Cũng là file mà tính năng tự cập nhật trong app tải về. |
+
+**Bộ cài:** thư mục cài mặc định là `%LocalAppData%\Programs\NekoRecord`. Đừng chọn `C:\Program Files` vì app ghi cấu hình, token và video ngay cạnh file exe. Gỡ cài đặt **không xoá** các dữ liệu đó. Chuyển từ bản zip sang bản cài: dùng **Cài đặt ➜ Sao lưu** để xuất rồi nhập lại. Mã nguồn bộ cài: `pc/installer/NekoRecord.iss` (Inno Setup, build tự động trong CI).
 
 Windows có thể hiện cảnh báo SmartScreen/antivirus vì file chưa ký số (đặc điểm chung của file build bằng PyInstaller): bấm **More info ➜ Run anyway**.
 
@@ -40,6 +43,11 @@ App dùng theo thứ tự: đường dẫn bạn nhập trong **Cài đặt** (k
 
 1. Mở `NekoRecord.exe`. Dữ liệu (`config.json`, `tokens\`, `cookies\`, `logs\`, `recordings\`, `thumbnails\`) được lưu **cạnh file exe** — hãy đặt exe trong một thư mục riêng.
 2. Tab **Nhóm** ➜ nhập username TikTok ➜ chọn file token YouTube ➜ bấm **Chạy**.
+3. Video quay về máy: nút **Thư mục quay** trên thẻ nhóm mở thẳng thư mục chứa video. Cũng xem được trong WebUI (tab **Bản quay**).
+
+### Xem video đã quay trên WebUI (Windows, Linux)
+
+Tab **Bản quay** của WebUI liệt kê video theo nhóm: bấm để xem trực tiếp (tua được), tải về hoặc xoá. Máy chủ Linux không có màn hình nên xem video bằng cách này. `mkv`/`ts`/`flv` mà trình duyệt không phát được thì tự chuyển sang mp4 bằng ffmpeg (lúc đó không tua được). Video H.265 có thể không phát được trên một số trình duyệt: khi đó bấm tải về.
 
 ## Chế độ nhóm
 

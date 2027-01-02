@@ -137,6 +137,10 @@ Muốn tắt hẳn stream khi `systemctl stop`, đổi thành `KillMode=control-
 - Nên đặt thư mục quay file trên ổ còn nhiều dung lượng (1 giờ ≈ 3–4 GB); dùng chia file 30–60 phút.
 - Muốn tiết kiệm CPU: không bật logo watermark (phải encode lại video).
 
+## Xem video đã quay
+
+Máy chủ không có màn hình nên xem video ngay trong WebUI: tab **Bản quay** liệt kê video theo nhóm, bấm để xem (tua được), tải về hoặc xoá. File `mkv`/`ts` mà trình duyệt không phát được sẽ tự chuyển sang mp4 bằng ffmpeg (không tua được). Video lưu ở `recordings/<tên nhóm>/` cạnh chương trình (hoặc thư mục bạn đặt trong nhóm).
+
 ## Lỗi ffmpeg: “Video codec (c) is not implemented”
 
 Log ffmpeg báo:
